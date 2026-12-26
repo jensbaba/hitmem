@@ -389,7 +389,7 @@ export class Play {
   finale(dt) {
     const o = this.over, q = this.brain?.targetPose(); if (!o || !q || clock() - o.at < (o.won ? 1.1 : .5)) return false; const C = this.camera, E = this.eye; let S = this.shot1;
     if (!S) { // the side from which nothing stands in between
-      S = this.shot1 = { a: 0, x: 0, y: 0, z: 0, u: 0 }; const from = q.dead ? Math.atan2(this.player.x - q.x, this.player.z - q.z) : q.yaw + .45, r = q.dead ? 3.7 : 3.4; let top = -9; for (let i = 0; i < 16; i++) { const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * PI / 8, x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r; let k = -i * .1; if (!this.ctx.collide.clear(x, z, .5)) k -= 3; if (this.nearest(x, z, 1.1)) k -= 1; if (k > top) { top = k; S.a = a; } } S.x = q.x; S.z = q.z; S.y = q.y; C.fov = 44; C.updateProjectionMatrix(); this.veil = 1;
+      S = this.shot1 = { a: 0, x: 0, y: 0, z: 0, u: 0 }; const from = q.dead ? Math.atan2(this.player.x - q.x, this.player.z - q.z) : q.yaw + .45, r = q.dead ? 3.7 : 3.4; let top = -9; for (let i = 0; i < 16; i++) { const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * PI / 8, x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r; let k = -i * .1; if (!this.ctx.collide.clear(x, z, .5)) k -= 3; if (this.nearest(x, z, 1.1)) k -= 1; if (k > top) { top = k; S.a = a; } } S.x = q.x; S.z = q.z; S.y = q.y; const near = q.dead ? 2.8 : 6; S.gone = new Set(this.walkers.filter((w) => w.x !== undefined && w !== this.brain.target && Math.hypot(w.x - q.x, w.z - q.z) < near)); /* nobody walks through the last picture; the cut hides that they left */ C.fov = 44; C.updateProjectionMatrix(); this.veil = 1;
     }
     S.u += dt; const e = 1 - Math.exp(-dt * 3); S.x += (q.x - S.x) * e; S.z += (q.z - S.z) * e; S.a += dt * .07; const r = q.dead ? 3.9 - Math.min(1, S.u / 7) * .9 : 3.5, p = this.shoulder || (this.shoulder = { x: 0, z: 0 }); p.x = S.x + Math.sin(S.a) * r; p.z = S.z + Math.cos(S.a) * r; this.ctx.collide.resolve(p, .3); E.set(p.x, S.y + (q.dead ? 1.25 + S.u * .05 : 1.5), p.z); C.position.copy(E); C.lookAt(S.x, S.y + (q.dead ? .35 : 1.35), S.z); return true;
   }
@@ -509,7 +509,7 @@ export class Play {
     this.ctx.hazards.length = 0; this.wheel.hazards();
     for (let i = 0; i < this.ticks.length; i++) try { this.ticks[i](t, dt, camera); } catch (e) { console.error('Switched off: one part of the city.', e); this.ticks.splice(i--, 1); }
     if (this.happenings) try { this.happenings.armed = this.drawn; this.happenings.update(t, dt, camera); } catch (e) { this.fail('happenings', e); }
-    this.think(t, dt); const P = this.player, all = this.all, S = this.street; all.length = this.folk.length = this.cars.length = this.stuff.length = 0; for (const w of this.walkers) all.push(w);
+    this.think(t, dt); const P = this.player, all = this.all, S = this.street; all.length = this.folk.length = this.cars.length = this.stuff.length = 0; { const gone = this.shot1?.gone; for (const w of this.walkers) if (!gone?.has(w)) all.push(w); }
     if (this.strays) try { this.strays.shows(this.happenings ? this.happenings.stages() : null); this.fx = this.strays.update(t, dt, this.mode === 'hunt' && !this.over ? this.fill() : null, this.mates, P); } catch (e) { this.fail('strays', e); }
     if (!this.off.has('extras')) {
       for (const f of this.friends.values()) if (this.same(f)) this.pushFolk(f); if (this.happenings) try { this.happenings.actors(t, this.push); } catch (e) { this.fail('happenings', e); }
