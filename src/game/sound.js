@@ -47,6 +47,21 @@ export class Sound {
   get ok() { return this.ctx && this.ctx.state === 'running' && !this.off; }
 
   // ---- what happens ------------------------------------------------------------------------------------------
+  /** What an animal lets you hear. Quiet: it belongs to the street. */
+  animal(what, kind, d, pan = 0, size = 1) {
+    if (!this.ok) return; const c = this.ctx, t = c.currentTime, k = 1 / (1 + d / 4), low = 1 / size, dull = 5200 - Math.min(3800, d * 150), T = this.tone.bind(this);
+    if (what === 'flutter') { const now = t - (this.flaps || 0); if (now < .07) return; this.flaps = t; const to = this.out(.16 * k, pan, .1, dull); for (let i = 0; i < 6; i++) this.hiss(to, t + i * (.055 + R() * .02), .05, .9 - i * .12, 'bandpass', 900 + R() * 500, 1.2, 500); }
+    else if (what === 'bark') { const f = (kind === 'terrier' ? 640 : kind === 'hound' ? 330 : 430) * low, to = this.out(.13 * k, pan, .4, dull); for (let i = 0, n = 1 + Math.floor(R() * 2); i < n; i++) { T(to, t + i * .24, .13, .8, 'sawtooth', f * 1.25, f * .62, .012); this.hiss(to, t + i * .24, .09, .5, 'bandpass', f * 3, 1.4, f * 1.6); } }
+    else if (what === 'howl') { const f = (kind === 'terrier' ? 520 : 350) * low, to = this.out(.07 * k, pan, .7, 1500); T(to, t, .7, .6, 'triangle', f * .7, f * 1.1, .2); T(to, t + .5, 1.7, .8, 'triangle', f * 1.12, f * .9, .25); }
+    else if (what === 'meow') { const f = (size < .7 ? 980 : 620) * (.92 + R() * .16), to = this.out(.07 * k, pan, .2, 3200); T(to, t, .2, .6, 'sawtooth', f * .8, f * 1.25, .05); T(to, t + .16, .34, .8, 'sawtooth', f * 1.25, f * .72, .04); }
+    else if (what === 'hiss') this.hiss(this.out(.08 * k, pan, .1), t, .7, .9, 'highpass', 3000, .6, 2200);
+    else if (what === 'coo') { const f = 330 + R() * 40, to = this.out(.07 * k, pan, .1, 900); T(to, t, .22, .7, 'sine', f, f * .92, .06); T(to, t + .26, .5, .9, 'sine', f * 1.14, f * .88, .08); }
+    else if (what === 'box') T(this.out(.03 * k, pan), t, .07, .8, 'triangle', 2600 + R() * 700, 3300, .01);
+    else if (what === 'call') {
+      if (kind === 'crow') { const to = this.out(.07 * k, pan, .4, 2600); for (let i = 0; i < 2; i++) T(to, t + i * .42, .28, .8, 'sawtooth', 560, 430, .03); } else if (kind === 'gull') { const to = this.out(.05 * k, pan, .6, 3400); for (let i = 0; i < 3; i++) T(to, t + i * .3, .26, .8, 'triangle', 1500 - i * 60, 950, .05); }
+      else if (kind === 'starling') { const to = this.out(.025 * k, pan, .2); for (let i = 0; i < 5; i++) { const f = 1900 + R() * 2200; T(to, t + i * .11, .1, .7, 'sine', f, f * (.7 + R() * .6), .015); } } else if (kind === 'sparrow') { const to = this.out(.03 * k, pan, .1); for (let i = 0, n = 1 + Math.floor(R() * 3); i < n; i++) T(to, t + i * .14, .07, .8, 'sine', 3300 + R() * 700, 4300, .01); }
+    }
+  }
   /** d metres away, pan -1 left .. 1 right. */
   shot(d = 0, pan = 0, own = false) {
     if (!this.ok) return; const t = this.ctx.currentTime + (own ? 0 : Math.min(.45, d / 343)), k = own ? 2.6 : 1.4 / (1 + d / 18), to = this.out(k, pan, own ? .35 : .5 + Math.min(.5, d / 80), own ? 0 : 11000 / (1 + d / 14));

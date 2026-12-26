@@ -27,6 +27,8 @@ export const VENTS = [];
 export const HYDRANTS = [];
 /** Good places for a bird to sit: groups of [x, y, z, heading], y = the very top of what it stands on. */
 export const PERCHES = [];
+/** Bare trees in the side streets: { x, z, y, at(h) → [x, z, radius of the trunk] at h metres up }. */
+export const TREES = [];
 
 export function build(ctx) {
   // ---------------------------------------------------------------- one Builder per ~80 m of avenue or side street
@@ -43,7 +45,7 @@ export function build(ctx) {
   const stick = (b, t, w, h, art, o) => { b.push(t); const m = b.M.clone(); b.pop(); ctx.decals.place(m, w, h, art, o); };
 
   // ---------------------------------------------------------------- where things may stand
-  const taken = FURNITURE; taken.length = VENTS.length = HYDRANTS.length = PERCHES.length = RACKS.length = 0;
+  const taken = FURNITURE; taken.length = VENTS.length = HYDRANTS.length = PERCHES.length = RACKS.length = TREES.length = 0;
   for (const s of SUBWAYS) ctx.collide.box(s.x, (s.z0 + s.z1) / 2 + s.dir * .09, 2 * STAIR_HALF + .36, s.z1 - s.z0 + .2); // the stairs themselves are drawn further down
   /** Nothing solid within a turned box. */
   const roomy = (x, z, w, d, ry = 0, pad = .05) => !ctx.collide.clearBox || ctx.collide.clearBox(x, z, w, d, ry, pad);
@@ -401,8 +403,9 @@ export function build(ctx) {
 
   // ---------------------------------------------------------------- side streets: bare trees in iron grates
   const BARK = mix(PAL.umber, PAL.granite, .38);
-  const tree = (b) => {
+  const tree = (b, x0, z0, k) => {
     const r = rng(seed++), lx = (r() - .5) * .07, lz = (r() - .5) * .05, ph = r() * 6, c = (y) => [lx * y + .05 * (Math.sin(y * 1.2 + ph) - Math.sin(ph)), y, lz * y + .04 * (Math.cos(y + ph) - Math.cos(ph))];
+    TREES.push({ x: x0, z: z0, y: groundY(x0, z0), at: (h) => { const p = c(h); return [x0 + p[0] * k, z0 + p[2] * k, h < .25 ? .135 : Math.max(.02, .1 - .016 * h)]; } });
     // Grate lies on the footway side of the trunk.
     b.paint(PAL.umber, { k: .55 }); b.quad([-.6, .014, -.1], [.6, .014, -.1], [.6, .014, 1], [-.6, .014, 1], [0, 1, 0]);
     b.paint(PAL.granite, { k: .62 }); for (let i = 0; i < 9; i++) { const x = -.56 + i * .14; b.quad([x - .035, .024, i > 2 && i < 6 ? .2 : -.06], [x + .035, .024, i > 2 && i < 6 ? .2 : -.06], [x + .035, .024, .96], [x - .035, .024, .96], [0, 1, 0]); }
@@ -422,7 +425,7 @@ export function build(ctx) {
     const sd = ((i >> 1) + (s.n & 1) + (d > 0 ? 1 : 0)) % 2 ? 1 : -1, z = s.z + sd * (s.road + .44); let x = d * (u + (s.n * 5) % 7);
     if (s.n === 45 && d < 0 && sd > 0) x += i ? -6 : 5.5; // one either side of the marquee that hangs over the pavement from x -37.8 to -24.2
     if (Math.abs(x - (d < 0 ? BOUNDS.xMin : BOUNDS.xMax)) < 5 || !free(x, z, .1) || taken.some((o) => Math.hypot(o.x - x, o.z - z) < 1.6)) return;
-    stand(x, z, sd > 0 ? 0 : PI, tree); ctx.collide.circle(x, z, .16); taken.push({ x, z, r: 1 });
+    stand(x, z, sd > 0 ? 0 : PI, (b) => tree(b, x, z, sd > 0 ? 1 : -1)); ctx.collide.circle(x, z, .16); taken.push({ x, z, r: 1 });
   });
 
   // ---------------------------------------------------------------- striped steam stacks over side-street manholes, tight to the kerb

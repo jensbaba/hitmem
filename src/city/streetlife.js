@@ -1,4 +1,4 @@
-// STREET LIFE. Steam, rubbish on the kerb, a news stand, a shoe-shine, bikes, roadworks. Pigeons live in birds.js, loose litter in litter.js.
+// STREET LIFE. Steam, rubbish on the kerb, a news stand, a shoe-shine, bikes, roadworks. Animals live in animals.js, loose litter in litter.js.
 // Models are drawn in their own frame: y = 0 is the ground, +z faces the people walking past.
 import * as THREE from 'three';
 import { AVE, BUILDINGS, CURB, LANES, RECRUIT, STREETS, TKTS, crossZ, groundY, isRoad } from '../layout.js';
@@ -7,7 +7,7 @@ import { GLSL_COMMON, PAL, SHEAR, U } from '../style.js';
 import { CROSS_HALF, LIDS, SUBWAYS, footCrossings } from './ground.js';
 import { FURNITURE, PERCHES, RACKS, STACKS, VENTS } from './props.js';
 import { Soft, WIND, WIND_GLSL } from './wind.js';
-import { pigeons } from './birds.js';
+import { animals } from './animals.js';
 import { litter } from './litter.js';
 
 const PI = Math.PI, H = PI / 2, TAU = PI * 2;
@@ -245,7 +245,7 @@ export function build(ctx) {
   for (const [k, b] of groups) ctx.add('street-' + k, b, { cast: true });
 
   softs.done(); if (LIDS.tick) ctx.tick(LIDS.tick);
-  steam(ctx, GRATES); pigeons(ctx); litter(ctx);
+  steam(ctx, GRATES); animals(ctx); litter(ctx);
 }
 
 // ---------------------------------------------------------------------------------------------------------

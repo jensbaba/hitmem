@@ -202,6 +202,7 @@ export class Play {
   /** strays, visitors: the modules, or null when they could not be loaded. fit(): sets the camera's lens back to the street's. */
   constructor({ renderer, scene, world, camera, sun, post, ctx, ticks, walkers, crowd, player, strays, visitors, fit }) {
     Object.assign(this, { renderer, scene, world, camera, sun, post, ctx, ticks, walkers, crowd, player, fit }); this.kits = { strays, visitors }; this.inner = { ...ctx, scene };
+    this.beasts = ctx.fauna || null; if (this.beasts) this.beasts.sound = (what, kind, d, x, z, size) => { if (this.mode !== 'brief') this.sound.animal(what, kind, d, this.side(x, z), size); };
     this.mode = 'menu'; this.off = new Set(); this.id = 'me'; this.party = null; this.ids = []; this.friends = new Map(); this.mates = new Map(); this.R = null; this.next = null; this.over = null; this.waitFrom = 0;
     this.brain = this.happenings = this.strays = this.visitors = this.film = this.c = this.arms = this.street = null; this.brainFails = 0; this.filmDone = false; this.kind = 'man'; this.vague = 0;
     this.me = { id: 'me', x: 0, y: 0, z: 0, yaw: 0, speed: 0, state: 'down', drawn: false, ammo: MAG, wriggle: 0, busy: false }; this.n = 0; this.events = []; this.sentAt = 0; this.sent = ''; this.msg = { p: [0, 0, 0, 0, 0], g: { r: [1, 0], s: 'b', d: 0, v: 0, k: 0, e: [], w: [], c: null } }; this.lastFrame = 0;
@@ -413,6 +414,7 @@ export class Play {
     if (B) try { what = B.shot(t, this.fill(), R, stray ? null : hit, far); } catch (e) { this.fail('brain', e); }
     if (this.strays) try { this.strays.onShot(r2(this.me.x), r2(this.me.z), t); if (stray) { this.strays.hit(hit); this.brain?.wrong(hit.x, hit.z); } } catch (e) { this.fail('strays', e); }
     if (this.visitors) try { this.visitors.onShot(r2(this.me.x), r2(this.me.z), t); } catch (e) { this.fail('visitors', e); }
+    this.beasts?.bang(this.me.x, this.me.z);
     if (this.street) {
       const S = this.street, D = Math.min(far, 90); let x = R.x + R.dx * D, yy = R.y + R.dy * D, z = R.z + R.dz * D;
       if (what === 'van') for (const p of S.parked) if (p.id !== null && !p.end) { const u = p.v.ray(R.x, R.y, R.z, R.dx, R.dy, R.dz); if (u > 0) { x = R.x + R.dx * u; yy = R.y + R.dy * u; z = R.z + R.dz * u; _b.set(x, yy, z); p.v.hit(_b); } }
@@ -492,7 +494,7 @@ export class Play {
       if (!f.g || !this.same(f)) continue; for (const e of f.g.e) {
         if (e[0] <= f.heard) continue; f.heard = e[0]; if (this.brain) try { this.brain.hear(e, f.id); } catch (x) { this.fail('brain', x); }
         if (e[1] === 'mrk' && Number.isFinite(e[2] + e[3] + e[4]) && Math.abs(e[2] - t) < 8) { f.points = clock(); this.setMark(Math.min(3, Math.max(0, this.ids.indexOf(f.id))), e[3], e[4], e[5] ? this.nearest(e[3], e[4], 2.2) : null, this.colour(f.id), 10); if (this.mode === 'hunt') this.sound.mark(this.side(e[3], e[4])); }
-        if (e[1] === 'bang' && Number.isFinite(e[2] + e[3] + e[4]) && Math.abs(e[2] - t) < 5) { f.shotAt = clock(); if (this.mode !== 'brief') this.sound.shot(Math.hypot(f.px - this.player.x, f.pz - this.player.z), this.side(f.px, f.pz)); { const s = -Math.sin(f.yaw), k = -Math.cos(f.yaw); if (this.mode !== 'brief') this.street?.shot(f.px + s * .7, f.py + 1.36, f.pz + k * .7, f.px + s * 26, f.py + 1.4, f.pz + k * 26); } if (this.strays) try { this.strays.onShot(e[3], e[4], e[2]); } catch (x) { this.fail('strays', x); } if (this.visitors) try { this.visitors.onShot(e[3], e[4], e[2]); } catch (x) { this.fail('visitors', x); } }
+        if (e[1] === 'bang' && Number.isFinite(e[2] + e[3] + e[4]) && Math.abs(e[2] - t) < 5) { f.shotAt = clock(); this.beasts?.bang(e[3], e[4]); if (this.mode !== 'brief') this.sound.shot(Math.hypot(f.px - this.player.x, f.pz - this.player.z), this.side(f.px, f.pz)); { const s = -Math.sin(f.yaw), k = -Math.cos(f.yaw); if (this.mode !== 'brief') this.street?.shot(f.px + s * .7, f.py + 1.36, f.pz + k * .7, f.px + s * 26, f.py + 1.4, f.pz + k * 26); } if (this.strays) try { this.strays.onShot(e[3], e[4], e[2]); } catch (x) { this.fail('strays', x); } if (this.visitors) try { this.visitors.onShot(e[3], e[4], e[2]); } catch (x) { this.fail('visitors', x); } }
       }
       if (this.strays) try { this.strays.hear(f.id, f.g.w); } catch (x) { this.fail('strays', x); }
     }
@@ -525,6 +527,7 @@ export class Play {
       this.wheel.people(this.push);
     }
     if (this.visitors) try { this.visitors.update(t, dt, this.mode === 'hunt' ? this.fill() : null, all); for (const s of this.visitors.list) all.push(s); } catch (e) { this.fail('visitors', e); }
+    if (this.beasts) this.beasts.folk = all;
     this.solids(); try { this.crowd.draw(all, t, camera); } catch (e) { this.fail('extras', e); }
     if (S && !this.first) try { S.drive(this.cars, t, dt, camera); for (const w of this.walkers) if (w.holds) S.item(w, w.holds, t, camera.position); for (const w of this.folk) S.item(w, w.friend ? (w.g?.d && w.s === 'h' ? 'pistol' : null) : w.holds, t, camera.position); S.things(this.stuff, camera); S.end(dt); } catch (e) { this.fail('street', e); }
     this.first = this.crowd.frames < 2; // the city draws its shadows on the first frame: nothing that moves may be there yet

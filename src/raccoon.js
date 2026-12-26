@@ -276,7 +276,7 @@ function horseshoe(b, { rx, rz, cz, y, rise, r, a0, m, seg }) {
 
 const OUTFIT = {
   waistcoat(b, K, form, lod) {
-    const hi = !lod, cloth = PAL.oxblood, w = puffed(form, .011), f = frontOf(w);
+    const hi = !lod, cloth = K.cloth ?? PAL.oxblood, w = puffed(form, .011), f = frontOf(w);
     b.skin = SKIN.torso; b.paint(cloth, { k: 1.12 });
     garment(b, form, { off: .011, th: .009, n: lod ? 10 : 30, rows: lod ? 3 : 8, flare: .004, lo: (a) => .262 - .020 * Math.max(0, 1 - Math.abs(frontness(a) - .30) / .28), hi: (a) => .553 - .150 * Math.max(0, 1 - frontness(a) / .80) });
     if (hi) {
@@ -284,6 +284,7 @@ const OUTFIT = {
       b.paint(PAL.ochre, { gloss: .2 }); for (const y of [.374, .338, .302]) button(b, f, -.002, y, .0078);
       b.paint(mix(cloth, PAL.ink, .30)); for (const s of [1, -1]) patch(b, f, [[s * .040, .334], [s * .078, .340], [s * .078, .326], [s * .040, .320]], { off: .005, th: .008 });
     }
+    if (K.bare) return;
     // Flat cap, pulled forward between the ears.
     b.skin = only('head'); const cap = mix(PAL.umber, PAL.camel, .42), n = lod ? 7 : 20;
     b.at({ y: .866, z: .012, rx: .13, rz: -.10 }, () => {
@@ -296,7 +297,7 @@ const OUTFIT = {
     });
   },
   hoodie(b, K, form, lod) {
-    const hi = !lod, cloth = mix(PAL.bottle, PAL.copper, .12), rib = mix(PAL.bottle, PAL.ink, .30), body = puffed(form, .016), f = frontOf(body);
+    const hi = !lod, cloth = K.cloth ?? mix(PAL.bottle, PAL.copper, .12), rib = mix(K.cloth ?? PAL.bottle, PAL.ink, .30), body = puffed(form, .016), f = frontOf(body);
     b.skin = SKIN.torso; b.paint(cloth);
     garment(b, form, { off: .016, th: .012, n: lod ? 8 : 24, rows: lod ? 3 : 7, flare: 0, lo: () => .276, hi: (a) => .566 - .022 * Math.max(0, 1 - frontness(a) / .9) });
     b.paint(rib); garment(b, form, { off: .0135, th: .010, n: lod ? 7 : 24, rows: 2, lo: () => .250, hi: () => .284 });
@@ -328,11 +329,28 @@ const OUTFIT = {
     });
   },
   bandana(b, K, form, lod) {
-    const hi = !lod; b.skin = SKIN.torso; b.paint(PAL.cab);
+    const hi = !lod; const Y = K.cloth ?? PAL.cab; b.skin = SKIN.torso; b.paint(Y);
     // A folded kerchief: roll round the neck, point on the chest, knot behind with two short ends.
     const m = lod ? 9 : 22; b.loft((lod ? [[.535, .002], [.545, .014], [.575, .011], [.582, 0]] : [[.532, .001], [.536, .012], [.548, .0165], [.560, .0125], [.572, .0145], [.581, .0095], [.584, 0]]).map(([y, o]) => Array.from({ length: m }, (_, j) => { const a = j / m * TAU, p = form(a, y); return [p[0] + Math.cos(a) * (o + .002), y - .012 * Math.sin(a), p[2] + Math.sin(a) * (o + .002)]; })), { capStart: false, capEnd: false });
     patch(b, frontOf(form), densify([[-.058, .545], [.058, .545], [.034, .478], [.004, .418], [-.028, .474]], hi ? .02 : 9), { off: .011, th: .014, bevel: hi ? .003 : 0, inner: hi ? [.66, .33] : [], puff: .002, c: [0, .510] });
-    if (hi) { b.paint(PAL.cab, { k: .86 }); b.ball({ r: .014, y: .566, z: -.076, sx: 1.2, seg: 8, rows: 6 }); tuft(b, [[.006, .562, -.080], [.030, .540, -.092], [.042, .504, -.090]], .026, .006, [0, .2, -1], 5); tuft(b, [[-.006, .562, -.080], [-.024, .534, -.094], [-.022, .496, -.094]], .026, .006, [0, .2, -1], 5); }
+    if (hi) { b.paint(Y, { k: .86 }); b.ball({ r: .014, y: .566, z: -.076, sx: 1.2, seg: 8, rows: 6 }); tuft(b, [[.006, .562, -.080], [.030, .540, -.092], [.042, .504, -.090]], .026, .006, [0, .2, -1], 5); tuft(b, [[-.006, .562, -.080], [-.024, .534, -.094], [-.022, .496, -.094]], .026, .006, [0, .2, -1], 5); }
+  },
+  /** Only his own coat. */
+  none() {},
+  tee(b, K, form, lod) {
+    const n = lod ? 8 : 24, A = K.cloth ?? PAL.cream, B = K.stripe ?? PAL.navy, k = lod ? 3 : 7, lo = .262, hi = .560; b.skin = SKIN.torso;
+    for (let i = 0; i < k; i++) { b.paint(i % 2 ? B : A); garment(b, form, { off: .0125, th: .009, n, rows: 2, lo: () => lerp(lo, hi, i / k) - .001, hi: () => lerp(lo, hi, (i + 1) / k) + .001 }); }
+    b.paint(B); horseshoe(b, { a0: 1.35, rx: .072, rz: .062, cz: -.008, y: .556, rise: .008, r: () => .010, m: lod ? 6 : 16, seg: lod ? 4 : 7 });
+    for (const [p, s] of [['l', 1], ['r', -1]]) b.at({ sx: s }, () => { b.skin = SKIN.arm(p); const c = lod ? [A, B] : [A, B, A], R = [[-.034, .030, .034], [-.004, .0440, .0475], [.034, .0425, .0465], [.066, .0415, .0455]]; c.forEach((q, i) => { b.paint(q); const [t0, x0, z0] = R[i], [t1, x1, z1] = R[i + 1]; armRings(b, [[t0, x0, z0], [t1, x1, z1], ...(i === c.length - 1 ? [[t1 - .003, x1 - .012, z1 - .012]] : [])], lod ? 6 : 14, { capStart: i === 0, capEnd: false }); }); });
+  },
+  scarf(b, K, form, lod) {
+    const Y = K.cloth ?? PAL.red, Z = mix(Y, PAL.ink, .28), hi = !lod, n = lod ? 7 : 20; b.skin = SKIN.torso; b.paint(Y);
+    b.loft((lod ? [[.532, .002], [.546, .024], [.580, .022], [.592, .002]] : [[.528, .002], [.534, .018], [.548, .0265], [.560, .0225], [.572, .0265], [.586, .019], [.594, .002]]).map(([y, o]) => Array.from({ length: n }, (_, j) => { const a = j / n * TAU, p = form(a, y); return [p[0] + Math.cos(a) * (o + .002), y - .010 * Math.sin(a), p[2] + Math.sin(a) * (o + .002)]; })), { capStart: false, capEnd: false });
+    const f = frontOf(form), L = hi ? [.548, .52, .49, .46, .43, .405] : [.548, .48, .405]; strip(b, f, L, (y) => { const c = .034 + (.55 - y) * .10; return [[c - .021, .012], [c - .021, .023], [c + .021, .023], [c + .021, .012]]; }); if (hi) { b.paint(Z); for (const y of [.418, .438]) patch(b, f, [[.026, y + .004], [.068, y + .004], [.068, y - .004], [.026, y - .004]], { off: .024, th: .026 }); }
+    // Knitted hat between the ears, with a bobble.
+    b.skin = only('head'); const m = lod ? 8 : 20; b.at({ y: .862, z: .004, rx: -.10, rz: .07 }, () => {
+      b.paint(Z).loft((lod ? [[-.008, .068, .076], [.016, .075, .084]] : [[-.012, .064, .072], [-.006, .072, .081], [.006, .075, .084], [.016, .073, .082], [.020, .066, .075]]).map(([y, rx, rz]) => ring({ y, rx, rz, n: m, pow: 2.2 }))); b.paint(Y).loft((lod ? [[.014, .067, .076], [.056, .050, .056], [.078, .010, .012]] : [[.014, .066, .075], [.034, .064, .072], [.054, .053, .060], [.069, .035, .039], [.079, .012, .014]]).map(([y, rx, rz]) => ring({ y, rx, rz, n: m, pow: 2.1 }))); b.paint(PAL.cream).ball({ r: .021, y: .088, seg: lod ? 6 : 10, rows: lod ? 4 : 7 });
+    });
   },
 };
 
@@ -341,13 +359,22 @@ const KIND = {
   raccoonB: { fur: mix(PAL.umber, PAL.sand, .48), dark: mix(PAL.umber, PAL.ink, .68), light: PAL.cream, girth: .04, thick: 1.02, tail: 1.04, outfit: 'hoodie', sleeves: true },
   raccoonC: { fur: mix(PAL.steel, PAL.bone, .48), dark: mix(PAL.slate, PAL.soot, .60), light: PAL.white, girth: .26, thick: 1.10, tail: 1.06, outfit: 'shirt', sleeves: true },
   raccoonD: { fur: mix(PAL.soot, PAL.slate, .50), dark: PAL.ink, light: mix(PAL.bone, PAL.steel, .30), girth: -.09, thick: .86, tail: .90, outfit: 'bandana', torn: true },
+  // Most of them wear nothing but their fur: brown grey, rust, nearly black, and once in a while a pale one.
+  raccoonE: { fur: mix(PAL.granite, PAL.umber, .34), dark: PAL.soot, light: PAL.bone, girth: .06, thick: 1.04, tail: 1.08, outfit: 'none' },
+  raccoonF: { fur: mix(mix(PAL.umber, PAL.rust, .22), PAL.camel, .12), dark: mix(PAL.umber, PAL.ink, .75), light: PAL.cream, girth: -.05, thick: .94, tail: 1.02, outfit: 'none', torn: true },
+  raccoonG: { fur: mix(PAL.soot, PAL.granite, .22), dark: PAL.ink, light: mix(PAL.steel, PAL.bone, .45), girth: .16, thick: 1.08, tail: 1.10, outfit: 'none' },
+  raccoonH: { fur: mix(PAL.bone, PAL.sand, .22), dark: mix(PAL.sand, PAL.umber, .45), light: PAL.white, girth: 0, thick: .98, tail: 1.06, outfit: 'none' },
+  raccoonI: { fur: mix(PAL.steel, PAL.granite, .5), dark: PAL.soot, light: PAL.bone, girth: .10, thick: 1.04, tail: 1.04, outfit: 'scarf', cloth: PAL.red },
+  raccoonJ: { fur: mix(PAL.granite, PAL.sand, .28), dark: mix(PAL.umber, PAL.ink, .6), light: PAL.cream, girth: .02, thick: .96, tail: 1, outfit: 'tee', sleeves: true, cloth: PAL.cream, stripe: PAL.navy },
+  raccoonK: { fur: mix(PAL.slate, PAL.soot, .40), dark: PAL.ink, light: PAL.bone, girth: .20, thick: 1.10, tail: 1.02, outfit: 'hoodie', sleeves: true, cloth: mix(PAL.ochre, PAL.camel, .4) },
+  raccoonL: { fur: mix(PAL.steel, PAL.bone, .30), dark: PAL.slate, light: PAL.white, girth: -.04, thick: .92, tail: .96, outfit: 'waistcoat', cloth: PAL.navy, bare: true },
 };
 function build(K, lod) {
   const b = new Builder(), form = torsoForm(K.girth), hi = !lod, n = lod ? 8 : 20;
   b.skin = SKIN.torso;
   const ys = lod ? [.214, .245, .330, .430, .520, .640] : [.213, .222, .236, .260, .295, .335, .375, .415, .455, .495, .530, .555, .590, .645];
   b.paint(K.fur).loft(ys.map((y) => Array.from({ length: n }, (_, j) => form((j + .5) / n * TAU, y))), { colorAt: (i, j) => (Math.sin((j + .5) / n * TAU) > .72 && ys[i] < .56 && ys[i] > .23 ? K.light : null) });
-  if (K.outfit !== 'hoodie') { // chest fur spilling out of whatever he wears
+  if (!['hoodie', 'none', 'tee', 'scarf'].includes(K.outfit)) { // chest fur spilling out of whatever he wears
     b.paint(K.light); const z = (x, y) => onSurf(frontOf(form), x, y, .002), R = lod ? 2 : 5;
     if (hi && K.outfit !== 'shirt') for (const s of [1, -1]) tuft(b, [z(s * .018, .575), z(s * .030, .540), add(z(s * .028, .500), [0, 0, .008])], .034, .012, [s * .2, 0, 1], R);
     if (K.outfit === 'waistcoat') tuft(b, [z(0, .572), z(0, .525), add(z(0, .462), [0, 0, .010])], .040, .014, [0, 0, 1], R);
@@ -652,6 +679,20 @@ const ITCHY = on(STAND, { root: [-.006, .276, -.004, -.04, -.04, -.03], spine: [
 const BOWDOWN = on(FOUR, { root: [0, .226, -.120, 1.50, 0, 0], spine: [-.02, 0, 0], chest: [.02, 0, 0], head: [-.25, .06, 0], face: [.55, .45, .45, .95, .95, .2, 0], lh: GH(.092, .205), rh: GH(.096, .212), tx: [.55, .35, .10, -.05, -.10, -.10] });
 const LEGBACK = on(FOUR, { root: [.012, .212, -.082, 1.22, .04, -.04], head: [-.10, -.10, .05], face: [.10, .1, .1, .55, .55, 0, 0], lf: F(.082, -.305, { y: .012, pitch: 1.0, toe: .7, yaw: .10 }) });
 
+// ───────────────────────── in company ─────────────────────────
+const REST_ = on(STAND, { lh: H([.150, .400, .120], [-.35, .10, .9], [-.9, -.1, -.2], { g: .3, pole: [1, -.5, -.6] }), rh: H([.150, .400, .120], [-.35, .10, .9], [-.9, -.1, -.2], { g: .3, pole: [1, -.5, -.6] }) });
+const CLAPPER = on(REST_, { root: [0, .278, -.012, 0, 0, 0], chest: [-.06, 0, 0], head: [-.06, 0, .05], face: [.35, .05, .05, .30, .30, .5, -.25] });
+const clap = (p, t) => { const k = .5 + .5 * Math.cos(TAU * 4 * t), h = (s) => H([.030 + .062 * k, .500 + .010 * s, .175], [-.18, .78, .60], [-.95, -.05, -.2], { g: .08, pole: [1, -.8, -.2] }); p.lh = h(1); p.rh = h(-1); p.root[1] += .007 * Math.cos(TAU * 4 * t); p.head[2] += .08 * Math.sin(TAU * 2 * t); alive(p, t, { k: .7, blink: [.4], ears: [] }); };
+const GUARD = on(STAND, { root: [0, .256, -.010, .14, -.18, 0], spine: [.05, 0, 0], chest: [.02, .06, 0], head: [.06, .06, .04], face: [.05, .5, .5, -.05, -.05, 0, .40], lf: F(.070, .045, { yaw: .10 }), rf: F(.090, -.055, { yaw: .40 }), lh: H([.092, .520, .170], [-.25, .55, .8], [-.8, -.3, .3], { g: .95, pole: [.8, -1, -.2] }), rh: H([.082, .500, .135], [-.25, .55, .8], [-.8, -.3, .3], { g: .95, pole: [.8, -1, -.2] }) });
+const JAB = on(GUARD, { root: [0, .254, .010, .20, -.34, 0], chest: [.04, -.20, 0], lh: H([.050, .530, .285], [-.10, .05, 1], [-.95, -.2, 0], { g: 1, pole: [1, -.6, -.2] }) }), CROSS_ = on(GUARD, { root: [0, .250, .016, .22, .22, 0], chest: [.05, .28, 0], head: [.04, -.05, -.06], face: [.30, .6, .6, .1, .1, 0, .5], rh: H([.030, .520, .290], [-.10, .05, 1], [-.95, -.2, 0], { g: 1, pole: [1, -.6, -.2] }) }), DUCK = on(GUARD, { root: [-.030, .205, -.030, .26, 0, .10], head: [.10, 0, -.18], face: [0, .8, .8, .3, .3, .3, .1] });
+const HOP = on(STAND, { root: [0, .345, -.010, -.10, 0, 0], chest: [-.14, 0, 0], head: [-.24, 0, 0], face: [.75, 0, 0, .25, .25, .9, -.3], lf: F(.082, -.020, { y: .070, pitch: .55 }), rf: F(.086, .000, { y: .062, pitch: .50 }), lh: H([.175, .745, .040], [.15, 1, .05], [0, -.05, 1], { g: .75, pole: [1, -.6, -.3] }), rh: H([.175, .740, .040], [.15, 1, .05], [0, -.05, 1], { g: .75, pole: [1, -.6, -.3] }) }), CROUCH = on(STAND, { root: [0, .220, -.020, .30, 0, 0], head: [-.05, 0, 0], face: [.2, .3, .3, .2, .2, .4, 0], lh: H([.190, .380, -.050], [.1, -.8, -.4], [-1, 0, 0], { g: .6 }), rh: H([.190, .380, -.050], [.1, -.8, -.4], [-1, 0, 0], { g: .6 }) });
+const POINT = on(STAND, { root: [.010, .280, -.008, .05, -.14, 0], chest: [-.04, -.12, 0], head: [-.05, -.10, .05], face: [.20, 0, 0, -.1, -.1, .6, .1], rh: H([.100, .560, .250], [-.05, .12, 1], [-.9, -.3, .1], { g: .95, pt: 1, pole: [1, -.5, -.3] }) });
+const PLEAD = on(STAND, { root: [0, .252, .004, .10, 0, 0], head: [-.26, 0, .14], face: [.12, .45, .45, -.2, -.2, 1, -.45], lh: H([.026, .520, .170], [-.10, .85, .45], [-.98, 0, -.1], { g: .10, pole: [1, -.8, -.2] }), rh: H([.026, .520, .170], [-.10, .85, .45], [-.98, 0, -.1], { g: .10, pole: [1, -.8, -.2] }) });
+const BOWED = on(STAND, { root: [0, .262, -.060, .85, 0, 0], spine: [.20, 0, 0], chest: [.12, 0, 0], head: [.90, 0, 0], face: [0, .3, .3, .9, .9, 0, 0], lh: H([.045, .410, .150], [-1, .05, .05], [0, .1, -1], { g: .2, pole: [1, -.3, -.3] }), rh: H([.235, .420, -.090], [.6, -.2, -.6], [0, -1, 0], { g: .1, pole: [1, 0, -.6] }), tx: [.25, .10, 0, .05, .1, .1] });
+const SULK = on(STAND, { root: [0, .272, -.018, -.02, .10, 0], chest: [.02, .05, 0], head: [.16, .70, .14], face: [0, .7, .7, .55, .55, -.3, .55], lh: H([.018, .440, .175], [-1, .06, .02], [0, .1, -1], { g: .35, pole: [1, -.2, 0] }), rh: H([.022, .402, .182], [-1, .10, 0], [0, .1, -1], { g: .35, pole: [1, -.2, 0] }), tx: [-.20, .05, .2, .2, .1, .05] });
+const FLOP = { root: [0, .098, -.060, -1.42, 0, 0], spine: [.06, 0, 0], chest: [.10, 0, 0], head: [-.95, .10, .06], face: [.08, .15, .15, .75, .75, .1, -.2], lh: H([.090, .400, .135], [-.85, -.35, .20], [-.1, .1, -1], { g: .2, pole: [1, 0, .4] }), rh: H([.215, .600, -.020], [.5, .8, .1], [.2, 0, 1], { g: .2, pole: [1, -.3, .5] }), lf: F(.115, .115, { y: .150, pitch: -1.15, yaw: .35, toe: 0, splay: .9 }), rf: F(.100, .175, { y: .010, pitch: -.35, yaw: .30, toe: 0, splay: .5 }), tx: [-.10, 0, .04, .04, .05, .1], ty: [.25, .20, .18, .15, .1, .05] };
+const SITEAT = on(SIT, { head: [.10, 0, 0], face: [.10, .05, .05, .2, .2, .1, 0], lh: TOMOUTH, rh: TOMOUTH }), DRUM = on(SIT, { head: [-.06, 0, 0], face: [.25, .1, .1, .5, .5, .4, -.2] }), COMB = on(SIT, { root: [0, .092, -.140, -.02, .10, 0], spine: [.20, -.20, 0], chest: [.12, -.22, 0], head: [.42, -.62, .10], face: [0, .15, .15, .5, .5, 0, 0], tx: [-.02, .02, .06, .14, .18, .22], ty: [.62, .66, .56, .42, .30, .2] });
+
 // ───────────────────────── one-shots that travel or carry ─────────────────────────
 const OUT = .75; // climbOut ends, and climbIn begins, this far in front of the bin's middle
 const PRESS = (x, z = .220) => H([x, .985, z], [.10, -.10, 1], [0, -1, -.1], { g: .25, pole: [.7, .1, -1], hs: 0 });
@@ -755,6 +796,19 @@ const CLIPS = {
   yawn: clip(56, 3.0, [[0, STAND], [.14, on(STAND, { head: [.10, 0, -.04], face: [.10, .1, .1, .45, .45, 0, 0] })], [.38, GAPE], [.60, on(GAPE, { head: [-.42, .06, .18], root: [.010, .287, -.020, -.09, .04, .04] })], [.76, on(STAND, { head: [.12, 0, .04], face: [.10, .2, .2, .7, .7, 0, 0] })], [.86, on(STAND, { head: [.02, 0, 0], face: [.18, .1, .1, .25, .25, 0, 0] })], [1, STAND]], { once: true, layer(p, t) { const k = ss(.36, .46, t) * ss(.64, .54, t), q = Math.sin(TAU * 14 * t); p.rh[0] += .003 * k * q; p.head[2] += .010 * k * q; p.face[0] -= .10 * bell(t - .84, .02) - .10 * bell(t - .89, .02); } }),
   scratchBelly: clip(64, 2.6, () => ITCHY, { layer(p, t) { const k = 1 - .9 * bell(t - .52, .07), d = Math.sin(TAU * 8 * t); p.lh[1] += .016 * d * k; p.lh[0] += .010 * Math.sin(TAU * 2 * t); p.lh[9] += .22 * d * k; p.head[2] += .05 * Math.sin(TAU * t); p.head[0] -= .10 * bell(t - .52, .07); p.face[3] -= .3 * bell(t - .52, .07); p.face[4] -= .3 * bell(t - .52, .07); alive(p, t, { k: .7, blink: [.80], ears: [[.51, 0]] }); } }),
   stretch: clip(56, 2.6, [[0, FOUR], [.12, on(FOUR, { root: [0, .200, -.112, 1.32, 0, 0], head: [.12, 0, 0], lh: GH(.086, .175, .4, .02) })], [.32, BOWDOWN], [.48, on(BOWDOWN, { head: [-.32, -.05, 0] })], [.62, on(FOUR, { root: [.004, .208, -.098, 1.28, 0, 0], head: [.05, 0, 0] })], [.74, LEGBACK], [.84, LEGBACK], [1, FOUR]], { once: true, lag: .02 }),
+  clap: clip(48, 1.6, () => CLAPPER, { layer: clap }),
+  spar: clip(64, 2.4, [[0, GUARD], [.10, GUARD], [.17, JAB], [.24, GUARD], [.31, JAB], [.38, GUARD], [.50, DUCK], [.60, GUARD], [.70, CROSS_], [.80, GUARD], [.90, on(GUARD, { root: [.022, .250, -.030, .10, -.10, 0] })]], { layer(p, t) { p.root[1] += .008 * Math.sin(TAU * 6 * t); wag(p, t, 3, .10); } }),
+  cheer: clip(44, 1.1, [[0, CROUCH], [.12, CROUCH], [.36, HOP], [.56, HOP], [.80, on(CROUCH, { root: [0, .200, -.018, .30, 0, 0] })]]),
+  point: clip(40, 1.8, [[0, STAND], [.16, on(STAND, { chest: [-.02, .10, 0], rh: H([.170, .480, .030], [-.2, .5, .6], [-.9, -.2, 0], { g: .9 }) })], [.32, POINT], [.72, POINT], [1, STAND]], { once: true, layer(p, t) { const k = ss(.32, .40, t) * ss(.74, .66, t); p.rh[2] += .014 * k * Math.sin(TAU * 7 * t); } }),
+  plead: clip(56, 2.4, () => PLEAD, { layer(p, t) { const k = .012 * Math.sin(TAU * 4 * t); p.lh[1] += k; p.rh[1] += k; p.head[2] += .10 * Math.sin(TAU * t); wag(p, t, 2, .08); alive(p, t, { k: .6, blink: [.3, .36, .78], ears: [] }); } }),
+  bow: clip(44, 1.9, [[0, STAND], [.14, on(STAND, { chest: [-.10, 0, 0], head: [-.10, 0, 0], rh: H([.225, .600, .060], [.5, .5, .4], [0, -.3, 1], { g: .1 }) })], [.40, BOWED], [.62, BOWED], [1, STAND]], { once: true, lag: .02 }),
+  sulk: clip(56, 3.6, () => SULK, { layer(p, t) { const k = Math.max(0, Math.sin(TAU * 5 * t)) ** 2; p.rf[3] -= .32 * k; p.head[1] -= .55 * bell(t - .6, .05); p.face[4] -= .5 * bell(t - .6, .05); alive(p, t, { k: .6, blink: [.2, .85], ears: [] }); } }),
+  flop: clip(56, 4.6, () => FLOP, { layer(p, t) { p.lf[1] += .016 * Math.sin(TAU * 2 * t); p.lf[3] += .16 * Math.sin(TAU * 2 * t - .4); p.lh[1] += .010 * Math.sin(TAU * 3 * t) * bell(t - .5, .2); alive(p, t, { k: .5, blink: [.5], ears: [[.4, 0]] }); } }),
+  sitEat: clip(64, 3.4, () => SITEAT, { layer: chew }),
+  drum: clip(48, 1.5, () => DRUM, { layer(p, t) { const h = (o) => H([.075, .400 + .050 * Math.max(0, Math.sin(TAU * 4 * t + o)), .205], [-.55, -.30, .8], [-.2, -.9, -.4], { g: .25, pole: [1, -.1, -.3] }); p.lh = h(0); p.rh = h(PI); p.head[0] += .10 * Math.sin(TAU * 4 * t); p.head[2] += .10 * Math.sin(TAU * 2 * t); wag(p, t, 2, .10); } }),
+  comb: clip(56, 3.0, () => COMB, { layer(p, t) { const d = Math.sin(TAU * 5 * t); p.rh = H([.180, .250 + .020 * d, .020 + .040 * d], [.1, -.55, .4], [-.9, -.2, 0], { g: .5, pole: [1, 0, -.6] }); p.head[0] += .04 * d; alive(p, t, { k: .3, blink: [.6], ears: [[.3, 1]] }); } }),
+  conduct: clip(56, 2.2, () => REST_, { layer(p, t) { const w = TAU * 2 * t, h = (s) => H([.150 + .050 * Math.cos(w), .560 + .085 * Math.sin(w + (s > 0 ? 0 : .5)), .160 + .030 * Math.sin(w)], [-.05, .55, .85], [-.5, -.8, .2], { g: .7, pt: 1, pole: [1, -.7, -.3] }); p.lh = h(1); p.rh = h(-1); p.root[4] += .10 * Math.sin(TAU * t); p.head[1] += .30 * Math.sin(TAU * t); p.head[0] -= .10; p.face[3] = p.face[4] = .7; p.face[5] = .6; p.root[1] += .008 * Math.sin(w * 2); wag(p, t, 2, .12); } }),
+  highFive: clip(40, 1.3, [[0, STAND], [.30, on(STAND, { chest: [-.06, .14, 0], head: [-.10, 0, 0], face: [.3, 0, 0, .1, .1, .6, -.2], rh: H([.200, .640, -.030], [.1, .95, -.2], [0, .2, 1], { g: .05, pole: [1, -.6, -.4] }) })], [.46, on(STAND, { root: [0, .290, .006, .08, .16, 0], chest: [-.02, .16, 0], head: [-.12, 0, 0], face: [.5, 0, 0, .3, .3, .7, -.3], rh: H([.006, .690, .235], [0, .95, .25], [0, -.2, 1], { g: .03, pole: [1, -.6, -.1] }) })], [.58, on(STAND, { root: [0, .290, .006, .08, .16, 0], chest: [-.02, .16, 0], head: [-.12, 0, 0], face: [.5, 0, 0, .3, .3, .7, -.3], rh: H([.006, .690, .235], [0, .95, .25], [0, -.2, 1], { g: .03, pole: [1, -.6, -.1] }) })], [1, STAND]], { once: true }),
 };
 
 export const RACCOONS = Object.fromEntries(Object.entries(KIND).map(([name, K]) => [name, { bones: BONES, build: (lod) => build(K, lod), stride: WALK.stride, clips: CLIPS, cap: 24 }]));

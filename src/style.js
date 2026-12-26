@@ -103,18 +103,25 @@ mat4 pSkin(){ mat4 m=pClip(aA); if(aA.w>.001) m=m*(1.-aA.w)+pClip(aB)*aA.w; retu
 `;
 
 const NO_MORE = { aSkin2: [0, 0, 0, 0] };
-// The one material. Reads vertex colour + `fx` (x = glow, y = gloss). Options: map, skin (bone texture), side, alphaTest.
-export function paint({ map = null, skin = null, side = THREE.FrontSide, alphaTest = 0 } = {}) {
+// The one material. Reads vertex colour + `fx` (x = glow, y = gloss). Options: map, skin (bone texture), side, alphaTest, coat (a table of colours: fauna/rig.js).
+export function paint({ map = null, skin = null, coat = null, side = THREE.FrontSide, alphaTest = 0 } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map, side, alphaTest });
-  if (skin) { m.defines = { PAINT_SKIN: '' }; m.defaultAttributeValues = NO_MORE; }
-  m.customProgramCacheKey = () => 'paint' + (skin ? 's' : '');
+  if (skin) { m.defines = { PAINT_SKIN: '' }; m.defaultAttributeValues = NO_MORE; } if (coat) m.defines = { ...m.defines, PAINT_COAT: '' };
+  m.customProgramCacheKey = () => 'paint' + (skin ? 's' : '') + (coat ? 'c' : '');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    if (skin) s.uniforms.uBones = { value: skin };
+    if (skin) s.uniforms.uBones = { value: skin }; if (coat) s.uniforms.uCoat = { value: coat };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec2 fx; varying vec2 vFx; varying vec3 vWp; varying vec3 vPp; varying vec3 vWn; varying vec3 vPn; varying float vStill;
-${SKIN_GLSL}`)
+${SKIN_GLSL}
+#ifdef PAINT_COAT
+uniform highp sampler2D uCoat; attribute float aZone; attribute float aCoat; // one row of the texture = one animal's coat, one column = one part of it
+#endif`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+#ifdef PAINT_COAT
+vColor.rgb *= texelFetch(uCoat, ivec2(int(aZone+.5),int(aCoat+.5)),0).rgb;
+#endif`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 #ifdef PAINT_SKIN
 mat4 skinM = pSkin(); objectNormal = mat3(skinM)*objectNormal;

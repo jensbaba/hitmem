@@ -73,6 +73,9 @@ Clip names all five must have: stand, idle2, idle3, walk, hurry, spot (once: not
 - `src/game/moments.js`: every few seconds something happens between the people themselves: friends meet, strangers collide, something is dropped and handed back, somebody falls and is helped up. Now and then one of them turns to you. Weights and pace in `STREET`.
 - `src/clash.js` holds the moves. Both files share one event, `bmp`, so a party sees the same. Nobody speaks.
 
+## Animals (from the director)
+Ordinary street animals only, many movements, some rarer than others, never twice the same. More kinds of pigeons and raccoons, some alone, some in twos or threes, some in crowds.
+
 ## Trash, raccoons, Reaper (from the director)
 Trash cans and trash, big and small. Some big and some small ones have a chance of raccoons round them: always a different number, or none. Now and then a raccoon just walks through the city. A man in a Grim Reaper costume can appear. "Super dynamic", many animations, never the same thing twice; easy on the eyes.
 Files: `city/trash.js` (`build(ctx)`, `TRASH` = sites [{ x, z, yaw, kind, rim, spots }]) and `game/visitors.js` (`class Visitors { constructor({ ctx, seed }); list -> walker-like actors for crowd.draw; update(t, dt, me, others); near(x,z,r); onShot(x,z,t) }`, `registerVisitors(PEOPLE)` adding kinds `raccoon:A..D`, `reaper:A..D`). Facts: CRITTERS.md.
