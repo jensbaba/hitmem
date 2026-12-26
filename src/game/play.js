@@ -195,6 +195,9 @@ class Friend {
 }
 
 // ───────────────────────── the game ─────────────────────────
+/** What a hand of somebody else does to you: pain, shaking, metres a second away, and how the head turns, lifts and tips. */
+const SMACK = { shove: { pain: .22, jolt: .6, push: 3.4, turn: .9, tip: .7, roll: .3 }, slap: { pain: .45, jolt: .55, push: .5, turn: -3.4, tip: .2, roll: .9 }, punch: { pain: .85, jolt: .95, push: 1.9, turn: -2.6, tip: 1.3, roll: 1.2 } };
+
 export class Play {
   /** strays, visitors: the modules, or null when they could not be loaded. fit(): sets the camera's lens back to the street's. */
   constructor({ renderer, scene, world, camera, sun, post, ctx, ticks, walkers, crowd, player, strays, visitors, fit }) {
@@ -203,7 +206,7 @@ export class Play {
     this.brain = this.happenings = this.strays = this.visitors = this.film = this.c = this.arms = this.street = null; this.brainFails = 0; this.filmDone = false; this.kind = 'man'; this.vague = 0;
     this.me = { id: 'me', x: 0, y: 0, z: 0, yaw: 0, speed: 0, state: 'down', drawn: false, ammo: MAG, wriggle: 0, busy: false }; this.n = 0; this.events = []; this.sentAt = 0; this.sent = ''; this.msg = { p: [0, 0, 0, 0, 0], g: { r: [1, 0], s: 'b', d: 0, v: 0, k: 0, e: [], w: [], c: null } }; this.lastFrame = 0;
     this.mag = MAG; this.drawn = false; this.trigger = false; this.pressed = false; this.lastShot = 0; this.picture = false; this.hasPicture = false; this.stage = 'calm';
-    this.veil = 0; this.dark = 0; this.pain = 0; this.jolt = 0; this.fall = 0; this.help = 0; this.downAt = 0; this.heldAt = 0; this.grab = null; this.note = { s: '', until: 0 }; this.back = [player.x, player.z];
+    this.whip = { y: 0, p: 0, r: 0 }; this.tip = 0; this.veil = 0; this.dark = 0; this.pain = 0; this.jolt = 0; this.fall = 0; this.help = 0; this.downAt = 0; this.heldAt = 0; this.grab = null; this.note = { s: '', until: 0 }; this.back = [player.x, player.z];
     this.cue = { x: 0, z: 0, level: 0, until: 0 }; this.cueK = 0; this.pull = { x: 0, z: 0, until: 0 }; this.fx = null; this.all = []; this.folk = []; this.cars = []; this.stuff = []; this.input = { yaw: 0, pitch: 0, press: false, hold: false, move: [0, 0] }; this.w = { r: 0, f: 0, run: false };
     const seen = { x: 0, z: 0, yaw: 0, kind: '' }; this.quarry = () => { const q = this.brain?.target; if (!q || q.dead || !Number.isFinite(q.px + q.pz + q.pyaw)) return null; seen.x = q.px; seen.z = q.pz; seen.yaw = q.pyaw; seen.kind = q.person; this.crowd?.shift(q, seen); return seen; }; // whom the screens in the van follow
     this.ray = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 }; this.dir = new V3(); this.eye = new V3(); this.first = true;
@@ -442,6 +445,8 @@ export class Play {
       case 'shot': this.street?.shot(i.x, i.y, i.z, i.tx, i.ty, i.tz); this.sound.shot(Math.hypot(i.x - P.x, i.z - P.z), this.side(i.x, i.z)); if (i.mine && !i.hit) this.jolt = Math.max(this.jolt, .5); if (i.at === this.id) this.notice(i.x, i.z, .9, 1); break;
       case 'blast': this.sound.blast(Math.hypot(i.x - P.x, i.z - P.z), this.side(i.x, i.z)); this.street?.blast(i.x, i.z, i.r || 6); this.jolt = Math.max(this.jolt, 1.4 * clamp(1.2 - Math.hypot(i.x - P.x, i.z - P.z) / 40)); break;
       case 'hurt': this.pain = 1; this.sound.hit(); this.jolt = Math.max(this.jolt, 1); this.notice(i.x, i.z, 1, 1.6); if (Number.isFinite(i.px + i.pz)) { P.vx += clamp(i.px * 5, -3, 3); P.vz += clamp(i.pz * 5, -3, 3); } if (i.down) this.goDown(); break;
+      case 'knock': P.vx *= 1 - .55 * i.run; P.vz *= 1 - .55 * i.run; this.jolt = Math.max(this.jolt, .25 + .35 * i.run); this.whip.r += (this.side(i.x, i.z) > 0 ? -1 : 1) * (.25 + .5 * i.run); this.sound.knock(i.run); break;
+      case 'smack': { const s = this.side(i.x, i.z) >= 0 ? 1 : -1, H = SMACK[i.how]; this.sound.smack(i.how, this.side(i.x, i.z)); if (!H) break; this.pain = Math.max(this.pain, H.pain * i.k); this.jolt = Math.max(this.jolt, H.jolt); P.vx += i.px * H.push; P.vz += i.pz * H.push; this.whip.y += H.turn * i.k * (i.how === 'shove' ? .3 * s : 1); this.whip.p += H.tip * i.k; this.whip.r += H.roll * i.k; this.notice(i.x, i.z, .5, .8); break; }
       case 'grab': this.wheel.leave(true); this.grab = { until: now + (i.dur || 3.4) + 1.2, k: 0 }; this.drawn = false; this.jolt = Math.max(this.jolt, .6); break;
       case 'struggle': if (this.grab) this.grab.k = i.k; break;
       case 'loose': this.grab = null; break;
@@ -533,9 +538,10 @@ export class Play {
     const D = this.wheel; if (D.on && !free) D.leave(true); D.carry(dt);
     if (D.on) try { P.dyaw = dy; P.dpitch = dp; D.update(t, dt); } catch (e) { console.error(e); D.leave(true); }
     else try { P.update(t, dt, this.walkers); } catch (e) { console.error(e); const p = { x: P.x, z: P.z }, M = this.ctx.movers; for (let i = 0; i < M.length; i++) try { M[i](t, p, .32); } catch { M.splice(i--, 1); } }
+    { const W = this.whip, k = Math.exp(-dt * 9); P.yaw += W.y * dt; P.pitch = clamp(P.pitch + W.p * dt, -1.35, 1.45); W.y *= k; W.p *= k; this.tip += (W.r * .11 - this.tip) * (1 - Math.exp(-dt * 16)); W.r *= Math.exp(-dt * 6); } // a knock turns the head: quickly there, slowly back
     // Down, hurt and shaken: slow curves of a few degrees at most.
     this.pain = Math.max(0, this.pain - dt / 1.5); this.jolt = Math.max(0, this.jolt - dt * 2.2); this.fall = clamp(this.fall + (this.mode === 'down' ? dt / 1.15 : -dt / .9)); const f = smooth(this.fall), j = this.jolt * this.jolt;
-    if (this.mode === 'down') this.lie(t, dt); if (this.finale(dt)) { /* the camera is with the killer */ } else if (this.mode === 'out') this.follow(dt); else { C.position.y -= f * 1.22; C.rotation.x += f * .16 + Math.sin(t * 17) * .006 * j; C.rotation.z += f * .58 + Math.sin(t * 13 + 1) * .008 * j + Math.sin(this.pain * PI) * .018; }
+    if (this.mode === 'down') this.lie(t, dt); if (this.finale(dt)) { /* the camera is with the killer */ } else if (this.mode === 'out') this.follow(dt); else { C.position.y -= f * 1.22; C.rotation.x += f * .16 + Math.sin(t * 17) * .006 * j; C.rotation.z += this.tip + f * .58 + Math.sin(t * 13 + 1) * .008 * j + Math.sin(this.pain * PI) * .018; }
     C.updateMatrixWorld(); U.uTime.value = t; U.uCam.value.copy(C.position); this.sun.follow(C.position.x, C.position.z);
     const A = this.arms; if (A) try { const had = A.load; A.update(dt, C, this.drawn && free && !this.over, P.speed, P.bob, dy, dp, this.mag === 0); if (this.loading && A.load <= 0) { this.loading = false; if (had > 0 && this.drawn && A.k > .9) this.mag = MAG; } } catch (e) { this.fail('arms', e); }
     if (this.trigger) { this.trigger = false; if (free && this.drawn && !this.over) this.shoot(t); }

@@ -7,6 +7,7 @@ import { HAND, face as faceOf } from './anatomy.js';
 import { blockOf, cutAt, put, armOf, bend, JOINT } from './figure.js';
 import { moves } from './moves.js';
 import { stageMoves } from './stage.js';
+import { clashMoves } from './clash.js';
 import { wear } from './wear.js';
 
 // ───────────────────────── small maths ─────────────────────────
@@ -1859,6 +1860,7 @@ const seatGlare = seated({ // slowly past, one hand on top of the wheel, the oth
 /** Everything told in moves.js, and in stage.js. */
 const EXTRA = moves({ told, spell, off, again, wobble, swell, ss, lerp, onFace, touch, fingers, lids, reach, HIP, POCKET, OPEN, CUPPED, FRAME, HIGH }), STAGE = stageMoves({ told, spell, off, again, wobble, swell, ss, lerp, onFace, lids, HIP, OPEN, CUPPED, HIGH, FOLD, BEHIND, CLASP });
 
+const CLASH = clashMoves({ told, spell, off, again, wobble, swell, ss, lerp, onFace, touch, fingers, lids, plant, standHips, legSize, Pose, blinks, reach, part });
 const ACTIONS = [ // [name, frames, seconds, pose, once, touch]: touch = arms that rest on their own body on purpose
   ['aim', 48, 4.4, aim], ['fire', 26, .55, fire, true], ['hurt', 32, 1.05, hurt, true, 'l'], ['fall', 52, 1.55, fall, true], ['dead', 4, 6, dead, false, true], ['cower', 52, 3.6, cower, false, true], ['phone', 64, 6.4, phone, false, 'r'], ['point', 44, 2.8, point],
   ['handsUp', 40, 4.2, handsUp], ['grab', 40, 1.9, grab], ['argue', 76, 5.2, argue], ['dance', 60, 2.3, dance], ['sit', 44, 7.5, sit, false, true], ['film', 44, 7.0, film],
@@ -1875,7 +1877,7 @@ const MORE = [
   ['seatDrive', 64, 8, seatDrive], ['seatDrive2', 48, 6, seatDrive2], ['seatWait', 64, 8, seatWait, false, true], ['seatPhone', 56, 7, seatPhone, false, 'l'], ['seatPassenger', 56, 8, seatPassenger, false, true],
   ['seatHonk', 30, .95, seatHonk, true], ['seatFist', 44, 2.4, seatFist, true], ['seatWave', 40, 2.2, seatWave, true], ['seatPalm', 40, 2.0, seatPalm, true], ['seatLeanOut', 44, 2.7, seatLeanOut, true], ['seatLookBack', 44, 2.8, seatLookBack, true],
   ['seatFlinch', 36, 1.55, seatFlinch, true], ['seatShake', 44, 2.4, seatShake, true], ['seatSlap', 40, 1.8, seatSlap, true], ['seatGo', 42, 2.05, seatGo, true], ['seatThanks', 32, 1.45, seatThanks, true], ['seatGlare', 52, 3.2, seatGlare, true],
-  ...EXTRA.list, ...STAGE,
+  ...EXTRA.list, ...STAGE, ...CLASH,
 ];
 
 // He walks with his weight, shoulders rolling, head a little down. She walks upright with a crisp heel, and coat and hair follow.

@@ -60,6 +60,12 @@ export class Sound {
   answer(seen) { if (!this.ok) return; const t = this.ctx.currentTime, to = this.out(.10, 0, .25); if (seen) { this.tone(to, t, .5, .8, 'sine', 523); this.tone(to, t + .12, .7, .8, 'sine', 784); } else this.tone(to, t, .35, .6, 'sine', 330, 294); }
   mark(pan = 0) { if (!this.ok) return; const t = this.ctx.currentTime, to = this.out(.16, pan, .3); this.tone(to, t, .18, .9, 'triangle', 988); this.tone(to, t + .09, .3, .9, 'triangle', 1319); }
   hit() { if (!this.ok) return; const c = this.ctx, t = c.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(700, t); f.exponentialRampToValueAtTime(18000, t + 2.4); const to = this.out(1.6); this.tone(to, t, .28, 1, 'sine', 110, 40); this.hiss(to, t, .09, .6, 'lowpass', 900); }
+  /** Two coats and a shoulder. */
+  knock(run) { if (!this.ok) return; const t = this.ctx.currentTime, to = this.out(.7 + .7 * run); this.tone(to, t, .13, .7, 'sine', 125, 58, .003); this.hiss(to, t, .14, .5, 'lowpass', 1100, .7, 300); this.hiss(to, t + .03, .16, .12, 'bandpass', 2600, .8, 1400); }
+  smack(how, pan = 0) {
+    if (!this.ok) return; const t = this.ctx.currentTime; if (how === 'miss') { this.hiss(this.out(.35, pan), t, .20, .8, 'bandpass', 500, 1.1, 1500); return; } const to = this.out(how === 'shove' ? 1 : 1.3, pan * .4, .12);
+    if (how === 'slap') { this.hiss(to, t, .045, 1, 'bandpass', 2300, .8); this.hiss(to, t + .004, .12, .4, 'bandpass', 1100, .9, 600); } else { this.tone(to, t, .17, 1, 'sine', how === 'punch' ? 145 : 105, 46, .002); this.hiss(to, t, how === 'punch' ? .06 : .12, .8, 'lowpass', how === 'punch' ? 1900 : 800, .8, 300); }
+  }
   /** Somebody went down: one low stroke that the whole square seems to feel. */
   victim() { if (!this.ok) return; const t = this.ctx.currentTime + .1, to = this.out(.55, 0, .6); this.tone(to, t, 2.4, .9, 'sine', 55, 41, .02); this.tone(to, t, 1.6, .20, 'triangle', 110, 104, .02); this.siren(7 + R() * 5); }
   siren(wait = 0) { if (!this.ok) return; const c = this.ctx, t = c.currentTime + wait, pan = R() * 1.6 - .8, to = this.out(1, pan, 1.6, 1300), o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(620, t); for (let i = 0; i < 4; i++) { o.frequency.linearRampToValueAtTime(1240, t + i * 3 + 1.1); o.frequency.linearRampToValueAtTime(620, t + i * 3 + 3); } g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.030, t + 4); g.gain.linearRampToValueAtTime(.0001, t + 12); o.connect(g); g.connect(to); o.start(t); o.stop(t + 12.1); }

@@ -8,7 +8,7 @@
 // Nothing that comes in is trusted: cleanMsg() rebuilds every message field by field. server.mjs uses the same function.
 export const MAX = 4;
 const STATES = 'bhcdowl'; // briefing, hunting, captive, down, out, round won, round lost
-const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free', 'hp', 'kil', 'wnd', 'ino', 'mrk']);
+const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free', 'hp', 'kil', 'wnd', 'ino', 'mrk', 'bmp']);
 const num = (v, top = 1e4) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < top ? v : 0);
 const whole = (v, a, b) => (Number.isInteger(v) && v >= a && v <= b ? v : null);
 const word = (v) => typeof v === 'string' && v.length <= 96 && /^[\x20-\x7e]*$/.test(v) && !(v in {});

@@ -70,6 +70,7 @@ import { LEAN } from '../style.js';
 import { PEOPLE } from '../people.js';
 import { buildWalkers, dice, fallen, holding, kin, Tour, walkGrid } from '../paths.js';
 import { LOOKS } from './looks.js';
+import { Bumps } from './bumps.js';
 import { HIDEOUTS, hideoutOf } from '../city/hideout.js';
 
 // ---------------------------------------------------------------------------------------------------------
@@ -663,6 +664,7 @@ export class Brain {
     if (collide) this.collide = collide; else { this.collide = new Collide(); for (const b of Object.values(BUILDINGS)) this.collide.poly(b.poly); }
     this.grid = walkGrid(this.collide); this.grid.reset(); this.shy = new Map(); this.pose = null; this.target = new Target(this.seed, pickTarget(seed, round)); this.target.grid = this.grid; this.id = null; this.n = 1; this.dt = 0; this.rnd = null;
     this.threats = []; this.intents = []; this.out = []; this.wait = []; this.over = new Set(); this.freedAt = new Map(); this.fails = 0; this.dealt = 0; this.players = []; this.queue = []; this.heard = new Map(); this.captives = new Map(); this.bends = new Map(); this.changed = []; this.recent = [];
+    this.bumps = new Bumps(this, { Actor, clipFor, clipDur, clear, since, clockAt, ordinary, r2 }); this.bumpsOff = false;
     this.stage = 'calm'; this.stageT = null; this.stageLen = 0; this.pressure = 0; this.tension = 0; this.heat = 0; this.hp = 1; this.begun = null; this.nextLife = 0; this.nextAct = null; this.lastActs = []; this.count = 0;
     this.lastHurt = null; this.lastStrike = null; this.vx = 0; this.vz = 0; this.ox = null; this.oz = null; this.wriggle = 0; this.crowd = 0; this.alone = false; this.stillFor = 0; this.toTarget = 99; this.suspicion = 0; this.noticed = false; this.cool = {}; this.senseT = 0; this.incidents = new Map(); this.told = new Map();
     this.round = round; this.strikes = []; this.losses = 0; this.away = false; this.trail = []; this.trailT = 0; this.tryT = null; this.idle = 0; this.mood = { stage: 'calm', tension: 0, heat: 0, hp: 1 }; this.p = { x: 0, z: 0 }; this.o = {}; this.bag = []; this.wonT = 0;
@@ -681,7 +683,7 @@ export class Brain {
       if (w.person === kind && same.length) { this.changed.push([w, w.person]); w.person = same[i++ % same.length]; }
     }
   }
-  dispose() { for (const w of this.bends.keys()) w.over = null; this.bends.clear(); for (const [w, k] of this.changed) w.person = k; this.changed.length = 0; this.threats.length = 0; }
+  dispose() { this.bumps.dispose(); for (const w of this.bends.keys()) w.over = null; this.bends.clear(); for (const [w, k] of this.changed) w.person = k; this.changed.length = 0; this.threats.length = 0; }
 
   // ---- the crowd reacts -------------------------------------------------------------------------------
   bend(w, b) { this.bends.set(w, b); w.over = (t, out) => this.warp(w, b, t, out); }
@@ -694,6 +696,7 @@ export class Brain {
       out.x = b.x; out.z = b.z; out.y = groundY(b.x, b.z); const [f, e] = b.pair, d = clipDur(w.person, f); out.clip2 = null; out.mix = 0; out.hide = false; out.gazeK = 0; out.pin = u > d * .6; out.yaw += turnTo(out.yaw, b.lay) * smooth(u / d);
       if (u < d || e === f) { out.clip = f; out.phase = clamp(u / d, 0, 1); } else { out.clip = e; out.phase = (u - d) / clipDur(w.person, e); } return true;
     }
+    if (b.mode === 'row') return this.bumps.at(b.row, t, out); // steered by bumps.js for as long as it lasts
     if (u <= 0) return false;
     if (b.mode === 'dodge') { if (u > 5.5) { this.unbend(w); return false; } const k = smooth(u / .6) * (1 - smooth((u - 3) / 2.4)) * b.amp; out.x += b.nx * k; out.z += b.nz * k; out.pin = false; if ('jumpBack' in C && u < C.jumpBack.dur) { out.clip2 = 'jumpBack'; out.phase2 = u / C.jumpBack.dur; out.mix = smooth(u / .12) * smooth((C.jumpBack.dur - u) / .25); } return true; }
     if (b.mode === 'bump') { // a shoulder in the way: they sway, look after whoever that was, and some say what they think of it
@@ -712,7 +715,7 @@ export class Brain {
     if (b.mode === 'tour') { // off on their own feet, somewhere safer, and back into the rhythm of the city
       if (!b.tour) { const y = out.y; b.tour = this.excursion(w, b, out); out.y = y; if (!b.tour) { b.mode = 'startle'; b.clip = kin(C, clipFor(w.person, 'cower'), b.r); b.turn = false; } }
       if (b.tour) {
-        const T = b.tour.T, c = out.clip, p = out.phase, y = out.yaw; if (u >= T && !b.open) { this.unbend(w); return false; } if (b.open && u >= T) b.back = true; b.tour.at(u, out); w.holds = holding(out);
+        const T = b.tour.T, F = u < .3 && b.from, c = F ? F.clip : out.clip, p = F ? F.phase : out.phase, y = F ? F.yaw : out.yaw; if (u >= T && !b.open) { this.unbend(w); return false; } if (b.open && u >= T) b.back = true; b.tour.at(u, out); w.holds = holding(out);
         const k = u < .3 ? 1 - smooth(u / .3) : b.open ? 0 : 1 - smooth((T - u) / .45); if (k > 0) { out.clip2 = c; out.phase2 = p; out.mix = k; out.yaw += turnTo(out.yaw, y) * k; } return true;
       }
     }
@@ -738,6 +741,7 @@ export class Brain {
   /** A player's shot at T, with the rounded numbers everyone shares: the city runs first, whoever it leaves standing ducks here. */
   scatter(x, z, T, t) { if (this.happenings && this.happenings.onShot) this.happenings.onShot(x, z, T); this.startle(t, x, z); }
   startle(t, x, z, R = 24) {
+    this.bumps.shotAt(t, x, z);
     let i = 0, runs = 0;
     for (const w of this.walkers) {
       i++; if (w.x === undefined || this.bends.has(w) || w.over || !ordinary(w.person)) continue; const d = Math.hypot(w.x - x, w.z - z); if (d > R || inAve(w.x)) continue; const r = (Math.sin(w.x * 91.7 + w.z * 47.3 + t) + 1) / 2; if (r < d / R - .25) continue;
@@ -762,11 +766,12 @@ export class Brain {
       }
     }
   }
-  /** You walked into somebody. */
+  /** You walked into somebody: what they make of it is in bumps.js. */
   jostle(t, me) {
-    if (!(me.speed > 1.1) || me.state !== 'hunt') return; for (const w of this.walkers) {
-      if (w.x === undefined || Math.abs(w.x - me.x) > .62 || Math.abs(w.z - me.z) > .62 || this.bends.has(w) || w.over || !ordinary(w.person) || !w.body || w.body.pin) continue; const was = this.shy.get(w); if (was !== undefined && Math.abs(since(t, was)) < 9) continue; this.shy.set(w, t);
-      const o = this.o; o.hide = false; w.at(t, o, me); const side = Math.cos(o.yaw) * (me.x - w.x) - Math.sin(o.yaw) * (me.z - w.z), q = dice(t, w.x, w.z); this.bend(w, { mode: 'bump', t0: clockAt(t - .001), clip: side > 0 ? 'bumpL' : 'bumpR', stare: 1.2 + q * 1.8, cross: q > .68, eye: { x: me.x, y: 1.6, z: me.z } });
+    if (this.bumpsOff || !(me.speed > 1.1) || me.state !== 'hunt') return; for (const w of this.walkers) {
+      if (w.x === undefined || Math.abs(w.x - me.x) > .66 || Math.abs(w.z - me.z) > .66 || !ordinary(w.person)) continue; const b = this.bends.get(w); if (b && b.mode === 'row') { this.bumps.hit(t, w, me); continue; }
+      if (b && b.mode !== 'startle' && !(b.mode === 'tour' && b.from) || w.over && !b) continue; const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz) || 1; if (dx * (this.vx || 0) + dz * (this.vz || 0) < .35 * d * me.speed) continue; // they walked into you, or you only passed
+      const was = this.shy.get(w); if (was !== undefined && Math.abs(since(t, was)) < 3) continue; const o = this.o; o.hide = false; w.at(t, o, me); if (o.hide || /sit|lean|perch|cane|a_/i.test(o.clip) && w.body?.pin) continue; this.shy.set(w, t); if (b) { if (b.mode === 'tour') continue; this.unbend(w); } this.bumps.hit(t, w, me);
     }
   }
   /** Those standing on the line step aside. */
@@ -1097,6 +1102,7 @@ export class Brain {
     else if (type === 'ino') this.lose(from);
     else if (type === 'bang') { if (Number.isFinite(a[1] + a[2]) && Math.abs(since(t, a[0])) < 3) this.scatter(a[1], a[2], a[0], t); }
     else if (type === 'fell') { const w = this.whoWas(a[0], a[1], a[2]); if (w) this.bend(w, { mode: 'fell', t0: a[0], x: a[1], z: a[2] }); }
+    else if (type === 'bmp') { if (!this.bumpsOff) this.bumps.hear(a, from, t); }
     else if (type === 'held') { const f = this.freedAt.get(from); if (Number.isFinite(a[1] + a[2] + a[3] + a[4]) && !this.captives.has(from) && (f === undefined || since(a[1], f) > 0)) this.captives.set(from, { kind: a[0], t: a[1], x: a[2], z: a[3], yaw: a[4] }); }
     else if (type === 'free') { const id = String(a[0]), c = this.captives.get(id); this.freedAt.set(id, a[1]); if (c && since(a[1], c.t) >= 0) { this.captives.delete(id); this.vanOpen(id, c, t, a[2]); } }
     else if (type === 'hp') { if (this.happenings && this.happenings.trigger && Math.abs(since(t, a[3])) < 60) this.happenings.trigger(a[0], a[1], a[2], a[3], a[4]); }
@@ -1143,7 +1149,7 @@ export class Brain {
       this.gunshy(t); if (hunting) this.dangers(t, me); if (me.state === 'held') this.locked(t, me); else if (this.captives.has(this.id) && since(t, this.captives.get(this.id).t) > 3) { const c = this.captives.get(this.id); this.captives.delete(this.id); this.share('free', this.id, r2(t), 'self'); if (c && this.stage !== 'release') this.enterStage('release', t); }
       if (Q.dead && Q.dead.by === this.id && since(t, this.wonT) > 5) { this.wonT = t; this.share('won', Q.dead.t, Q.dead.x, Q.dead.z, Q.dead.yaw); }
     }
-    this.jostle(t, me);
+    this.jostle(t, me); try { this.bumps.update(t, dt); } catch (e) { if (!this.bumpsOff) console.error('Switched off: rows in the street.', e); this.bumpsOff = true; for (const r of this.bumps.rows) this.unbend(r.w); this.bumps.dispose(); }
     const H = TUNE.heat; this.heat = clamp(this.heat + (hunting && me.drawn && this.crowd > 1 ? H.drawn : -H.decay) * dt, 0, 1); if (this.hp > 0 && this.hp < 1 && since(t, this.lastHurt ?? t) > TUNE.fair.regenAfter) this.hp = Math.min(1, this.hp + TUNE.fair.regen * dt);
     if (!Q.dead && !this.away) { if (hunting) { this.provoke(t, dt, me); this.direct(t, dt, me); } else if (this.threats.some((T) => T.own && T.phase < AFTER)) this.standDown(t); }
 
