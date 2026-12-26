@@ -34,9 +34,17 @@ function spin(P, i, R, p) {
 const S = [0, 0, 0], E0 = [0, 0, 0], W0 = [0, 0, 0], E1 = [0, 0, 0], W1 = [0, 0, 0], E2 = [0, 0, 0], W2 = [0, 0, 0], pt = [0, 0, 0], a3 = [0, 0, 0], b3 = [0, 0, 0], c3 = [0, 0, 0], d3 = [0, 0, 0], q3 = [0, 0, 0];
 const _m4 = new THREE.Matrix4(), _n4 = new THREE.Matrix4(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
 
-/** Keeps the arm's lengths: the wrist within reach, the elbow on its circle as close as possible to where it wanted to be. */
-function fold(Sh, El, Wr, A, B) {
-  let x = Wr[0] - Sh[0], y = Wr[1] - Sh[1], z = Wr[2] - Sh[2]; const l = Math.hypot(x, y, z) || 1e-5, d = clamp(l, Math.abs(A - B) + .04, (A + B) * .9985); x /= l; y /= l; z /= l;
+// ── poses as joints: seven numbers per bone, how it is turned in its parent (x, y, z, w) and where its joint sits there. Whatever is blended this way keeps the length of every bone. ──
+const JA = new Float64Array(7 * 160), JB = new Float64Array(7 * 160), WQ = new Float64Array(4 * 160), WP = new Float64Array(3 * 160), SA = new Float32Array(12 * 160), SB = new Float32Array(12 * 160), FT = new Float64Array(12), KEEP = new Float32Array(12 * 160);
+/** Turn b (at bi) towards c by k, the short way, into o (at oi). */
+function slerp(o, oi, ax, ay, az, aw, bx, by, bz, bw, k) {
+  let c = ax * bx + ay * by + az * bz + aw * bw; if (c < 0) { c = -c; bx = -bx; by = -by; bz = -bz; bw = -bw; } let u = 1 - k, v = k; if (c < .9995) { const a = Math.acos(c), s = Math.sin(a); u = Math.sin(u * a) / s; v = Math.sin(v * a) / s; }
+  const x = ax * u + bx * v, y = ay * u + by * v, z = az * u + bz * v, w = aw * u + bw * v, l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); o[oi] = x * l; o[oi + 1] = y * l; o[oi + 2] = z * l; o[oi + 3] = w * l;
+}
+
+/** Keeps the arm's lengths: the wrist within reach and no nearer to the shoulder than an elbow folds (tight), the elbow on its circle as close as possible to where it wanted to be. */
+function fold(Sh, El, Wr, A, B, tight = true) {
+  let x = Wr[0] - Sh[0], y = Wr[1] - Sh[1], z = Wr[2] - Sh[2]; const l = Math.hypot(x, y, z) || 1e-5, d = clamp(l, tight ? Math.sqrt(A * A + B * B - 1.68 * A * B) : Math.abs(A - B) + .04, (A + B) * .9985); x /= l; y /= l; z /= l;
   Wr[0] = Sh[0] + x * d; Wr[1] = Sh[1] + y * d; Wr[2] = Sh[2] + z * d;
   const c = (A * A + d * d - B * B) / (2 * d), h = Math.sqrt(Math.max(0, A * A - c * c)), bx = Sh[0] + x * c, by = Sh[1] + y * c, bz = Sh[2] + z * c;
   let ex = El[0] - bx, ey = El[1] - by, ez = El[2] - bz, k = ex * x + ey * y + ez * z; ex -= x * k; ey -= y * k; ez -= z * k; let e = Math.hypot(ex, ey, ez);
@@ -96,6 +104,54 @@ export class Rig {
     this.under = B.map((_, i) => B.map((__, j) => j).filter((j) => { for (let q = j; q != null && q >= 0; q = B[q].parent == null ? -1 : I[B[q].parent]) if (q === i) return true; return false; })); // everything that hangs on a bone, itself included
     this.ok = ['root', 'spine', 'chest', 'head', 'lUpperArm', 'lForeArm', 'lHand', 'rUpperArm', 'rForeArm', 'rHand'].every((k) => k in I);
     if (this.ok) try { this.measure(geometry || person.build(0).geometry()); } catch (e) { console.error(e); this.ok = false; }
+  }
+
+  // ───────────────────────── joints ─────────────────────────
+  /** P into joints J. root (optional) = [x, z, sin, cos]: the whole body stands somewhere else. */
+  split(P, J, root = null) {
+    const n = this.n, T = this.tree ||= this.bones.map((b) => (b.parent == null ? -1 : this.index[b.parent])), A = this.at ||= Float64Array.from(this.bones.flatMap((b) => b.pos));
+    for (let i = 0; i < n; i++) {
+      const k = i * 12, q = i * 4, m = i * 3, o = i * 7; let a = P[k], b = P[k + 1], c = P[k + 2], d = P[k + 4], e = P[k + 5], f = P[k + 6], g = P[k + 8], h = P[k + 9], l = P[k + 10]; const px = A[m], py = A[m + 1], pz = A[m + 2];
+      let x, y, z, w, s; if (a + e + l > 0) { s = Math.sqrt(a + e + l + 1) * 2; w = s / 4; x = (h - f) / s; y = (c - g) / s; z = (d - b) / s; } else if (a > e && a > l) { s = Math.sqrt(1 + a - e - l) * 2; w = (h - f) / s; x = s / 4; y = (b + d) / s; z = (c + g) / s; } else if (e > l) { s = Math.sqrt(1 + e - a - l) * 2; w = (c - g) / s; x = (b + d) / s; y = s / 4; z = (f + h) / s; } else { s = Math.sqrt(1 + l - a - e) * 2; w = (d - b) / s; x = (c + g) / s; y = (f + h) / s; z = s / 4; }
+      s = 1 / Math.sqrt(x * x + y * y + z * z + w * w); x *= s; y *= s; z *= s; w *= s; let X = a * px + b * py + c * pz + P[k + 3], Y = d * px + e * py + f * pz + P[k + 7], Z = g * px + h * py + l * pz + P[k + 11];
+      if (root) { const u = X, v = Z, r = Math.atan2(root[2], root[3]) / 2, S = Math.sin(r), C = Math.cos(r), x0 = x, y0 = y, z0 = z, w0 = w; X = root[3] * u + root[2] * v + root[0]; Z = -root[2] * u + root[3] * v + root[1]; x = C * x0 + S * z0; y = C * y0 + S * w0; z = C * z0 - S * x0; w = C * w0 - S * y0; }
+      WQ[q] = x; WQ[q + 1] = y; WQ[q + 2] = z; WQ[q + 3] = w; WP[m] = X; WP[m + 1] = Y; WP[m + 2] = Z; const p = T[i];
+      if (p < 0) { J[o] = x; J[o + 1] = y; J[o + 2] = z; J[o + 3] = w; J[o + 4] = X; J[o + 5] = Y; J[o + 6] = Z; continue; }
+      const u = -WQ[p * 4], v = -WQ[p * 4 + 1], t = -WQ[p * 4 + 2], r = WQ[p * 4 + 3]; J[o] = r * x + u * w + v * z - t * y; J[o + 1] = r * y - u * z + v * w + t * x; J[o + 2] = r * z + u * y - v * x + t * w; J[o + 3] = r * w - u * x - v * y - t * z;
+      X -= WP[p * 3]; Y -= WP[p * 3 + 1]; Z -= WP[p * 3 + 2]; const tx = 2 * (v * Z - t * Y), ty = 2 * (t * X - u * Z), tz = 2 * (u * Y - v * X); J[o + 4] = X + r * tx + v * tz - t * ty; J[o + 5] = Y + r * ty + t * tx - u * tz; J[o + 6] = Z + r * tz + u * ty - v * tx;
+    } return J;
+  }
+  /** Joints J into P. */
+  join(J, P) {
+    const T = this.tree, A = this.at; for (let i = 0; i < this.n; i++) {
+      const o = i * 7, p = T[i], q = i * 4, m = i * 3, k = i * 12; let x = J[o], y = J[o + 1], z = J[o + 2], w = J[o + 3], X = J[o + 4], Y = J[o + 5], Z = J[o + 6];
+      if (p >= 0) { const u = WQ[p * 4], v = WQ[p * 4 + 1], t = WQ[p * 4 + 2], r = WQ[p * 4 + 3], a = x, b = y, c = z, d = w; x = r * a + u * d + v * c - t * b; y = r * b - u * c + v * d + t * a; z = r * c + u * b - v * a + t * d; w = r * d - u * a - v * b - t * c; const tx = 2 * (v * Z - t * Y), ty = 2 * (t * X - u * Z), tz = 2 * (u * Y - v * X), x1 = X + r * tx + v * tz - t * ty, y1 = Y + r * ty + t * tx - u * tz, z1 = Z + r * tz + u * ty - v * tx; X = WP[p * 3] + x1; Y = WP[p * 3 + 1] + y1; Z = WP[p * 3 + 2] + z1; }
+      WQ[q] = x; WQ[q + 1] = y; WQ[q + 2] = z; WQ[q + 3] = w; WP[m] = X; WP[m + 1] = Y; WP[m + 2] = Z; const a = 1 - 2 * (y * y + z * z), b = 2 * (x * y - z * w), c = 2 * (x * z + y * w), d = 2 * (x * y + z * w), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z - x * w), g = 2 * (x * z - y * w), h = 2 * (y * z + x * w), l = 1 - 2 * (x * x + y * y), px = A[m], py = A[m + 1], pz = A[m + 2];
+      P[k] = a; P[k + 1] = b; P[k + 2] = c; P[k + 3] = X - a * px - b * py - c * pz; P[k + 4] = d; P[k + 5] = e; P[k + 6] = f; P[k + 7] = Y - d * px - e * py - f * pz; P[k + 8] = g; P[k + 9] = h; P[k + 10] = l; P[k + 11] = Z - g * px - h * py - l * pz;
+    } return P;
+  }
+  /** Between the poses A and B, k of the way, into P. Every joint turns, nothing shrinks; the feet stay where the two poses have them on average, so nobody slides or sinks. */
+  blend(P, A, B, k, root = null) {
+    this.split(A, JA); this.split(B, JB, root); const n = this.n * 7, L = this.legs ||= ['l', 'r'].filter((s) => ['Thigh', 'Shin', 'Foot'].every((b) => s + b in this.index)).map((s) => { const [a, b, c] = ['Thigh', 'Shin', 'Foot'].map((q) => this.index[s + q]), d = (i, j) => Math.hypot(...[0, 1, 2].map((q) => this.bones[i].pos[q] - this.bones[j].pos[q])); return { a, b, c, A: d(a, b), B: d(b, c) }; });
+    for (let q = 0; q < L.length; q++) { const l = L[q]; joint(A, l.c, this.bones[l.c].pos, a3); joint(B, l.c, this.bones[l.c].pos, b3); if (root) { const x = b3[0], z = b3[2]; b3[0] = root[3] * x + root[2] * z + root[0]; b3[2] = -root[2] * x + root[3] * z + root[1]; } for (let r = 0; r < 3; r++) FT[q * 3 + r] = a3[r] + (b3[r] - a3[r]) * k; }
+    for (let o = 0; o < n; o += 7) { slerp(JA, o, JA[o], JA[o + 1], JA[o + 2], JA[o + 3], JB[o], JB[o + 1], JB[o + 2], JB[o + 3], k); for (let r = 4; r < 7; r++) JA[o + r] += (JB[o + r] - JA[o + r]) * k; } this.join(JA, P);
+    for (let q = 0; q < L.length; q++) {
+      const l = L[q], p = this.bones; joint(P, l.a, p[l.a].pos, S); joint(P, l.b, p[l.b].pos, E1); joint(P, l.c, p[l.c].pos, W1); let m = 0; for (let r = 0; r < 3; r++) m += (FT[q * 3 + r] - W1[r]) ** 2; m = Math.sqrt(m); const f = m < 1e-4 ? 0 : clamp(1.6 - m / .16); if (f <= 0) continue; // two poses that far apart have no foot in common
+      for (let r = 0; r < 3; r++) { d3[r] = (FT[q * 3 + r] - W1[r]) * f; W1[r] += d3[r]; E1[r] += d3[r] * .5; } for (let r = 0; r < 12; r++) _hold[r] = P[l.c * 12 + r]; fold(S, E1, W1, l.A, l.B, false); this.limb(P, l.a, l.b, l.c, E1, W1, _hold);
+    } return P;
+  }
+  /** A two-bone limb a-b-c to elbow or knee El and end Wr. H (optional) = the matrix whose turn the end keeps. */
+  limb(P, a, b, c, El, Wr, H = null) {
+    const p = this.bones; joint(P, a, p[a].pos, S); joint(P, b, p[b].pos, a3); for (let q = 0; q < 3; q++) { b3[q] = a3[q] - S[q]; d3[q] = El[q] - S[q]; } if (between(b3, d3)) for (const i of this.under[a]) spin(P, i, R9, S);
+    joint(P, b, p[b].pos, a3); joint(P, c, p[c].pos, q3); for (let q = 0; q < 3; q++) { b3[q] = q3[q] - a3[q]; d3[q] = Wr[q] - a3[q]; } if (between(b3, d3)) for (const i of this.under[b]) spin(P, i, R9, a3);
+    if (H) this._keep(P, null, H, c);
+  }
+  /** What is left of a leap from pose Q to pose P, as joints, into D; and D, k of it, back on top of P. */
+  leap(Q, P, D) {
+    this.split(Q, JA); this.split(P, JB); for (let o = 0; o < this.n * 7; o += 7) { const x = JA[o], y = JA[o + 1], z = JA[o + 2], w = JA[o + 3], u = -JB[o], v = -JB[o + 1], t = -JB[o + 2], r = JB[o + 3]; D[o] = w * u + x * r + y * t - z * v; D[o + 1] = w * v - x * t + y * r + z * u; D[o + 2] = w * t + x * v - y * u + z * r; D[o + 3] = w * r - x * u - y * v - z * t; for (let q = 4; q < 7; q++) D[o + q] = JA[o + q] - JB[o + q]; }
+  }
+  rest(P, D, k) {
+    this.split(P, JA); for (let o = 0; o < this.n * 7; o += 7) { slerp(FT, 0, 0, 0, 0, 1, D[o], D[o + 1], D[o + 2], D[o + 3], k); const x = FT[0], y = FT[1], z = FT[2], w = FT[3], u = JA[o], v = JA[o + 1], t = JA[o + 2], r = JA[o + 3]; JA[o] = w * u + x * r + y * t - z * v; JA[o + 1] = w * v - x * t + y * r + z * u; JA[o + 2] = w * t + x * v - y * u + z * r; JA[o + 3] = w * r - x * u - y * v - z * t; for (let q = 4; q < 7; q++) JA[o + q] += D[o + q] * k; } this.join(JA, P);
   }
 
   // ───────────────────────── measuring ─────────────────────────
@@ -169,10 +225,55 @@ export class Rig {
   }
 
   // ───────────────────────── while baking ─────────────────────────
+  /** No joint snaps. A pose is worked out for every frame by itself, so an elbow can choose the other side from one frame to the next. Wherever a joint turns faster than a body can, its turn is
+   *  spread over the frames around it; then hands and feet are put back on the path they had, unless that path itself was too fast. */
+  calm(data, base, c) {
+    const F = c.frames, N = this.n, w = N * 12, dt = c.dur / F, loop = !c.once, far = c.once ? F - 1 : F; if (F < 6) return; const J = new Float64Array(F * N * 7), P = new Float32Array(w), at = (f) => (loop ? (f + F) % F : clamp(f, 0, F - 1));
+    for (let f = 0; f < F; f++) { this.split(data.subarray(base + f * w, base + f * w + w), JA); J.set(JA.subarray(0, N * 7), f * N * 7); }
+    const lim = (i) => { const b = this.bones[i].name, q = /UpperArm|Clav/.test(b) ? 460 : /ForeArm|Hand|Thigh|Shin|Foot/.test(b) ? 640 : 560; return Math.min(q * dt, 21) * Math.PI / 180; }, touched = new Uint8Array(F), hot = new Uint8Array(F), T = new Float64Array(F * 4), limbs = this.limbs ||= [['UpperArm', 'ForeArm', 'Hand', 1], ['Thigh', 'Shin', 'Foot', 0]].flatMap(([a, b, e, arm]) => ['l', 'r'].filter((s) => [a, b, e].every((q) => s + q in this.index)).map((s) => { const [i, j, k] = [a, b, e].map((q) => this.index[s + q]), d = (x, y) => Math.hypot(...[0, 1, 2].map((q) => this.bones[x].pos[q] - this.bones[y].pos[q])); return { i, j, k, arm, A: d(i, j), B: d(j, k) }; }));
+    const top = 5.2 * dt, ends = limbs.map((l) => { // where hands and feet go, seen from the shoulder in the chest's own turn (feet: in the room)
+      const W = new Float64Array(F * 3); for (let f = 0; f < F; f++) { const D = data.subarray(base + f * w, base + f * w + w); joint(D, l.k, this.bones[l.k].pos, W1); if (l.arm) { joint(D, l.i, this.bones[l.i].pos, S); const k = this.index.chest * 12, x = W1[0] - S[0], y = W1[1] - S[1], z = W1[2] - S[2]; for (let q = 0; q < 3; q++) W1[q] = D[k + q] * x + D[k + 4 + q] * y + D[k + 8 + q] * z; } for (let q = 0; q < 3; q++) W[f * 3 + q] = W1[q]; }
+      if (l.arm) for (let it = 0; it < 60; it++) { hot.fill(0); let any = 0; for (let f = 0; f < far; f++) { const g = at(f + 1); if (Math.hypot(W[g * 3] - W[f * 3], W[g * 3 + 1] - W[f * 3 + 1], W[g * 3 + 2] - W[f * 3 + 2]) > top) { any = 1; for (let q = -2; q < 4; q++) { if (loop || f + q > 0 && f + q < F - 1) hot[at(f + q)] = 1; } } } if (!any) break; const O = W.slice(); for (let f = 0; f < F; f++) if (hot[f]) { touched[f] = 1; const a = at(f - 1), b = at(f + 1); for (let q = 0; q < 3; q++) W[f * 3 + q] = O[f * 3 + q] * .5 + (O[a * 3 + q] + O[b * 3 + q]) * .25; } }
+      return W;
+    });
+    for (let i = 0; i < N; i++) {
+      const most = Math.cos(lim(i) / 2); for (let it = 0; it < 90; it++) {
+        hot.fill(0); let any = 0; for (let f = 0; f < far; f++) { const a = (f * N + i) * 7, b = (at(f + 1) * N + i) * 7; if (Math.abs(J[a] * J[b] + J[a + 1] * J[b + 1] + J[a + 2] * J[b + 2] + J[a + 3] * J[b + 3]) < most) { any = 1; for (let q = -2; q < 4; q++) if (loop || f + q > 0 && f + q < F - 1) hot[at(f + q)] = 1; } } if (!any) break;
+        for (let f = 0; f < F; f++) for (let q = 0; q < 4; q++) T[f * 4 + q] = J[(f * N + i) * 7 + q];
+        for (let f = 0; f < F; f++) if (hot[f]) { touched[f] = 1; const a = at(f - 1) * 4, b = at(f + 1) * 4, m = f * 4, o = (f * N + i) * 7; slerp(FT, 0, T[a], T[a + 1], T[a + 2], T[a + 3], T[b], T[b + 1], T[b + 2], T[b + 3], .5); slerp(J, o, T[m], T[m + 1], T[m + 2], T[m + 3], FT[0], FT[1], FT[2], FT[3], .5); }
+      }
+    }
+    // What an arm does in between: the way of the upper arm and of the forearm, both free of leaps. The hand gives up its path before the elbow turns over.
+    const ways = limbs.map((l, q) => {
+      if (!l.arm) return null; const W = ends[q], U = [new Float64Array(F * 3), new Float64Array(F * 3)], k = this.index.chest * 12;
+      for (let f = 0; f < F; f++) {
+        JA.set(J.subarray(f * N * 7, (f + 1) * N * 7)); this.join(JA, P); joint(P, l.i, this.bones[l.i].pos, S); joint(P, l.j, this.bones[l.j].pos, E1); for (let r = 0; r < 3; r++) { b3[r] = E1[r] - S[r]; W1[r] = W[f * 3 + r]; } for (let r = 0; r < 3; r++) E1[r] = P[k + r] * b3[0] + P[k + 4 + r] * b3[1] + P[k + 8 + r] * b3[2];
+        c3[0] = c3[1] = c3[2] = 0; fold(c3, E1, W1, l.A, l.B, false); for (let r = 0; r < 3; r++) { U[0][f * 3 + r] = E1[r] / l.A; U[1][f * 3 + r] = (W1[r] - E1[r]) / l.B; }
+      }
+      [460, 640].forEach((rate, z) => {
+        const V = U[z], most = Math.cos(Math.min(rate * dt, 21) * Math.PI / 180); for (let it = 0; it < 140; it++) {
+          hot.fill(0); let any = 0; for (let f = 0; f < far; f++) { const a = f * 3, b = at(f + 1) * 3; if (V[a] * V[b] + V[a + 1] * V[b + 1] + V[a + 2] * V[b + 2] < most) { any = 1; for (let r = -2; r < 4; r++) if (loop || f + r > 0 && f + r < F - 1) hot[at(f + r)] = 1; } } if (!any) break; const O = V.slice();
+          for (let f = 0; f < F; f++) if (hot[f]) { touched[f] = 1; const a = at(f - 1) * 3, b = at(f + 1) * 3, m = f * 3; let x = O[m] * .5 + (O[a] + O[b]) * .25, y = O[m + 1] * .5 + (O[a + 1] + O[b + 1]) * .25, u = O[m + 2] * .5 + (O[a + 2] + O[b + 2]) * .25; if (Math.hypot(x, y, u) < .1) { y -= .3; u += .2; } const g = Math.hypot(x, y, u); V[m] = x / g; V[m + 1] = y / g; V[m + 2] = u / g; }
+        }
+      });
+      return U;
+    });
+    if (!touched.includes(1)) return; const H = new Float32Array(12);
+    for (let f = 0; f < F; f++) {
+      if (!touched[f]) continue; JA.set(J.subarray(f * N * 7, (f + 1) * N * 7)); this.join(JA, P);
+      limbs.forEach((l, q) => {
+        const W = ends[q], p = this.bones, U = ways[q], m = f * 3; joint(P, l.i, p[l.i].pos, S); for (let r = 0; r < 12; r++) H[r] = P[l.k * 12 + r];
+        if (U) { const k = this.index.chest * 12, turn = (V, o, by) => { for (let r = 0; r < 3; r++) o[r] = by * (P[k + r * 4] * V[m] + P[k + r * 4 + 1] * V[m + 1] + P[k + r * 4 + 2] * V[m + 2]); }; turn(U[0], E1, l.A); turn(U[1], W1, l.B); for (let r = 0; r < 3; r++) { E1[r] += S[r]; W1[r] += E1[r]; } }
+        else { joint(P, l.j, p[l.j].pos, E1); joint(P, l.k, p[l.k].pos, c3); for (let r = 0; r < 3; r++) { W1[r] = W[m + r]; E1[r] += (W1[r] - c3[r]) * .5; } fold(S, E1, W1, l.A, l.B, false); }
+        this.limb(P, l.i, l.j, l.k, E1, W1, H);
+      });
+      data.set(P, base + f * w);
+    }
+  }
   settle(data, clips) {
     if (!this.ok) return; const n = this.n * 12;
     for (const c of Object.values(clips)) {
-      const F = c.frames, base = c.start * n;
+      const F = c.frames, base = c.start * n; this.calm(data, base, c);
       for (const p of ['l', 'r']) {
         const A = this.arm[p], D = new Float32Array(F * 6), P = new Float32Array(n), fix = new Float32Array(6), back = Math.exp(-c.dur / F * 5); let worst = 0;
         // Every frame starts from the way out of the frame before, so an arm never changes its mind about the side it passes on. A loop goes round until it closes.
@@ -191,19 +292,15 @@ export class Rig {
           joint(P, A.up.i, A.Sh, S); joint(P, A.fore.i, A.El, E1); joint(P, A.hand, A.Wr, W1); for (let q = 0; q < 3; q++) { E1[q] += G[f * 6 + q]; W1[q] += G[f * 6 + 3 + q]; } fold(S, E1, W1, A.A, A.B); this.set(P, p, E1, W1); this.arm1(P, p, 1, null, .002); data.set(P, at);
         }
       }
+      this.calm(data, base, c); // making way for the body can turn an elbow over just as well
     }
   }
 
   // ───────────────────────── live ─────────────────────────
-  /** P = the pose the graphics card would show for these rows: a = [row, row, blend, weight of b], b likewise. root (optional) = [x, z, sin, cos], where b stands seen from a. */
+  /** P = the pose for these rows, blended joint by joint: a = [row, row, blend, weight of b], b likewise. root (optional) = [x, z, sin, cos], where b stands seen from a. */
   pose(P, data, a, ai, b, bi, root) {
-    const n = this.n * 12, r0 = a[ai] * n, r1 = a[ai + 1] * n, f = a[ai + 2], k = a[ai + 3]; for (let i = 0; i < n; i++) P[i] = data[r0 + i] * (1 - f) + data[r1 + i] * f;
-    if (!(k > .001) || !b) return P; const s0 = b[bi] * n, s1 = b[bi + 1] * n, g = b[bi + 2];
-    if (!root) { for (let i = 0; i < n; i++) P[i] += (data[s0 + i] * (1 - g) + data[s1 + i] * g - P[i]) * k; return P; }
-    for (let i = 0; i < n; i += 12) for (let c = 0; c < 4; c++) {
-      const v = (o) => data[s0 + i + o + c] * (1 - g) + data[s1 + i + o + c] * g, x = v(0), y = v(4), z = v(8), e = c === 3 ? 1 : 0, X = root[3] * x + root[2] * z + root[0] * e, Z = -root[2] * x + root[3] * z + root[1] * e;
-      P[i + c] += (X - P[i + c]) * k; P[i + 4 + c] += (y - P[i + 4 + c]) * k; P[i + 8 + c] += (Z - P[i + 8 + c]) * k;
-    } return P;
+    const n = this.n * 12, k = a[ai + 3], two = k > .001 && !!b, read = (O, r0, r1, f) => { r0 *= n; r1 *= n; for (let i = 0; i < n; i++) O[i] = data[r0 + i] * (1 - f) + data[r1 + i] * f; };
+    if (!two) { read(P, a[ai], a[ai + 1], a[ai + 2]); return P; } read(SA, a[ai], a[ai + 1], a[ai + 2]); read(SB, b[bi], b[bi + 1], b[bi + 2]); return this.blend(P, SA, SB, Math.min(1, k), root);
   }
   /** Which way the face looks: [turn, up], in radians. */
   facing(P, o) { const k = this.index.head * 12, x = P[k + 2], y = P[k + 6], z = P[k + 10]; o[0] = Math.atan2(x, z); o[1] = Math.asin(clamp(y / (Math.hypot(x, y, z) || 1), -1, 1)); return o; }
@@ -259,19 +356,22 @@ export class Rig {
     }
   }
   /** Gives the hand its former turn back after the arm moved. */
-  _keep(P, A, K) {
-    const o = A.hand * 12; _n4.set(P[o], P[o + 1], P[o + 2], 0, P[o + 4], P[o + 5], P[o + 6], 0, P[o + 8], P[o + 9], P[o + 10], 0, 0, 0, 0, 1); _q0.setFromRotationMatrix(_n4).normalize().invert(); _n4.set(K[0], K[1], K[2], 0, K[4], K[5], K[6], 0, K[8], K[9], K[10], 0, 0, 0, 0, 1); _q1.setFromRotationMatrix(_n4).normalize().multiply(_q0);
-    quat9(_q1); joint(P, A.hand, A.Wr, a3); for (const i of this.under[A.hand]) spin(P, i, R9, a3);
+  _keep(P, A, K, at = A.hand) {
+    const o = at * 12; _n4.set(P[o], P[o + 1], P[o + 2], 0, P[o + 4], P[o + 5], P[o + 6], 0, P[o + 8], P[o + 9], P[o + 10], 0, 0, 0, 0, 1); _q0.setFromRotationMatrix(_n4).normalize().invert(); _n4.set(K[0], K[1], K[2], 0, K[4], K[5], K[6], 0, K[8], K[9], K[10], 0, 0, 0, 0, 1); _q1.setFromRotationMatrix(_n4).normalize().multiply(_q0);
+    quat9(_q1); joint(P, at, this.bones[at].pos, a3); for (const i of this.under[at]) spin(P, i, R9, a3);
   }
-  /** Both arms out of the own body and out of whatever `more` knows. fix (12 numbers that belong to this person) remembers the way out: an arm gives way at
+  /** Both arms out of the own body and out of whatever `more` knows. fix (24 numbers that belong to this person: the way out, and as much of it as is shown) remembers it: an arm gives way at
    *  once, but comes back slowly, so that nothing twitches at the edge of a coat or beside somebody who walks past. */
   keep(P, more = null, fix = null, dt = 0) {
-    if (!this.ok) return; const back = Math.exp(-dt * 5);
+    if (!this.ok) return; const back = Math.exp(-dt * 5), soft = dt > 0 ? 1 - Math.exp(-dt * 15) : 0; if (fix) KEEP.set(P);
     for (let a = 0; a < 2; a++) {
       const p = a ? 'r' : 'l', A = this.arm[p], o = a * 6; if (!fix) { this.arm1(P, p, 1, more); continue; }
       joint(P, A.fore.i, A.El, E2); joint(P, A.hand, A.Wr, W2); let m = 0; for (let q = 0; q < 6; q++) m += Math.abs(fix[o + q] *= back);
       if (m > .001) { joint(P, A.up.i, A.Sh, S); for (let q = 0; q < 3; q++) { E1[q] = E2[q] + fix[o + q]; W1[q] = W2[q] + fix[o + 3 + q]; } fold(S, E1, W1, A.A, A.B); this.set(P, p, E1, W1); } else fix.fill(0, o, o + 6);
-      if (this.arm1(P, p, 1, more) > 0) { joint(P, A.fore.i, A.El, E1); joint(P, A.hand, A.Wr, W1); for (let q = 0; q < 3; q++) { fix[o + q] = clamp(E1[q] - E2[q], -.3, .3); fix[o + 3 + q] = clamp(W1[q] - W2[q], -.3, .3); } }
+      if (this.arm1(P, p, 1, more) > 0) { joint(P, A.fore.i, A.El, E1); joint(P, A.hand, A.Wr, W1); for (let q = 0; q < 3; q++) { fix[o + q] = E1[q] - E2[q]; fix[o + 3 + q] = W1[q] - W2[q]; } for (let q = 0; q < 6; q += 3) { const l = Math.hypot(fix[o + q], fix[o + q + 1], fix[o + q + 2]), most = q ? .20 : .12; if (l > most) for (let r = 0; r < 3; r++) fix[o + q + r] *= most / l; } } // an arm makes way, it does not wring itself round somebody
+      // What is shown follows that quickly but without a leap, and always as a whole arm.
+      let s = 0; for (let q = 0; q < 6; q++) { const g = fix[12 + o + q] += (fix[o + q] - fix[12 + o + q]) * soft; s += Math.abs(g); } for (const i of this.under[A.up.i]) for (let q = i * 12; q < i * 12 + 12; q++) P[q] = KEEP[q];
+      if (s > .001) { joint(P, A.up.i, A.Sh, S); for (let q = 0; q < 3; q++) { E1[q] = E2[q] + fix[12 + o + q]; W1[q] = W2[q] + fix[15 + o + q]; } fold(S, E1, W1, A.A, A.B); this.set(P, p, E1, W1); }
     }
   }
 }

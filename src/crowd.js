@@ -6,7 +6,7 @@ import { rigOf } from './body.js';
 import { groundY } from './layout.js';
 
 const baked = new Map(); // characters sharing one `clips` object and one `bones` array share one baked texture
-const LIVE = 56, WALK_LIVE = 32; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
+const LIVE = 184, WALK_LIVE = 160; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
 const NEAR = 24; // metres: closer people use the detailed model
 
 function bake(person) {
@@ -93,11 +93,13 @@ export class Crowd {
       const m = L.mesh.instanceMatrix.array, j = i * 16, s = Math.sin(o.yaw) * o.s, q = Math.cos(o.yaw) * o.s, lc = Math.cos(o.lean), ls = Math.sin(o.lean);
       m[j] = q * lc; m[j + 1] = o.s * ls; m[j + 2] = -s * lc; m[j + 3] = 0; m[j + 4] = -q * ls; m[j + 5] = o.s * lc; m[j + 6] = s * ls; m[j + 7] = 0; m[j + 8] = s; m[j + 9] = 0; m[j + 10] = q; m[j + 11] = 0; m[j + 12] = o.x; m[j + 13] = o.y; m[j + 14] = o.z; m[j + 15] = 1;
       const two = o.clip2 && K.clips[o.clip2] || null; this.rows(A4, 0, K.clips[o.clip], o.phase, two ? o.mix : 0); if (two) this.rows(B4, 0, two, o.phase2, 0);
-      if (d < 12 && K.rig.ok && K.bake.used < WALK_LIVE && this.alive(w, b, o, K, two, t, dt, m, j)) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
+      if (K.bake.used < WALK_LIVE && (d < 12 && K.rig.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : two && o.mix > .01 && d < 60 && this.turned(b, K))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
       for (let k = 0; k < 4; k++) { b.a[k] = L.A[i * 4 + k] = A4[k]; b.b[k] = L.B[i * 4 + k] = B4[k]; } b.row = 0; for (let k = 0; k < 16; k++) b.m[k] = m[j + k];
     }
     for (const k in this.kinds) for (const l of this.kinds[k].lods) { l.mesh.count = l.n; l.mesh.visible = l.n > 0; l.mesh.instanceMatrix.needsUpdate = true; l.aA.needsUpdate = true; l.aB.needsUpdate = true; }
   }
+  /** Further off: only the blend, joint by joint. The graphics card would take the straight line between two poses, and arms would shrink on the way. */
+  turned(b, K) { const P = b.P ||= new Float32Array(K.bake.bones.length * 12); K.rig.pose(P, K.bake.data, A4, 0, B4, 0, null); return true; }
   rows(a, i, c, ph, mix) {
     if (c.once) { const f = Math.max(0, Math.min(1, ph)) * (c.frames - 1), k = Math.min(c.frames - 2, Math.floor(f)); a[i] = c.start + k; a[i + 1] = c.start + k + 1; a[i + 2] = f - k; a[i + 3] = mix; return; }
     const f = (ph - Math.floor(ph)) * c.frames, k = Math.floor(f) % c.frames; a[i] = c.start + k; a[i + 1] = c.start + (k + 1) % c.frames; a[i + 2] = f - Math.floor(f); a[i + 3] = mix; }
@@ -113,7 +115,7 @@ export class Crowd {
   shift(w, o) { const b = w.body; if (b) { o.x += b.dx; o.z += b.dz; o.yaw += b.yaw; } return o; }
 
   // ───────────────────────── bodies ─────────────────────────
-  born(o) { return { face: o.yaw, far: 0, sx: o.x, sz: o.z, dx: 0, dz: 0, yaw: 0, seen: -9, stuck: 0, hold: 0, dir: 0, v: 0, go: 0, halt: 0, ph: 0, sq: 0, sqs: 1, act: null, at: 0, ax: 0, az: 0, gy: 0, gp: 0, gk: 0, id: ++serial, a: new Float32Array(4), b: new Float32Array(4), m: new Float32Array(16), row: -1, pin: false, P: null, J: null, posed: -9, low: false, lie: new Float32Array(6), fix: new Float32Array(12), shy: -99, stare: 0, Q: null, off: null, give: null, slip: -9, at0: new Float32Array(12), v0: new Float32Array(12) }; }
+  born(o) { return { face: o.yaw, far: 0, sx: o.x, sz: o.z, dx: 0, dz: 0, yaw: 0, seen: -9, stuck: 0, hold: 0, dir: 0, v: 0, go: 0, halt: 0, ph: 0, sq: 0, sqs: 1, act: null, at: 0, ax: 0, az: 0, gy: 0, gp: 0, gk: 0, id: ++serial, a: new Float32Array(4), b: new Float32Array(4), m: new Float32Array(16), row: -1, pin: false, P: null, J: null, posed: -9, low: false, lie: new Float32Array(6), fix: new Float32Array(24), shy: -99, stare: 0, Q: null, off: null, slip: -9, at0: new Float32Array(12), v0: new Float32Array(12) }; }
   /** Who stands where, in cells of 1.5 m, from the last frame; and the cars worth looking at. */
   gather(list, c) {
     const g = this.grid; g.clear(); this.next.length = list.length; this.list = list;
@@ -252,18 +254,16 @@ export class Crowd {
       const dx = x - X, dy = y - Y, dz = z - Z; hit = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); if (hit < 1e-4) return 0;
       p[0] += (M[j] * dx + M[j + 1] * dy + M[j + 2] * dz) / S2; p[1] += (M[j + 4] * dx + M[j + 5] * dy + M[j + 6] * dz) / S2; p[2] += (M[j + 8] * dx + M[j + 9] * dy + M[j + 10] * dz) / S2; return hit;
     } : null, b.fix, dt);
-    // An arm that has to make way does so quickly, but it does not leap.
-    { const G = b.give ||= new Float32Array(P.length), e = t - b.posed > .3 ? 1 : 1 - Math.exp(-dt * 13); let any = 0; for (let i = 0; i < P.length; i++) { const g = G[i] += (P[i] - Q[i] - G[i]) * e; any += g < 0 ? -g : g; } if (any > 1e-3) for (let i = 0; i < P.length; i++) P[i] = Q[i] + G[i]; }
     rig.stand(P, b.J ||= new Float64Array(rig.J.length)); b.posed = t; this.lying(b, rig, P, M, j); return true;
   }
   /** No jumps: when a movement is cut off by another, hands, feet and head would leap from one frame to the next. Whatever such a leap measures is carried on as an offset and let go within a third of a second. */
   ease(b, rig, P, t, dt) {
-    const I = rig.index, A = b.at0, V = b.v0, near = t - b.posed; if (!(near > 0)) { if (near === 0) this.carry(b, P, t); return; } let leap = 0;
+    const I = rig.index, A = b.at0, V = b.v0, near = t - b.posed; if (!(near > 0)) { if (near === 0) this.carry(b, rig, P, t); return; } let leap = 0;
     for (let q = 0; q < 4; q++) { const i = I[ENDS[q]]; if (i === undefined) continue; const p = rig.bones[i].pos, k = i * 12, j = q * 3; let e = 0; for (let r = 0; r < 3; r++) { const x = P[k + r * 4] * p[0] + P[k + r * 4 + 1] * p[1] + P[k + r * 4 + 2] * p[2] + P[k + r * 4 + 3], v = x - A[j + r], w = v - V[j + r]; e += w * w; A[j + r] = x; V[j + r] = v; } if (e > leap) leap = e; }
-    const most = .045 + 130 * dt * dt; if (near < .12 && leap > most * most) { const D = b.off ||= new Float32Array(P.length), Q = b.Q; for (let i = 0; i < P.length; i++) D[i] = Q[i] - P[i]; b.slip = t; V.fill(0); } // Q: the pose of the frame before, with whatever was left of an earlier leap
-    this.carry(b, P, t);
+    const most = .045 + 130 * dt * dt; if (near < .12 && leap > most * most) { const D = b.off ||= new Float32Array(rig.n * 7), Q = b.Q; rig.leap(Q, P, D); b.slip = t; V.fill(0); } // Q: the pose of the frame before, with whatever was left of an earlier leap
+    this.carry(b, rig, P, t);
   }
-  carry(b, P, t) { const u = (t - b.slip) / .34; if (u < 0 || u >= 1 || !b.off) return; const k = (1 - u) ** 3 * (1 + 3 * u), D = b.off; for (let i = 0; i < P.length; i++) P[i] += D[i] * k; }
+  carry(b, rig, P, t) { const u = (t - b.slip) / .34; if (u < 0 || u >= 1 || !b.off) return; const k = (1 - u) ** 3 * (1 + 3 * u); rig.rest(P, b.off, k); }
   /** Somebody on the ground takes up a stretch of it, not a spot: head, hips and feet, for whoever has to walk round them. */
   lying(b, rig, P, M, j) {
     const I = rig.index, up = (n) => { const i = I[n], p = rig.bones[i].pos, k = i * 12; for (let r = 0; r < 3; r++) _l[r] = P[k + r * 4] * p[0] + P[k + r * 4 + 1] * p[1] + P[k + r * 4 + 2] * p[2] + P[k + r * 4 + 3]; return _l[1]; };
