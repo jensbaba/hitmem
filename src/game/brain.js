@@ -172,7 +172,7 @@ export function pickTarget(seed, round = 0) {
 }
 
 function dress(role, rnd, not) {
-  const want = TAGGED[role] || [], special = Object.keys(PEOPLE).filter((k) => !ordinary(k) && !/^(stray|reaper|raccoon):/.test(k) && want.some((w) => k.toLowerCase().includes(w))).sort(); if (special.length) return special[Math.floor(rnd() * special.length) % special.length];
+  const want = TAGGED[role] || [], special = Object.keys(PEOPLE).filter((k) => !ordinary(k) && !/^(stray|reaper|raccoon|act):/.test(k) && want.some((w) => k.toLowerCase().includes(w))).sort(); if (special.length) return special[Math.floor(rnd() * special.length) % special.length];
   const all = kinds(role === 'police').filter((k) => k !== not); let best = [], top = 0;
   for (const k of all) { const g = tagsOf(k).join(' ').toLowerCase(); let s = 0; want.forEach((w, i) => { if (g.includes(w)) s += want.length - i; }); if (s > top) { top = s; best = [k]; } else if (s === top) best.push(k); }
   const from = best.length ? best : all.length ? all : kinds(); return from[Math.floor(rnd() * from.length) % from.length];
@@ -648,7 +648,7 @@ export class Brain {
     if (collide) this.collide = collide; else { this.collide = new Collide(); for (const b of Object.values(BUILDINGS)) this.collide.poly(b.poly); }
     this.grid = walkGrid(this.collide); this.grid.reset(); this.shy = new Map(); this.pose = null; this.target = new Target(this.seed, pickTarget(seed, round)); this.target.grid = this.grid; this.id = null; this.n = 1; this.dt = 0; this.rnd = null;
     this.threats = []; this.intents = []; this.out = []; this.wait = []; this.over = new Set(); this.freedAt = new Map(); this.fails = 0; this.dealt = 0; this.players = []; this.queue = []; this.heard = new Map(); this.captives = new Map(); this.bends = new Map(); this.changed = []; this.recent = [];
-    this.stage = 'calm'; this.stageT = null; this.stageLen = 0; this.pressure = 0; this.tension = 0; this.heat = 0; this.hp = 1; this.begun = null; this.nextLife = 0; this.count = 0;
+    this.stage = 'calm'; this.stageT = null; this.stageLen = 0; this.pressure = 0; this.tension = 0; this.heat = 0; this.hp = 1; this.begun = null; this.nextLife = 0; this.nextAct = null; this.lastActs = []; this.count = 0;
     this.lastHurt = null; this.lastStrike = null; this.vx = 0; this.vz = 0; this.ox = null; this.oz = null; this.wriggle = 0; this.crowd = 0; this.alone = false; this.stillFor = 0; this.toTarget = 99; this.suspicion = 0; this.noticed = false; this.cool = {}; this.senseT = 0; this.incidents = new Map(); this.told = new Map();
     this.mood = { stage: 'calm', tension: 0, heat: 0, hp: 1 }; this.p = { x: 0, z: 0 }; this.o = {}; this.bag = []; this.wonT = 0;
     this.clearOutfit(); if (happenings && happenings.reserve) happenings.reserve(this.target.person);
@@ -942,6 +942,12 @@ export class Brain {
     let best = null, top = 0, looked = 0; for (const id of this.bag) { const D = DECK[id]; if (!tones.includes(D.tone)) continue; const f = D.fit(this, me); if (f <= 0) continue; let same = false; for (const T of this.threats) if (T.id === id && T.phase < AFTER) same = true; if (same) continue; const s = f * (.7 + this.rnd() * .6) * (1 - looked * .07); if (s > top) { top = s; best = id; } if (++looked >= 5) break; }
     if (best) this.bag.splice(this.bag.indexOf(best), 1); return best;
   }
+  /** The street artists keep the player company: whenever none of them is at work or on the way nearby, somebody comes and starts. Shared like every other scene, so a party sees the same act. */
+  company(me, t) {
+    const H = this.happenings, A = H && H.acts; if (!A || !A.length || !H.trigger) return; if (this.nextAct === null) { this.nextAct = clockAt(t + 2); return; } if (since(t, this.nextAct) < 0) return; this.nextAct = clockAt(t + 12);
+    if (H.near(me.x, me.z, 38, t) > 0) return; const last = this.lastActs, L = A.filter((k) => !last.includes(k) && H.fits(k, me.x, me.z, 30)); if (!L.length) { last.length = Math.min(last.length, 2); return; } const type = L[Math.floor(this.rnd() * L.length)];
+    for (let i = 0; i < 14; i++) { const a = me.yaw + Math.PI + (this.rnd() - .5) * 3.2, d = 13 + this.rnd() * 14, x = r2(me.x + Math.sin(a) * d), z = r2(me.z + Math.cos(a) * d); if (!this.standable(x, z)) continue; const seed = hash(this.seed, this.id, 'act', ++this.count), when = r2(clockAt(t + 1)), s = H.trigger(type, x, z, when, seed, 26); if (!s) { this.nextAct = clockAt(t + 2); return; } this.share('hp', type, x, z, when, seed); last.push(type); if (last.length > 6) last.shift(); this.nextAct = clockAt(t + 40); return; }
+  }
   life(me, t) { // something small nearby: by turns the city's own events and people from the crowd
     const H = this.happenings, list = H && (H.types || H.TYPES || H.constructor.TYPES), types = list ? (Array.isArray(list) ? list : Object.keys(list)) : [];
     if (types.length && H.trigger && this.rnd() < .5) { const type = types[Math.floor(this.rnd() * types.length)]; for (let i = 0; i < 16; i++) { const a = me.yaw + Math.PI + (this.rnd() - .5) * 2.6, d = 16 + this.rnd() * 16, x = me.x + Math.sin(a) * d, z = me.z + Math.cos(a) * d; if (!this.standable(x, z) || !clear(me.x, me.z, x, z)) continue; const seed = hash(this.seed, this.id, 'city', ++this.count), when = r2(clockAt(t + 1)); H.trigger(type, r2(x), r2(z), when, seed); this.share('hp', type, r2(x), r2(z), when, seed); return; } }
@@ -951,7 +957,7 @@ export class Brain {
   busy(all = false) { let n = 0; for (const T of this.threats) if (T.phase < AFTER && deadly(T) && (all || T.own)) n++; return n; }
 
   direct(t, dt, me) {
-    const M = TUNE.mood, mins = since(t, this.begun) / 60, u = since(t, this.stageT), F = TUNE.fair; if (since(t, this.begun) < M.grace) return;
+    const M = TUNE.mood, mins = since(t, this.begun) / 60, u = since(t, this.stageT), F = TUNE.fair; this.company(me, t); if (since(t, this.begun) < M.grace) return;
     let room = this.busy(true) < F.lethal[this.n - 1] && this.hp > 0;
     // Reactions to what you do, whatever the mood
     if (me.drawn && this.crowd >= 3 && this.cooled('witness', t, TUNE.react.witness) && this.cooled('police', t, 30)) { this.cool.witness = t; this.deal('witness', t); }

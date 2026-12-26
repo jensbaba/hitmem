@@ -3,14 +3,16 @@
 //   hair     hairStyle -> (b, H, lod, col, alt, hatted)        the same
 //   behind   (b, D, H, W, lod, L)   long hair and braids that lie on the back, and a hood that is up: they belong to head, neck and chest at once
 //   sweater  (b, D, L, lod, front)  cut 'pull': anything that goes on over the head
+//   stage    hats, face, extras, stilts, skates of the street artists: see costume.js
 //   extras   (b, D, L, lod, front)  apron, work vest bands, tool belt, name card, guitar on the back, stethoscope, second row of buttons
 import { PAL } from './style.js';
 import { ring, mix } from './kit.js';
+import { costume } from './costume.js';
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 
 export function wear(K) {
-  const { curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE } = K, open = { capStart: false, capEnd: false };
+  const { curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt } = K, open = { capStart: false, capEnd: false };
 
   // ───────────────────────── hats ─────────────────────────
   /** A brim all the way round: out(a) wide, falling by drop(a), growing from the edge line. */
@@ -78,6 +80,15 @@ export function wear(K) {
     },
     /** Short at the sides, even and high on top. */
     high(b, H, lod, col) { b.paint(col); hairShell(b, H.form, NAPE, (u, d) => .0024 + .030 * ss(.30, .62, u) - .010 * ss(.8, 1, u) + (lod ? 0 : .0016 * Math.cos(7 * d + 9 * u) * ss(.4, .7, u)), lod ? 10 : 30, lod ? [0, .35, .65, 1] : [0, .15, .28, .40, .52, .66, .82, 1]); },
+    /** Swept back and up in every direction the evening had. */
+    wild(b, H, lod, col, alt) {
+      b.paint(col); hairShell(b, H.form, SWEPT, (u, d) => .0060 + .016 * ss(0, .45, u) + (lod ? .006 : .0022 * Math.cos(9 * d) * ss(.05, .3, u)), lod ? 11 : 30, lod ? [0, .3, .7, 1] : [0, .1, .22, .4, .6, .8, 1]);
+      const n = lod ? 9 : 34; for (let i = 0; i < n; i++) {
+        const g = i * 2.39996, y = lerp(.98, -.10, (i + .5) / n), r = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(g) * r, z = Math.sin(g) * r * .9 - .34, e = .5 + .5 * Math.sin(i * 4.7); if (z > .42 - .30 * y) continue; // the face stays free
+        const at = (l, back, up) => { const p = scalp(H, [x, Math.max(-.35, y), z], l); return [p[0] * 1, p[1] + up, p[2] - back]; }, side = Math.sign(x || 1), L = .052 + .034 * e;
+        b.paint(mix(col, alt, .15 + .55 * ((i * 7) % 5) / 4), { gloss: .05 }); lock(b, [at(.004, -.006, -.006), at(.018 + L * .35, .010, .008), at(.012 + L * .75, .034 + .012 * e, .014 * (e - .3)), add(at(.006 + L, .062 + .020 * e, .010 + .022 * (e - .4)), [side * .012 * e, 0, 0])], .040 + .010 * e, .0165, lod ? 3 : 7);
+      }
+    },
     /** Locs to the collar. */
     locs(b, H, lod, col, alt) {
       b.paint(col); hairShell(b, H.form, lod ? LOOSE : SWEPT, (u, d) => (lod ? .013 : .0060) + .005 * ss(0, .4, u), lod ? 11 : 30, lod ? [0, .2, .6, 1] : [0, .2, .5, .8, 1]); if (lod) return;
@@ -164,5 +175,6 @@ export function wear(K) {
       b.paint(PAL.ink); for (const s of [1, -1]) strap(b, D.coat, [[.080, 1.350, false], [.104, 1.470, false], [.116, 1.500, true], [.120, 1.450, true], [.128, 1.330, true], [.152, 1.200, true], [.150, 1.130, false], [.110, 1.080, false]].map(([x, v, f]) => [s * x * q, h(v), f]), .017 * q, .0115, lod);
     }
   }
-  return { hats, hair, behind, sweater, extras };
+  const stage = costume({ curve, lerp, ss, add, unit, worn, patch, densify, strap, CROWN, frontOf, backOf, armAt, brim }); Object.assign(hats, stage.hats);
+  return { hats, hair, behind, sweater, extras, stage };
 }

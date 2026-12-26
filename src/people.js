@@ -6,6 +6,7 @@ import { Builder, ring, mix } from './kit.js';
 import { HAND, face as faceOf } from './anatomy.js';
 import { blockOf, cutAt, put, armOf, bend, JOINT } from './figure.js';
 import { moves } from './moves.js';
+import { stageMoves } from './stage.js';
 import { wear } from './wear.js';
 
 // ───────────────────────── small maths ─────────────────────────
@@ -345,7 +346,7 @@ function headgear(b, H, lod, L) {
   if (L.beard) beard(b, H, lod, L.beard, L.beardCol ?? mix(L.hair, PAL.umber, .12)); if (L.moustache) moustache(b, H, lod, L.beardCol ?? L.hair);
   if (L.glasses) glasses(b, H, lod, L.glasses === 'dark', L.frames ?? PAL.ink);
   if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' ? .009 : 0);
-  if (L.phones) headphones(b, H, lod, L.phones, PAL.soot);
+  if (L.phones) headphones(b, H, lod, L.phones, PAL.soot); WEAR.stage.face(b, H, lod, L);
 }
 
 const IRIS = [mix(PAL.umber, PAL.rust, .30), mix(PAL.umber, PAL.ink, .25), mix(PAL.umber, PAL.ochre, .38), mix(PAL.bottle, PAL.slate, .25), mix(PAL.slate, PAL.glassBlue, .40)];
@@ -393,15 +394,15 @@ function coatForm(K, { hem, hinge, fold, lean, swing, pleat = 0, belt = 0 }, puf
 function roundArms(D, cloth) { const { bulge } = blockOf(D); return (a, y) => { const p = cloth(a, y), g = bulge(a, y); if (g > 0) { const l = Math.hypot(p[0], p[2] + .004) || 1; p[0] += p[0] / l * g; p[2] += (p[2] + .004) / l * g; } return p; }; }
 /**
  * The same body in another cut: hem height, bulk (thickness all round), belly, box (fills the waist), cinch (gathered hem), quilt (depth of the
- * stitched tubes). Everything keeps to the body the coat bones were made for, so a shorter or fuller coat moves just as well.
+ * stitched tubes), flare (wider toward the hem). Everything keeps to the body the coat bones were made for, so a shorter or fuller coat moves just as well.
  */
 function tailored(D, L, lod) {
-  if (L.hem == null && !L.bulk && !L.belly && !L.box && !L.quilt) return { ...D };
+  if (L.hem == null && !L.bulk && !L.belly && !L.box && !L.quilt && !L.flare) return { ...D };
   const hem = L.hem ?? D.hem, bulk = L.bulk || 0, belly = L.belly || 0, box = L.box || 0, cinch = L.cinch || 0, pitch = .086, base = curve(D.K), high = D.neckY - .085, H = D.hang;
   const soft = (y) => ss(D.neckY + .008, high, y), size = (H.hinge - hem) / (H.hinge - D.hem), puff = L.quilt && !lod ? (y) => L.quilt * Math.abs(Math.sin(PI * (y - hem) / pitch)) ** .7 * soft(y) : null;
   const K = [hem, hem + .035, ...D.K.map((r) => r[0]).filter((y) => y > hem + .06)].map((y) => {
-    const [w, zf, zb, pw] = base(y), q = bulk * soft(y) - cinch * bell(y - hem, .025) + box * bell(y - D.spineY - .03, .11), g = belly * bell(y - D.spineY, .16);
-    return [y, w + q + g * .35, zf + q + g, zb - q - g * .1, pw];
+    const [w, zf, zb, pw] = base(y), q = bulk * soft(y) - cinch * bell(y - hem, .025) + box * bell(y - D.spineY - .03, .11), g = belly * bell(y - D.spineY, .16), u = L.flare ? L.flare * ss(H.hinge + .06, Math.min(hem, D.hem), y) : 0;
+    return [y, w + q + g * .35 + u, zf + q + g + u, zb - q - g * .1 - u, pw];
   });
   let near = [hem + .003, ...(cinch ? [hem + .028] : []), ...D.coatRows[0].filter((y) => y > hem + (cinch ? .040 : .03))];
   if (puff) { near = [hem + .003]; for (let y = hem; y < high; y += pitch) { if (y > hem) near.push(y); near.push(y + pitch * .28, y + pitch * .72); } const last = near[near.length - 1]; near.push(...D.coatRows[0].filter((y) => y > last + .015)); }
@@ -589,7 +590,7 @@ function camera(b, D, lod) {
   b.at({ y, z: z + .046, rx: HALF }, () => { b.lathe([[.031, 0], [.032, .008], [.029, .030], [.031, .034], [.031, .048], [.026, .050]], lod ? 8 : 18); if (!lod) b.paint(PAL.glassDark, { gloss: .8 }).lathe([[.025, .046], [.018, .0525], [.004, .055]], 14); });
 }
 function carried(b, D, L, lod, front) {
-  if (L.scarf != null) scarf(b, D, front, L.scarf, lod); WEAR.extras(b, D, L, lod, front);
+  if (L.scarf != null) scarf(b, D, front, L.scarf, lod); WEAR.extras(b, D, L, lod, front); WEAR.stage.extras(b, D, D.W, L, lod, front);
   if (L.pack != null) rucksack(b, D, lod, L.pack, mix(L.pack, PAL.ink, .45)); if (L.satchel != null) satchel(b, D, lod, L.satchel, PAL.steel);
   if (L.handbag != null) shoulderBag(b, D, lod, L.handbag, L.umbrella ?? null); if (L.camera) camera(b, D, lod);
 }
@@ -627,7 +628,7 @@ function jacket(b, D, L, lod, front) {
   if (hi) { b.paint(PAL.steel, { gloss: .5 }); patch(b, front, [[-.020, y + .082], [.020, y + .082], [.020, y + .118], [-.020, y + .118]], { off: .0175, th: .008, bevel: .003 }); }
   b.paint(PAL.ochre, { gloss: .45, k: 1.15 }); patch(b, front, [[.074, y + .418], [.092, y + .427], [.110, y + .418], [.108, y + .390], [.092, y + .372], [.076, y + .390]], { off: .011 * o, th: .013, bevel: .003 });
 }
-const WEAR = wear({ curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE });
+const WEAR = wear({ curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt });
 
 // ───────────────────────── skeleton and skinning ─────────────────────────
 // Six skirt bones hinge on the cloth at hip height, sixty degrees apart; the coat is blended between neighbours. Fingers, eyes and lids come last.
@@ -761,13 +762,14 @@ function buildMan(lod, look = {}) {
     if (hi && !zip && L.neckwear !== 'roll' && L.neckwear !== 'scarf') { b.paint(L.shirt); sleeve(b, D, [[.480, .034, .040], [.518, .038, .044], [.5560, .0400, .0465], [.5580, .0375, .0440], [.541, .030, .034], [.542, .015, .019]], 14, { capStart: false, capEnd: false, colorAt: (i) => (i > 3 ? PAL.umber : null) }); }
     cuffs(b, D, lod, rib, k, L.band != null ? { out: .0006 } : {});
     b.skin = W.arm(s, true); hand(b, D, W, s, lod, L);
-    b.skin = W.shoe(s);
+    b.skin = W.shoe(s); if (L.stilts) return;
     if (L.trainers != null) trainer(b, D, lod, .90, L.trainers, L.sole ?? PAL.bone);
     else shoe(b, D, lod,
       [[-.068, .012, .022, .046], [-.063, .025, .022, .070], [-.045, .0325, .022, .088], [-.010, .0335, .021, .098], [.025, .0355, .019, .092], [.060, .0405, .016, .072, -.001], [.095, .0440, .0140, .056, -.003], [.120, .0430, .0135, .049, -.004], [.142, .0380, .0135, .044, -.005], [.160, .0280, .0140, .038, -.006], [.171, .0145, .016, .030, -.006]],
       [[-.074, .016, 0, .024], [-.067, .029, 0, .024], [-.022, .0355, 0, .023], [-.018, .0350, .009, .023], [.030, .0375, .006, .020], [.065, .0440, 0, .017, -.001], [.095, .0475, 0, .016, -.003], [.122, .0465, 0, .0155, -.004], [.146, .0410, .002, .017, -.005], [.166, .0300, .005, .019, -.006], [.177, .0150, .008, .020, -.006]],
       L.shoes, mix(L.shoes, PAL.ink, .62), { cap: lod ? null : [.121, cap] });
   });
+  if (L.stilts) WEAR.stage.stilts(b, D, W, L.stilts, lod); if (L.skates) WEAR.stage.skates(b, D, W, L.skates, lod, .90);
   handset(b, D, W, lod);
   return stretch(b, MAN_POSED.up);
 }
@@ -863,6 +865,7 @@ function buildWoman(lod, look = {}) {
       [[-.060, .018, 0, .043], [-.053, .027, 0, .043], [-.022, .0300, 0, .041], [-.018, .0290, .030, .040], [.028, .0310, .019, .028], [.058, .0360, .003, .016, -.001], [.076, .0390, 0, .013, -.002], [.104, .0380, 0, .0115, -.003], [.129, .0310, .002, .0125, -.005], [.147, .0200, .006, .0145, -.006], [.155, .0090, .008, .0155, -.006]],
       L.boots, PAL.ink);
   });
+  if (L.skates) WEAR.stage.skates(b, D, W, L.skates, lod, .79);
   handset(b, D, W, lod);
   return stretch(b, WOMAN_POSED.up);
 }
@@ -1846,8 +1849,8 @@ const seatGlare = seated({ // slowly past, one hand on top of the wheel, the oth
   see: [[0, 0, 0]], blink: [1.30, 2.75], also(P, t) { P.rot('head', .03, .11 * wobble(t, 1.0, .7, 1.1, 2.3, 2.8), .06 * swell(.3, .7, 2.2, 2.9)(t)); },
 });
 
-/** Everything told in moves.js. */
-const EXTRA = moves({ told, spell, off, again, wobble, swell, ss, lerp, onFace, touch, fingers, lids, reach, HIP, POCKET, OPEN, CUPPED, FRAME, HIGH });
+/** Everything told in moves.js, and in stage.js. */
+const EXTRA = moves({ told, spell, off, again, wobble, swell, ss, lerp, onFace, touch, fingers, lids, reach, HIP, POCKET, OPEN, CUPPED, FRAME, HIGH }), STAGE = stageMoves({ told, spell, off, again, wobble, swell, ss, lerp, onFace, lids, HIP, OPEN, CUPPED, HIGH, FOLD, BEHIND, CLASP });
 
 const ACTIONS = [ // [name, frames, seconds, pose, once, touch]: touch = arms that rest on their own body on purpose
   ['aim', 48, 4.4, aim], ['fire', 26, .55, fire, true], ['hurt', 32, 1.05, hurt, true, 'l'], ['fall', 52, 1.55, fall, true], ['dead', 4, 6, dead, false, true], ['cower', 52, 3.6, cower, false, true], ['phone', 64, 6.4, phone, false, 'r'], ['point', 44, 2.8, point],
@@ -1865,7 +1868,7 @@ const MORE = [
   ['seatDrive', 64, 8, seatDrive], ['seatDrive2', 48, 6, seatDrive2], ['seatWait', 64, 8, seatWait, false, true], ['seatPhone', 56, 7, seatPhone, false, 'l'], ['seatPassenger', 56, 8, seatPassenger, false, true],
   ['seatHonk', 30, .95, seatHonk, true], ['seatFist', 44, 2.4, seatFist, true], ['seatWave', 40, 2.2, seatWave, true], ['seatPalm', 40, 2.0, seatPalm, true], ['seatLeanOut', 44, 2.7, seatLeanOut, true], ['seatLookBack', 44, 2.8, seatLookBack, true],
   ['seatFlinch', 36, 1.55, seatFlinch, true], ['seatShake', 44, 2.4, seatShake, true], ['seatSlap', 40, 1.8, seatSlap, true], ['seatGo', 42, 2.05, seatGo, true], ['seatThanks', 32, 1.45, seatThanks, true], ['seatGlare', 52, 3.2, seatGlare, true],
-  ...EXTRA.list,
+  ...EXTRA.list, ...STAGE,
 ];
 
 // He walks with his weight, shoulders rolling, head a little down. She walks upright with a crisp heel, and coat and hair follow.
@@ -1945,7 +1948,7 @@ export const VARIANTS = {
   stand: ['stand', 'stand2', 'stand3', 'stand4'], walk: ['walk', 'walkEasy', 'walkBrisk', 'walkHeavy', 'walkProud', 'walkPockets', 'walkLight', 'walkHandsBehind', 'walkStrap', 'walkTired', 'walkStrut', 'walkBop', 'walkArms'], hurry: ['hurryLate', 'jog', 'walkBrisk'], run: ['run', 'run2', 'run3'], panic: ['runPanic', 'run3', 'runLookBack'],
   look: ['look', 'look2', 'look3'], lookUp: ['lookUp', 'window'], talk: ['talkA', 'talkB', 'talkC', 'talkD', 'talkE', 'whisper'], listen: ['listen', 'foldArms', 'stand4', 'nodAlong'], argue: ['argue', 'rage'], wait: ['waitShift', 'waitWatch', 'waitLight', 'waitHands', 'foldArms', 'tapFoot', 'rub', 'stand2', 'stand3'],
   call: ['phoneCall', 'phone'], camera: ['photo', 'selfie', 'film'], dance: ['dance', 'dance2', 'dance3'], cup: ['cupStand', 'cupSip', 'cupWarm', 'cupTalk'], cane: ['caneStand', 'caneRest', 'caneTalk'], sit: ['sit', 'sit2'], cower: ['cower', 'cower2'], drive: ['seatDrive', 'seatDrive2'], carWait: ['seatWait', 'seatPhone', 'seatDrive2'],
-  fidget: ['yawn', 'stretch', 'scratch', 'checkBag', 'tieShoe', 'shrug', 'sneeze', 'neckRoll', 'fixHair', 'fixCoat', 'patPockets', 'drink'], greet: ['waveHi', 'shrug', 'waveBig'], hail: ['hail', 'hail2'], startle: ['startle', 'startle2', 'jumpBack'], bump: ['bumpL', 'bumpR'], hurt: ['hurt', 'hurt2', 'hurt3'], angry: ['angryArms', 'handStop'], carOnce: ['seatHonk', 'seatFist', 'seatWave', 'seatPalm', 'seatLeanOut', 'seatLookBack'],
+  fidget: ['yawn', 'stretch', 'scratch', 'checkBag', 'tieShoe', 'shrug', 'sneeze', 'neckRoll', 'fixHair', 'fixCoat', 'patPockets', 'drink', 'a_fumble', 'a_sole', 'a_swat', 'a_count'], greet: ['waveHi', 'shrug', 'waveBig', 'a_softWave'], hail: ['hail', 'hail2'], startle: ['startle', 'startle2', 'jumpBack'], bump: ['bumpL', 'bumpR'], hurt: ['hurt', 'hurt2', 'hurt3'], angry: ['angryArms', 'handStop'], carOnce: ['seatHonk', 'seatFist', 'seatWave', 'seatPalm', 'seatLeanOut', 'seatLookBack'],
   fall: [['fall', 'dead'], ['fall2', 'dead2'], ['fall3', 'dead3']],
 };
 // The workshop, for game/escorts.js: same figures and solver, another set of clips.

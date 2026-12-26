@@ -439,7 +439,7 @@ export class Play {
   scenery(t, dt, camera) {
     this.ctx.hazards.length = 0; this.wheel.hazards();
     for (let i = 0; i < this.ticks.length; i++) try { this.ticks[i](t, dt, camera); } catch (e) { console.error('Switched off: one part of the city.', e); this.ticks.splice(i--, 1); }
-    if (this.happenings) try { this.happenings.update(t, dt, camera); } catch (e) { this.fail('happenings', e); }
+    if (this.happenings) try { this.happenings.armed = this.drawn; this.happenings.update(t, dt, camera); } catch (e) { this.fail('happenings', e); }
     this.think(t, dt); const P = this.player, all = this.all, S = this.street; all.length = this.folk.length = this.cars.length = this.stuff.length = 0; for (const w of this.walkers) all.push(w);
     if (this.strays) try { this.fx = this.strays.update(t, dt, this.mode === 'hunt' && !this.over ? this.fill() : null, this.mates, P); } catch (e) { this.fail('strays', e); }
     if (!this.off.has('extras')) {

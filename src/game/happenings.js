@@ -20,6 +20,9 @@ import { AVE, BUILDINGS, CURB, CYCLE, KERB_STRIPS, LANES, STREETS, TKTS, crossZ,
 import { SUBWAYS, footCrossings } from '../city/ground.js';
 import { FURNITURE } from '../city/props.js';
 import { PEOPLE } from '../people.js';
+import { stageClips } from '../stage.js';
+import { ACTS, ACT_PROPS, ACT_TINTED, ACT_TYPES } from './acts.js';
+import { Regard } from './regard.js';
 import { PHONE_CLIPS, dice, fallen, holding, kin, walkGrid } from '../paths.js';
 import { ITEMS } from '../items.js';
 import { DELIVERIES } from '../city/deliveries.js';
@@ -111,6 +114,7 @@ function sceneClips(person) {
   add('juggle', 24, 1.05, (ph, P) => { const w = TAU * ph; still(ph, P); P.rot('head', -.22, .04 * sin(w), 0); arm(P, 1, [-.18, .14], [-1.38 - .24 * Math.max(0, sin(w)), .10]); arm(P, -1, [-.18, .14], [-1.38 - .24 * Math.max(0, -sin(w)), .10]); });
   add('bow', 28, 2.2, (k, P) => { const o = ss(.05, .40, k) * ss(.98, .58, k); still(0, P); P.rot('spine', .75 * o, 0, 0); P.rot('chest', .20 * o, 0, 0); P.rot('head', .18 * o, 0, 0); arm(P, 1, [-.05 + .45 * o, .30 + .45 * o], [-.35, .2]); arm(P, -1, [-.45 * o, .10], [-.2 - 1.2 * o, 1.0 * o]); }, true);
   add('wring', 24, 2.4, (ph, P) => { const w = TAU * ph; still(ph, P); P.rot('head', .10, .42 * sin(w), 0); P.rot('spine', .05, .16 * sin(w - .4), 0); for (const s of [1, -1]) arm(P, s, [-.42, .04], [-1.45 + .06 * sin(w * 3), .62], [.2, 0, .1 * sin(w * 3) * s]); });
+  stageClips(own, { add: (n, f, d, pose, once) => { own[n] = { frames: f, dur: d, pose, ...(once && { once }), ...(/_walk$/.test(n) && { stride: own.walk.stride || person.stride }) }; }, arm, step, still, squat, mask, hip, ss, lerp, walkDur, ARMS });
   // Contact that is meant: here the arms are not pushed away from the own body or from each other (see body.js).
   for (const n of ['strum', 'horn', 'horn_walk', 'cuffs', 'cuffs_walk', 'clap', 'hug', 'wring', 'seat', 'loud']) own['h_' + n].touch = true; own.h_wipe.touch = 'l'; own.h_bow.touch = 'r'; own.h_elbow_walk.touch = 'l'; own.h_holdon_walk.touch = 'r';
 }
@@ -253,7 +257,8 @@ const MODEL = {
   leaf(b) { b.paint(PAL.umber, { gloss: .25 }); b.box({ w: .10, h: 2.42, d: .05, x: .05, ch: .01 }); b.box({ w: .10, h: 2.42, d: .05, x: .95, ch: .01 }); b.box({ w: .86, h: .28, d: .048, x: .5, ch: .01 }); b.box({ w: .86, h: .12, d: .048, x: .5, y: 2.30, ch: .01 }); b.paint(PAL.glassDark, { gloss: .8 }); b.box({ w: .84, h: 2.04, d: .014, x: .5, y: .27 }); b.paint(PAL.steel, { gloss: .5 }); for (const z of [-.05, .05]) rod(b, [.86, .85, z], [.86, 1.45, z], .012); },
   cardoor(b) { b.paint(PAL.soot, { gloss: .3 }); b.at({ ry: -H }, () => b.extrude([[0, .42], [-.98, .42], [-1.0, 1.12], [-.92, 1.16], [-.60, 1.68], [-.05, 1.70], [0, 1.16]], .055)); b.paint(PAL.glassDark, { gloss: .85 }); for (const x of [-.030, .030]) b.at({ x, ry: -H }, () => b.extrude([[-.06, 1.18], [-.84, 1.18], [-.57, 1.62], [-.08, 1.64]], .004)); b.paint(PAL.steel, { gloss: .5 }); for (const x of [-.036, .036]) b.box({ w: .03, h: .03, d: .15, x, y: .98, z: -.82, ch: .008 }); },
 };
-const TINTED = new Set(['placard', 'balloon', 'fruit', 'brolly', 'furled', 'trolleybag', 'cloth', 'ball', 'dog', 'dogleg']);
+const TINTED = new Set(['placard', 'balloon', 'fruit', 'brolly', 'furled', 'trolleybag', 'cloth', 'ball', 'dog', 'dogleg', ...ACT_TINTED]);
+for (const k in ACT_PROPS) MODEL[k] ??= ACT_PROPS[k];
 
 /** Every prop kind is one instanced mesh, modelled the first time someone brings it along. */
 class Things {
@@ -276,16 +281,19 @@ class Things {
 
 /** Smoke, dust, flame and the dark that falls over a sign. */
 class Air {
-  constructor(ctx, cap = 72) {
+  constructor(ctx, cap = 150) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.P = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.C = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.P.setUsage(THREE.DynamicDrawUsage); this.C.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', this.P); g.setAttribute('iC', this.C); g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { ...U },
+      transparent: true, depthWrite: false, uniforms: { ...U, uB1: { value: new THREE.Color(mix(PAL.red, PAL.cream, .45)) }, uB2: { value: new THREE.Color(mix(PAL.copper, PAL.white, .30)) } }, // a negative alpha is a soap bubble
       vertexShader: `attribute vec4 iP; attribute vec4 iC; varying vec2 vQ; varying vec3 vW; varying vec4 vC; varying float vS;
 void main(){ vQ=position.xy; vC=iC; vS=float(gl_InstanceID)*.73; vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), Q=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
   vW=iP.xyz+(R*vQ.x+Q*vQ.y)*iP.w; vC.a*=smoothstep(.5,2.2,distance(iP.xyz,cameraPosition)); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
-      fragmentShader: `varying vec2 vQ; varying vec3 vW; varying vec4 vC; varying float vS; ${GLSL_COMMON}
-void main(){ float l=length(vQ); if(l>1.) discard; float n=pNoise(vQ*1.6+vS*7.)*.65+pNoise(vQ*3.7-vS*3.)*.35; float a=vC.a*(1.-smoothstep(.18,1.,l+(n-.5)*.75)); if(a<.008) discard;
+      fragmentShader: `varying vec2 vQ; varying vec3 vW; varying vec4 vC; varying float vS; uniform vec3 uB1; uniform vec3 uB2; ${GLSL_COMMON}
+void main(){ float l=length(vQ); if(l>1.) discard;
+  if(vC.a<0.){ float w=fwidth(l)*1.5, rim=smoothstep(.62,.97,l), hi=smoothstep(.20,.07,length((vQ-vec2(-.42,.46))*vec2(1.,1.5)))+.55*smoothstep(.13,.04,length((vQ-vec2(.44,-.50))*vec2(1.4,1.))), q=.5+.5*sin(atan(vQ.y,vQ.x)*2.+l*5.+vS*4.);
+    float a=clamp(.09+.85*rim*rim+hi,0.,1.)*(1.-smoothstep(1.-w,1.,l))*-vC.a; gl_FragColor=vec4(aerial(mix(mix(uB1,uB2,q)*1.15,vec3(1.5),clamp(hi,0.,1.)),vW),a); return; }
+  float n=pNoise(vQ*1.6+vS*7.)*.65+pNoise(vQ*3.7-vS*3.)*.35; float a=vC.a*(1.-smoothstep(.18,1.,l+(n-.5)*.75)); if(a<.008) discard;
   gl_FragColor=vec4(aerial(vC.rgb*(.72+.45*n+.12*vQ.y),vW),a); }`,
     });
     this.m = new THREE.Mesh(g, m); this.m.name = 'scene-air'; this.m.frustumCulled = false; this.m.renderOrder = 4; this.m.visible = false; ctx.scene.add(this.m); this.cap = cap; this.n = 0;
@@ -295,6 +303,7 @@ void main(){ float l=length(vQ); if(l>1.) discard; float n=pNoise(vQ*1.6+vS*7.)*
     this.d.name = 'scene-dark'; this.d.frustumCulled = false; this.d.renderOrder = 3; this.d.visible = false; ctx.scene.add(this.d); this.neon = -1; this.keep = new THREE.Vector3();
   }
   puff(x, y, z, s, c, a) { if (this.n >= this.cap || a < .01) return; const i = this.n++ * 4; const p = this.P.array, q = this.C.array; p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = s; q[i] = c[0]; q[i + 1] = c[1]; q[i + 2] = c[2]; q[i + 3] = a; }
+  bubble(x, y, z, r, a) { if (this.n >= this.cap || a < .01) return; const i = this.n++ * 4, p = this.P.array; p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = r; this.C.array[i + 3] = -a; }
   end() { this.m.geometry.instanceCount = this.n; this.m.visible = this.n > 0; if (this.n) { this.P.needsUpdate = true; this.C.needsUpdate = true; } this.n = 0; }
   sign(quad, k) { // quad: four corners, or null to give the light back
     if (this.quad !== quad) { if (this.neon >= 0) { U.uNeonC.value[this.neon].copy(this.keep); this.neon = -1; } this.quad = quad; if (quad) {
@@ -435,14 +444,14 @@ const PINNED = new Set(['sit', 'grab', 'dead', 'dead2', 'dead3', 'wallLean', 'h_
 function takes(g, a, row) {
   const free = a.free(g.u0, g.u1);
   switch (g.name) {
-    case 'stand': return !free ? { main: ['stand', 'waitShift'], side: ['look', 'look2'] } : g.with ? { main: row ? ['listen', 'stand', 'stand2', 'stand3'] : ['listen', 'nodAlong', 'stand', 'stand2', 'stand3'], side: row ? ['foldArms', 'waitShift', 'shrug'] : ['foldArms', 'waitShift', 'laugh', 'shrug'] } : { main: ['stand', 'stand2', 'stand3', 'stand4', 'waitShift'], side: ['look2', 'foldArms', 'tapFoot', 'scratch', 'checkBag', 'yawn', 'stretch', 'waitWatch', 'rub', 'lookUp', 'sneeze', 'patPockets', 'neckRoll', 'fixHair', 'fixCoat', 'stampCold', 'drink'] };
-    case 'look': return free ? { main: ['look', 'look2', 'look3'], side: ['foldArms', 'stand3', 'scratch'] } : { main: ['look', 'look2', 'look3'], side: ['stand'] };
-    case 'argue': return !free ? { main: ['argue', 'talkB', 'talkA'], side: ['stand'] } : row ? { main: ['argue', 'rage', 'talkB', 'talkD'], side: ['angryArms', 'handStop', 'foldArms'] } : { main: ['talkA', 'talkB', 'talkC', 'talkD', 'talkE', 'argue'], side: ['laugh', 'listen', 'shrug'] };
+    case 'stand': return !free ? { main: ['stand', 'waitShift'], side: ['look', 'look2'] } : g.with ? { main: row ? ['listen', 'stand', 'stand2', 'stand3'] : ['listen', 'nodAlong', 'stand', 'stand2', 'stand3'], side: row ? ['foldArms', 'waitShift', 'shrug', 'a_huff'] : ['foldArms', 'waitShift', 'laugh', 'shrug', 'a_giggle', 'a_whoMe'] } : { main: ['stand', 'stand2', 'stand3', 'stand4', 'waitShift'], side: ['look2', 'foldArms', 'tapFoot', 'scratch', 'checkBag', 'yawn', 'stretch', 'waitWatch', 'rub', 'lookUp', 'sneeze', 'patPockets', 'neckRoll', 'fixHair', 'fixCoat', 'stampCold', 'drink', 'a_fumble', 'a_sole', 'a_swat', 'a_count'] };
+    case 'look': return free ? { main: ['look', 'look2', 'look3'], side: ['foldArms', 'stand3', 'scratch', 'a_peek', 'a_swat'] } : { main: ['look', 'look2', 'look3'], side: ['stand'] };
+    case 'argue': return !free ? { main: ['argue', 'talkB', 'talkA'], side: ['stand'] } : row ? { main: ['argue', 'rage', 'talkB', 'talkD'], side: ['angryArms', 'handStop', 'foldArms'] } : { main: ['talkA', 'talkB', 'talkC', 'talkD', 'talkE', 'argue'], side: ['laugh', 'listen', 'shrug', 'a_giggle', 'a_whoMe', 'a_wow'] };
     case 'phone': return { main: [free && a.die(5) < .45 ? 'phoneCall' : 'phone'], whole: true };
     case 'film': return { main: ['film', 'photo'], side: free ? ['film', 'lowPhoto'] : ['film'] };
     case 'dance': return free ? { main: ['dance', 'dance2', 'dance3', 'groove'], side: ['groove'] } : null;
     case 'cower': return { main: ['cower', 'cower2'], whole: true };
-    case 'h_clap': return { main: ['h_clap'], side: ['applaud', 'laugh'] };
+    case 'h_clap': return { main: ['h_clap'], side: ['applaud', 'laugh', 'a_wow'] };
     case 'h_wring': return { main: ['h_wring'], side: ['shrug', 'scratch'] };
     case 'h_wave': { const c = a.K.clips.waveHi, n = g.u1 - g.u0; return c && c.once && n > c.dur * .9 && n < c.dur + 1.1 && a.die(6) < .55 ? { main: ['waveHi'], whole: true } : null; }
   } return null;
@@ -454,7 +463,7 @@ class Actor {
   constructor(scene, person, s) {
     this.scene = scene; this.person = person; this.K = PEOPLE[person]; this.s = s; this.segs = []; this.i = 0; this.o = blank(); this.beat = scene.rnd(); this.v = scene.R(1.12, 1.52); this.cur = { u: 0, x: 0, z: 0, yaw: 0 }; this.doors = []; this.x = undefined; this.z = undefined; this.fresh = true;
     this.no = scene.cast.length + 1; this.held = []; this.busy = false; this.dist = 0; this.tilt = 0; this.eye = { x: 0, y: 0, z: 0 }; this.last = { x: 0, y: 0, z: 0, yaw: 0, t: -1e9 }; this.scared = false; this.gone = false; this.calm = false;
-    const C = this.K.clips; this.down = fallen(C, this.die(1)); this.trot = kin(C, 'run', this.die(2)); this.flat = kin(C, 'runPanic', this.die(3));
+    const C = this.K.clips; this.down = fallen(C, this.die(1)); this.trot = kin(C, 'run', this.die(2)); this.flat = kin(C, 'runPanic', this.die(3)); this.lift = (this.K.lift || 0) * s; const G = this.gait = this.K.gait || null; if (G) { this.v = G.v; this.trot = this.flat = G.run || this.trot; } if (this.K.temper) { this.regard = new Regard(this); this.over = this.regard.lay; }
   }
   /** 0..1, the same on every machine, without touching the scene's own row of chances. */
   die(k) { return dice(this.scene.seed % 9973, this.no, k); }
@@ -462,7 +471,7 @@ class Actor {
   /** Are both hands free all that time? */
   free(u0, u1) { if (this.busy) return false; for (const h of this.held) if (h.u0 < u1 && h.u1 > u0) return false; return true; }
   _move(way, o = {}) {
-    const run = !!o.run, v = (o.v || (run ? 3.7 + this.beat * .7 : this.v)) * (o.v && !run && !o.even && !o.off ? .96 + .08 * this.die(this.segs.length + 20) : 1), clip = known(this.K, o.clip || (run ? (this.scared ? this.flat : v < 3.25 && this.K.clips.jog && this.die(4) < .7 ? 'jog' : this.trot) : gaitFor(this.K, v, this.beat))), e = run ? .5 : .38, ei = o.fi ? 0 : e, eo = o.fo ? 0 : e, s0 = o.s0 || 0, L = Math.max(.05, (o.s1 ?? way.len) - s0), T = L / v + (ei + eo) / 2, C = this.K.clips;
+    const run = !!o.run, G = this.gait, v = (o.v || (run ? (G && G.vr) || 3.7 + this.beat * .7 : this.v)) * (o.v && !run && !o.even && !o.off ? .96 + .08 * this.die(this.segs.length + 20) : 1), clip = known(this.K, o.clip || (run ? (this.scared ? this.flat : v < 3.25 && this.K.clips.jog && !G && this.die(4) < .7 ? 'jog' : this.trot) : G ? G.walk : gaitFor(this.K, v, this.beat))), e = run ? .5 : .38, ei = o.fi ? 0 : e, eo = o.fo ? 0 : e, s0 = o.s0 || 0, L = Math.max(.05, (o.s1 ?? way.len) - s0), T = L / v + (ei + eo) / 2, C = this.K.clips;
     const g = { move: true, name: clip, way, s0, L, v, T, ei, eo, clip, stride: strideOf(this.K, clip) * this.s, glide: o.glide || 0, weave: o.weave || 0, wide: o.weave ? way.side(o.weave, true) : null, fade: o.fade || .32, dy0: o.dy0 || 0, dy1: o.dy1 || 0, pin: !!o.pin, back: o.rev ? -1 : 1, u0: 0, u1: T, yaw0: this.cur.yaw, lap: null, sp: null, over: null, odds: 0, sides: null };
     if (!o.clip && !run && C[clip + 'L'] && C[clip + 'R']) g.sides = C[clip + 'Up'] ? [clip + 'L', clip + 'R', clip + 'Up'] : [clip + 'L', clip + 'R']; // glances on the way
     if (run && this.scared && C.runLookBack && clip !== 'jog') { g.over = 'runLookBack'; g.odds = .4; } if (v > 2.4) { this._pace(g); g.u1 = g.T; } return g;
@@ -492,7 +501,7 @@ class Actor {
   }
   /** Come out of a door or up from the subway and arrive at pt at time U. */
   enter(U, pt, o = {}) {
-    pt = this.fit(pt); const E = this.from = o.exit || this.scene.exit(o), line = this.scene.path(E.node, pt), way = new Way([...E.inner, ...line], o.off || 0); way.a = lengthOf([...E.inner, E.node]); const g = this._move(way, { fi: true, ...o }), u0 = U - g.T; way.at(0, _p); way.at(.5, _q); g.yaw0 = Math.atan2(_q.x - _p.x, _q.z - _p.z);
+    pt = this.fit(pt); const E = this.from = o.exit || this.scene.exit(this.gait && this.gait.v < 1.2 && !o.far ? { few: 2, ...o } : o), line = this.scene.path(E.node, pt), way = new Way([...E.inner, ...line], o.off || 0); way.a = lengthOf([...E.inner, E.node]); const g = this._move(way, { fi: true, ...o }), u0 = U - g.T; way.at(0, _p); way.at(.5, _q); g.yaw0 = Math.atan2(_q.x - _p.x, _q.z - _p.z);
     if (E.door) this.doors.push([E.door, u0 + E.toLeaf / g.v]); return this._add(g, u0);
   }
   /** Begin on the spot, for people who step out of something. */
@@ -502,7 +511,7 @@ class Actor {
   do(clip, dur, o = {}) {
     let name = clip; if (clip === 'fall') clip = this.down[0]; else if (clip === 'dead') clip = this.down[1]; else if (clip === 'hurt' && !o.keep) clip = kin(this.K.clips, 'hurt', this.die(this.segs.length + 40));
     const c = known(this.K, clip), C = this.K.clips[c], n = dur == null ? C.dur : dur, yaw0 = this.cur.yaw, f = o.face ?? o.follow, yaw = this.yawTo(f), d = Math.abs(nearer(yaw - yaw0)); if (o.keep) name = null;
-    return this._add({ name, clip: c, len: C.dur, once: !!C.once, rate: o.rate || .93 + this.beat * .14, x: this.cur.x, z: this.cur.z, yaw0, yaw, turn: .32 + d * .26, follow: o.follow || null, with: f && f.segs && f !== this ? f : null, go: o.go || null, pin: !!o.pin, fade: o.fade || .34, dy: o.dy || 0, u0: 0, u1: Math.max(.02, n) }, this.cur.u);
+    return this._add({ name, clip: c, len: C.dur, once: !!C.once, rate: o.rate || .93 + this.beat * .14, x: this.cur.x, z: this.cur.z, yaw0, yaw, turn: .32 + d * .26, follow: o.follow || null, with: f && f.segs && f !== this ? f : null, go: o.go || null, pin: !!o.pin, fade: o.fade || .34, dy: o.dy || 0, hold: o.hold ?? null, ph0: o.ph0 ?? null, u0: 0, u1: Math.max(.02, n) }, this.cur.u);
   }
   until(U, clip = 'stand', o) { return U > this.cur.u + .02 ? this.do(clip, U - this.cur.u, o) : this; }
   /** Walk on. at: leave in time to arrive then. line: straight, without looking for a way round (unless something stands there). */
@@ -543,7 +552,7 @@ class Actor {
     const w = clamp(u - g.u0, 0, g.T), v = g.v; if (g.lap) { const T = g.lap; let lo = 0, hi = T.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= w) lo = m; else hi = m; } const d = T[hi] - T[lo] || 1e-6, q = w - T[lo]; return g.step * lo + g.sp[lo] * q + (g.sp[hi] - g.sp[lo]) / d * q * q / 2; }
     if (g.ei && w < g.ei) return v * w * w / (2 * g.ei); if (g.eo && w > g.T - g.eo) { const r = g.T - w; return g.L - v * r * r / (2 * g.eo); } return v * (w - g.ei / 2);
   }
-  _phase(g, u) { if (g.move) return g.glide ? u / g.glide : g.ph0 + g.back * (this._s(g, Math.min(u, g.u1)) / g.stride + Math.max(0, u - g.u1) * .3); return g.once ? clamp((u - g.u0) / g.len) : u / g.len * g.rate + this.beat; }
+  _phase(g, u) { if (g.move) return g.glide ? u / g.glide : g.ph0 + g.back * (this._s(g, Math.min(u, g.u1)) / g.stride + Math.max(0, u - g.u1) * .3); if (g.hold != null) return g.hold; return g.once ? clamp((u - g.u0) / g.len) : g.ph0 != null ? (u - g.u0) / g.len * g.rate + g.ph0 : u / g.len * g.rate + this.beat; }
   /** Place and heading only. */
   spot(u, o) {
     const S = this.segs, n = S.length; if (!n) return false; let i = this.i; if (i >= n || u < S[i].u0) i = 0; while (i < n - 1 && u >= S[i].u1) i++; this.i = i; const g = S[i], w = u - g.u0; this.tilt = 0;
@@ -561,7 +570,7 @@ class Actor {
   }
   at(t, o) {
     const u = t - this.scene.T0, S = this.segs, n = S.length; o.lean = 0; o.pin = false; o.gaze = null; o.gazeK = 0; if (!n || u < S[0].u0 || u >= S[n - 1].u1) { o.hide = true; return; }
-    o.hide = false; o.s = this.s; o.mix = 0; o.clip2 = null; this.spot(u, o); const i = this.i, g = S[i], w = u - g.u0; o.clip = g.clip; o.phase = this._phase(g, u);
+    o.hide = false; o.s = this.s; o.mix = 0; o.clip2 = null; this.spot(u, o); o.y += this.lift; const i = this.i, g = S[i], w = u - g.u0; o.clip = g.clip; o.phase = this._phase(g, u);
     if (g.move) {
       const W = g.way, s = this.dist; o.lean = clamp(this.tilt, -.17, .17) * ss(0, .5, w); o.pin = g.pin || !!(g.dy0 || g.dy1) || s < W.a || W.b > 0 && s > W.len - W.b || PINNED.has(g.clip) || this.scene.raised && o.z < TKTS.zFront + .3;
       // Now and then a look at whoever walks along, over the shoulder, or at the street.
@@ -605,15 +614,15 @@ class Thing {
 // Written on its own clock: u = 0 is when the first person who matters arrives. Local x is to the performers' left, z toward the lane people pass on.
 class Scene {
   constructor(H, type, site, seed, start) {
-    this.H = H; this.type = type; this.seed = seed; this.rnd = rng(seed); this.x = site.x; this.z = site.z; this.yaw = site.yaw; this.site = site; this.cast = []; this.things = []; this.beats = []; this.hazards = []; this.smokes = []; this.solids = []; this.used = new Set(); this.done = 0; this.dim = null; this.T0 = start; this.start = start; this.paths = new Map(); this.shots = []; this.grips = [];
-    const def = PLAY[type]; this.raised = def.at === 'steps'; def.make(this, this.p.bind(this)); this.finish(def); let u0 = 0, u1 = 0; for (const a of this.cast) if (a.segs.length) { u0 = Math.min(u0, a.start); u1 = Math.max(u1, a.end); } for (const t of this.things) { if (t.set) u1 = Math.max(u1, t.until || 0); if (t.car) u0 = Math.min(u0, t.car.from); } // a car drives up first, it never just stands there
+    this.H = H; this.type = type; this.seed = seed; this.rnd = rng(seed); this.x = site.x; this.z = site.z; this.yaw = site.yaw; this.site = site; this.cast = []; this.things = []; this.beats = []; this.hazards = []; this.smokes = []; this.solids = []; this.used = new Set(); this.done = 0; this.dim = null; this.T0 = start; this.start = start; this.paths = new Map(); this.shots = []; this.grips = []; this.airs = [];
+    const def = PLAY[type]; this.raised = def.at === 'steps'; this.stage = def.stage || 0; def.make(this, this.p.bind(this)); this.finish(def); let u0 = 0, u1 = 0; for (const a of this.cast) if (a.segs.length) { u0 = Math.min(u0, a.start); u1 = Math.max(u1, a.end); } for (const t of this.things) { if (t.set) u1 = Math.max(u1, t.until || 0); if (t.car) u0 = Math.min(u0, t.car.from); } // a car drives up first, it never just stands there
     this.T0 = start - u0; this.stop = Math.max(u1, this.last || 0); this.beats.sort((a, b) => a.u - b.u); this.id = type + ':' + seed;
   }
   /** Everything has its time now: whoever has nothing in hand passes the long waits as people do, and those who leave side by side keep step and look at each other. */
   finish(def) {
     const straight = new Set(); for (const t of this.things) t.keys.forEach((k, i) => { const h = k.pose.who; if (!h) return; straight.add(k.pose); if (k.pose.hand !== 'head' && k.pose.hand !== 'root') h.held.push({ u0: k.u, u1: Math.min(t.off, i + 1 < t.keys.length ? t.keys[i + 1].u + .3 : 1e9), hand: k.pose.hand }); });
     for (const g of this.grips) if (!straight.has(g) && !g.spare) g.who.busy = true; // held in some more complicated way: a lead, one end of a banner
-    if (!def.exact) for (const a of this.cast) a.recast(!!def.row);
+    if (!def.exact) for (const a of this.cast) if (!a.K.temper) a.recast(!!def.row);
     for (const a of this.cast) {
       const g = a.segs[a.segs.length - 1]; if (!g || !g.to || !g.off || g.over || !a.K.clips.walkTalkL || !/^walk|^hurry/.test(g.clip)) continue;
       const b = this.cast.find((q) => { if (q === a || !q.segs.length) return false; const h = q.segs[q.segs.length - 1]; return h.to === g.to && h.off * g.off < 0 && Math.abs(h.u0 - g.u0) < 1.2 && /^walk|^hurry/.test(h.clip); }); if (!b) continue;
@@ -625,14 +634,22 @@ class Scene {
   one(list) { return list[Math.floor(this.rnd() * list.length)]; }
   chance(p) { return this.rnd() < p; }
   p(x, z) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return [this.x + x * c + z * s, this.z - x * s + z * c]; }
-  path(a, b) { const key = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2), k = key(a) + '>' + key(b), hit = this.paths.get(k); if (hit) return [a, ...hit.slice(1, -1), b]; const l = this.H.ground.path(a, b); if (!l) throw new Error('no way through'); this.paths.set(k, l); return l; }
+  /** From a to b, and round the stage if there is one: nobody walks through somebody else's act. */
+  path(a, b) {
+    const R = this.stage, D = (q) => Math.hypot(q[0] - this.x, q[1] - this.z); if (!R || D(a) < R + .2 || D(b) < R + .2) return this.line(a, b); const l = this.line(a, b); let best = 1e9; for (let i = 0; i < l.length - 1; i++) { const p = l[i], dx = l[i + 1][0] - p[0], dz = l[i + 1][1] - p[1], k = clamp(((this.x - p[0]) * dx + (this.z - p[1]) * dz) / (dx * dx + dz * dz || 1)); best = Math.min(best, D([p[0] + dx * k, p[1] + dz * k])); } if (best > R) return l;
+    const A = Math.atan2(a[0] - this.x, a[1] - this.z), w = nearer(Math.atan2(b[0] - this.x, b[1] - this.z) - A); let out = null, top = 1e9;
+    for (const r of [R + .45, R + .1, R * .8]) { for (const s of [1, -1]) { const T = s * w > 0 ? Math.abs(w) : TAU - Math.abs(w), n = Math.max(2, Math.round(T / .7)), L = [a]; let ok = true; for (let i = 1; i < n && ok; i++) { const q = A + s * T * i / n, c = [this.x + Math.sin(q) * r, this.z + Math.cos(q) * r]; ok = MAP.free(c[0], c[1], .32); L.push(c); } if (!ok) continue; L.push(b); const M = [a]; for (let i = 1; i < L.length; i++) M.push(...this.line(L[i - 1], L[i]).slice(1)); const len = lengthOf(M); if (len < top) { top = len; out = M; } } if (out) break; } return out || l;
+  }
+  line(a, b) { const key = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2), k = key(a) + '>' + key(b), hit = this.paths.get(k); if (hit) return [a, ...hit.slice(1, -1), b]; const l = this.H.ground.path(a, b); if (!l) throw new Error('no way through'); this.paths.set(k, l); return l; }
   /** A way in or out on this side of the avenue. dir: only north (-1) or south (1) of the scene; far: prefer distance. */
-  exit({ min = 5, max = 75, dir = 0, not = null, far = false } = {}) {
+  exit({ min = 5, max = 75, dir = 0, not = null, far = false, few = 5 } = {}) {
     const side = this.x < 0 ? -1 : 1, L = this.H.exits.filter((e) => e.side === side && e !== not && (!dir || (e.z - this.z) * dir > 0)).map((e) => ({ e, d: Math.hypot(e.x - this.x, e.z - this.z) })).filter((q) => q.d > min && q.d < max).sort((a, b) => a.d - b.d); if (!L.length) { if (min > 1 || max < 150 || dir) return this.exit({ min: 0, max: 240, not }); throw new Error('no way out'); }
-    return (far ? L[L.length - 1 - Math.floor(this.rnd() * Math.min(3, L.length))] : L[Math.floor(this.rnd() * Math.min(5, L.length))]).e;
+    return (far ? L[L.length - 1 - Math.floor(this.rnd() * Math.min(3, L.length))] : L[Math.floor(this.rnd() * Math.min(few, L.length))]).e;
   }
   /** Someone nobody else in this scene looks like. */
   who(kind = null, s = 0) { const L = kind ? this.H.kinds[kind] : this.rnd() < .5 ? this.H.kinds.man : this.H.kinds.woman; let k = this.one(L); for (let i = 0; i < 8 && (this.used.has(k) || k === this.H.avoid); i++) k = this.one(L); k = this.H.instead(k); this.used.add(k); const a = new Actor(this, k, s || this.R(.965, 1.035)); this.cast.push(a); return a; }
+  /** One of the street artists (artists.js), as they are: nobody else looks like that. */
+  star(kind) { const K = PEOPLE[kind]; if (!K) throw new Error('nobody called ' + kind); this.used.add(kind); const a = new Actor(this, kind, K.size || 1); this.cast.push(a); return a; }
   prop(type, tint = null, s = 1) { const t = new Thing(type, tint, s); this.things.push(t); return t; }
   /** A hand (or head, chest, hips) in the world: as the crowd drew it last, carried on to this moment. Whoever is not on screen is worked out from the clip. */
   limb(a, j, M) {
@@ -1029,7 +1046,8 @@ const PLAY = {
 /** Where that person is going, so another can go along. */
 Scene.prototype.exitOf = function (a) { const g = a.segs[a.segs.length - 1], P = g.way.P, q = P[P.length - 1]; return this.H.exits.reduce((b, e) => (Math.hypot(e.inner[0][0] - q[0], e.inner[0][1] - q[1]) < Math.hypot(b.inner[0][0] - q[0], b.inner[0][1] - q[1]) ? e : b)); };
 Scene.prototype.up1 = function (a, M) { a.grip = a.grip || this.hold(a, 'r', { up: true }); return a.grip(0, M); };
-export const TYPES = Object.keys(PLAY);
+const SCENES = Object.keys(PLAY); Object.assign(PLAY, ACTS);
+export const TYPES = [...SCENES, ...ACT_TYPES];
 
 // ═════════════════════════════════════════════ THE CROWD NOTICES ═════════════════════════════════════════════
 // Passers-by stay on their own path but bend its time: they stop, hurry on, or run back the way they came, then make up for it.
@@ -1059,7 +1077,7 @@ class Notice {
       kind = 'cower';
     }
     const cow = kind === 'cower', back = kind === 'back', glad = kind === 'cheer'; let hold = cow ? 2.6 + r1 * 4 : back ? 1.6 + r1 * 2.6 : glad ? 2.4 + r1 * 3 : 3 + r1 * 5; this.kind = kind;
-    this.clip = this.fresh(cow ? (r2 < .26 ? ['handsUp', 'cower'] : r2 < .42 ? ['startle', 'startle2'] : ['cower', 'cower2']) : glad ? (r2 < .55 ? ['h_clap'] : r2 < .72 ? ['applaud', 'h_clap'] : r2 < .86 ? ['waveHi', 'h_wave'] : ['laugh', 'h_clap']) : back ? (r2 < .28 ? ['startle', 'startle2'] : r2 < .40 ? ['jumpBack', 'startle'] : r2 < .5 ? ['shrug', 'look'] : ['look', 'look2', 'look3']) : film ? ['film', 'photo', 'film'] : r2 < .16 ? ['point', 'pointSign'] : r2 < .30 ? ['foldArms', 'look2'] : r2 < .36 ? ['h_wring', 'look3'] : ['look', 'look2', 'look3'], r1);
+    this.clip = this.fresh(cow ? (r2 < .26 ? ['handsUp', 'cower'] : r2 < .42 ? ['startle', 'startle2'] : ['cower', 'cower2']) : glad ? (r2 < .55 ? ['h_clap'] : r2 < .72 ? ['applaud', 'a_wow'] : r2 < .86 ? ['waveHi', 'h_wave'] : ['laugh', 'h_clap']) : back ? (r2 < .28 ? ['startle', 'startle2'] : r2 < .40 ? ['jumpBack', 'startle'] : r2 < .5 ? ['shrug', 'a_huff'] : ['look', 'look2', 'look3']) : film ? ['film', 'photo', 'film'] : r2 < .16 ? ['point', 'pointSign'] : r2 < .30 ? ['foldArms', 'look2'] : r2 < .36 ? ['a_wow', 'look3'] : r2 < .46 ? ['a_peek', 'look2'] : ['look', 'look2', 'look3'], r1);
     if (C[this.clip].once) hold = Math.min(hold, C[this.clip].dur + .15); // one gesture, and on they go
     const push = back ? 1.1 + r2 * .7 : cow ? .6 : glad ? 0 : .25 + r2 * .5, sgn = back || cow || r2 < .5 ? 1 : -.4, ax = (x0 - sx) / d * push * sgn, az = (z0 - sz) / d * push * sgn, far = push > .05 && MAP ? MAP.c.sweep(x0, z0, x0 + ax, z0 + az, .30) : 0, ex = x0 + ax * far, road = (ex > AVE.x0 - .4 && ex < AVE.x1 + .4) && !(x0 > AVE.x0 - .4 && x0 < AVE.x1 + .4); if (far > .15 && !road) { this.ox = ax * far; this.oz = az * far; } // never through a wall, never onto the avenue
     for (const h of [hold, 1.1]) { this.n = 0; this.key(0, v0); this.key(.65, 0); this.key(h, 0); this.h1 = this.k[2]; this.settle(); if (this.safe() || cut && h < 2) { this.on = true; return true; } } this.on = false; this.n = 0; return false;
@@ -1087,20 +1105,23 @@ class Notice {
 // ═════════════════════════════════════════════ THE DAY'S PROGRAMME ═════════════════════════════════════════════
 const WINDOW = 150, VOICES = 3; // three voices, each at most one scene per window, starting a third of a window apart and in different stretches of the avenue
 
+const STAGE_WINDOW = 112, STAGES = 4; // the street artists have a programme of their own, beside the other one
+const playable = (k) => !PLAY[k].stars || PLAY[k].stars.every((q) => PEOPLE[q]);
+
 export class Happenings {
   /** everyone: the full crowd, also where only part of it is drawn. The stages keep clear of it, so they are the same on every computer. */
   constructor({ ctx, seed = 1, walkers = [], everyone = walkers }) {
-    this.ctx = ctx; this.types = TYPES; this.seed = (seed >>> 0) || 1; this.walkers = walkers; MAP = walkGrid(ctx.collide); this.ground = new Ground(ctx, everyone); this.plans = new Map(); this.mail = new Map();  this.exits = findExits(this.ground); this.things = new Things(ctx); this.air = new Air(ctx); this.live = []; this.seen = new Set(); this.out = []; this.pool = []; this.now = -1; this.frames = 0; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(new THREE.Vector3(), 2.6); this.cam = new THREE.Vector3(); this.shots = [];
+    this.ctx = ctx; this.types = TYPES.filter(playable); this.seed = (seed >>> 0) || 1; this.walkers = walkers; MAP = walkGrid(ctx.collide); this.ground = new Ground(ctx, everyone); this.plans = new Map(); this.mail = new Map();  this.exits = findExits(this.ground); this.things = new Things(ctx); this.air = new Air(ctx); this.live = []; this.seen = new Set(); this.out = []; this.pool = []; this.now = -1; this.frames = 0; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(new THREE.Vector3(), 2.6); this.cam = new THREE.Vector3(); this.shots = [];
     const all = (id) => { const L = Object.keys(PEOPLE).filter((k) => (k === id || k.startsWith(id + '#')) && !PEOPLE[k].rare && !PEOPLE[k].cane && PEOPLE[k].clips?.walk && PEOPLE[k].clips.stand); return L.length ? L : ['man']; }; this.kinds = { man: all('man'), woman: all('woman') };
     this.notice = new Map(walkers.filter((w) => PEOPLE[w.person]).map((w) => [w, new Notice(w, this.ground)])); this.sites = this.findSites();
     // The running order: one fixed shuffle for this seed, reshuffled in small blocks each time round, so nothing comes back for a long while.
-    const r = rng(this.seed * 7 + 3); this.order = TYPES.filter((k) => this.sites[PLAY[k].at]?.length); for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; }
+    const r = rng(this.seed * 7 + 3); this.order = SCENES.filter((k) => this.sites[PLAY[k].at]?.length); this.acts = ACT_TYPES.filter((k) => playable(k) && this.sites[PLAY[k].at]?.length); this.bill = new Map(); this.todo = [...Object.keys(ACT_PROPS), 'boombox', 'pail', 'hat', 'stool', 'bouquet', 'ball', 'cord']; for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; }
     if (ctx.movers) ctx.movers.push((t, p, rad) => this.block(t, p, rad));
   }
   /** A new round: another programme on the same stages. Build every Happenings of a party with the same constructor seed, then reseed it. */
   reseed(seed) {
     for (const n of this.notice.values()) if (n.on) this.drop(n); for (const n of this.notice.values()) n.rest = -1;
-    this.live.length = 0; this.seen.clear(); this.shots.length = 0; this.air.sign(null, 0); this.seed = (seed >>> 0) || 1; this.plans.clear(); this.mail.clear(); MAP.reset(); // the round may have put new things in the street
+    this.live.length = 0; this.seen.clear(); this.shots.length = 0; this.air.sign(null, 0); this.seed = (seed >>> 0) || 1; this.plans.clear(); this.mail.clear(); this.bill.clear(); MAP.reset(); // the round may have put new things in the street
     const r = rng(this.seed * 7 + 3); this.order.sort(); for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), q = this.order[i]; this.order[i] = this.order[j]; this.order[j] = q; }
   }
   /** The target's outfit belongs to the target alone: scenes stop casting it, and whoever is wearing it now changes. brain.js calls this. */
@@ -1113,6 +1134,8 @@ export class Happenings {
     for (const [kx, z0, z1] of KERB_STRIPS) for (let z = z0 + 6; z < z1 - 4; z += 3) { const x = kx < 0 ? kx - .75 : kx + .75; if (STREETS.some((s) => Math.abs(z - s.z) < s.half + 3) || ![-1.2, 0, 1.2].every((d) => G.free(x, z + d))) continue; out.kerb.push({ x, z, yaw: kx < 0 ? -H : H, r: 1 }); }
     // Against the shop glass, a couple of metres from any door.
     for (const [id, w] of [...WEST_BAYS.map((b) => [b[0], 1]), ...EAST_BAYS.filter((b) => b[1] === 3).map((b) => [b[0], 3])]) { const P = BUILDINGS[id].poly, a = P[w], c = P[(w + 1) % P.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]), tx = (c[0] - a[0]) / l, tz = (c[1] - a[1]) / l; for (let u = 5; u < l - 5; u += 4) { const x = a[0] + tx * u - tz * .30, z = a[1] + tz * u + tx * .30, q = (o, d) => G.free(x + tx * o - tz * d, z + tz * o + tx * d); if (this.exits.some((e) => Math.hypot(e.x - x, e.z - z) < 3) || ![-1, 0, 1].every((o) => q(o, 1.1)) || G.still.some((s) => Math.hypot(s[0] - x, s[1] - z) < 2.2) || out.front.some((s) => Math.hypot(s.x - x, s.z - z) < 3)) continue; out.front.push({ x, z, yaw: Math.atan2(-tz, tx), r: 1 }); } }
+    // A stage on the pavement: a step and a half out from the glass, with room on both sides and for people to pass.
+    out.wall = []; for (const s of out.front) { const nx = Math.sin(s.yaw), nz = Math.cos(s.yaw), x = s.x + nx * 1.15, z = s.z + nz * 1.15, ok = [-2, -1, 0, 1, 2].every((o) => [-.4, .6, 1.6, 2.6].every((d) => G.free(x + nz * o + nx * d, z - nx * o + nz * d))); if (ok && !out.wall.some((q) => Math.hypot(q.x - x, q.z - z) < 7)) out.wall.push({ x, z, yaw: s.yaw, r: 1.5, tight: true }); }
     // Side streets whose one-way traffic comes toward the square: even numbers from the west, odd ones from the east.
     if (this.things.cars.suv) for (const s of STREETS) { if (s.n === 48) continue; const west = s.n % 2 === 0, X = footCrossings(s), x = west ? Math.min(...X.filter((q) => q < 0), -14) - 7 : Math.max(...X.filter((q) => q > 0), 14) + 7; out.road.push({ x, z: s.z, yaw: west ? H : -H, dir: west ? 1 : -1, run: west ? x + 89 : 94 - x, r: 3 }); }
     for (const x of [-27, -23.6, -20.4]) for (const row of [6, 9, 12]) out.steps.push({ x, z: TKTS.zFront - (row - .5) * (TKTS.zFront - TKTS.zTop) / TKTS.steps, yaw: 0, r: 1.5 });
@@ -1126,6 +1149,17 @@ export class Happenings {
     const i = n * VOICES + k, r = rng(this.seed * 131 + i * 977 + 5), N = this.order.length; if (!N || (k && r() < .2)) return null; const e = Math.floor(i / N), p = i % N, b = Math.floor(p / 6) * 6, block = this.order.slice(b, b + 6), q = rng(this.seed + e * 389 + b * 17); for (let a = block.length - 1; a > 0; a--) { const c = Math.floor(q() * (a + 1)), x = block[a]; block[a] = block[c]; block[c] = x; }
     const type = block[p - b], S = this.sites[PLAY[type].at], mine = S.filter((s) => Math.floor((s.z + 240) / 80) % VOICES === k), L = mine.length ? mine : S, start = n * WINDOW + k * WINDOW / VOICES + r() * 16; let site = L[Math.floor(r() * L.length)]; for (let a = 0; a < 6 && !this.calm(site, start); a++) site = L[Math.floor(r() * L.length)]; return { type, site, start, seed: Math.floor(r() * 1e9) + 1 };
   }
+  /** The bill of one round of the artists' programme: every act once, in an order in which nobody who plays the lead is on two stages at a time. */
+  round(e) {
+    let L = this.bill.get(e); if (L) return L; const r = rng(this.seed * 53 + e * 7919 + 11), left = this.acts.slice().sort(); L = []; for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
+    const lead = (k) => (PLAY[k].stars.length > 1 ? 'many' : PLAY[k].stars[0]); while (left.length) { let j = left.findIndex((k) => !L.slice(-STAGES).some((q) => lead(q) === lead(k))); if (j < 0) j = 0; L.push(left.splice(j, 1)[0]); } if (this.bill.size > 6) this.bill.clear(); this.bill.set(e, L); return L;
+  }
+  /** What stage k shows in window n: far enough from every scene of the main programme that plays at that time. */
+  show(k, n) {
+    const N = this.acts.length; if (!N) return null; const i = n * STAGES + k, type = this.round(Math.floor(i / N))[i % N], r = rng(this.seed * 211 + i * 1301 + 9), start = n * STAGE_WINDOW + k * STAGE_WINDOW / STAGES + r() * 12, S = this.places(type), mine = S.filter((s) => Math.floor((s.z + 240) / 60) % STAGES === (k + 1) % STAGES), L = mine.length ? mine : S, seed = Math.floor(r() * 1e9) + 1, busy = [];
+    for (let v = 0; v < VOICES; v++) { const m = Math.floor((start - v * WINDOW / VOICES) / WINDOW); for (const q of [m - 1, m, m + 1]) { if (q < 0) continue; const p = this.plan(v, q); if (p && p.start < start + 130 && p.start > start - 130) busy.push(p.site); } } 
+    const fine = (s) => busy.every((b) => Math.hypot(b.x - s.x, b.z - s.z) > 11) && this.calm(s, start) && this.calm(s, start + 45); for (let a = 0; a < 14; a++) { const site = (a < 9 ? L : S)[Math.floor(r() * (a < 9 ? L : S).length)]; if (fine(site)) return { type, site, start, seed }; } return null;
+  }
   /** Nobody delivers anything there in the next half minute. The couriers follow the shared clock alone, so this is the same for everybody. */
   calm(s, t) {
     const R = s.dir ? 9 : (s.r || 1) + 1.6; for (const d of [0, 12, 26]) {
@@ -1134,21 +1168,29 @@ export class Happenings {
     } return true;
   }
   build(type, site, seed, start, key) { try { const s = new Scene(this, type, site, seed, start); s.key = key; for (const t of s.things) if (!t.type.startsWith('car:')) this.things.get(t.type); this.live.push(s); return s; } catch (e) { if (!this.warned) { this.warned = true; console.warn('scene skipped:', type, e.message); } return null; } }
-  trigger(type, x, z, t, seed = 1) {
-    const T = PLAY[type] ? type : this.order[Math.abs(Math.floor(seed)) % this.order.length], S = T && this.sites[PLAY[T].at]; if (!S?.length || !Number.isFinite(x + z + t + seed)) return null; const near = S.map((s) => ({ s, d: Math.hypot(s.x - x, s.z - z) })).sort((a, b) => a.d - b.d); const key = `t:${T}:${seed}:${Math.round(t)}`; if (this.seen.has(key)) return null; this.seen.add(key);
-    for (const { s } of near.slice(0, 6)) { if (!this.calm(s, t) || this.live.some((l) => Math.hypot(l.x - s.x, l.z - s.z) < 7 && t < l.T0 + l.stop)) continue; const a = this.build(T, s, Math.abs(Math.floor(seed)) + 1, t, key); if (a) return { id: a.id, type: T, x: s.x, z: s.z, start: a.T0 }; } return null;
+  /** Every place where this can happen. */
+  places(type) { const D = PLAY[type], L = this.sites[D.at]; if (!D.wall) return L; return D.sites && D.of === L ? D.sites : (D.of = L, D.sites = [...(L || []), ...this.sites.wall]); }
+  /** Is there a place for this within r metres? */
+  fits(type, x, z, r) { return !!this.places(type)?.some((s) => Math.hypot(s.x - x, s.z - z) < r); }
+  trigger(type, x, z, t, seed = 1, most = 1e9) {
+    const T = PLAY[type] && playable(type) ? type : this.order[Math.abs(Math.floor(seed)) % this.order.length], S = T && this.places(T); if (!S?.length || !Number.isFinite(x + z + t + seed)) return null; const near = S.map((s) => ({ s, d: Math.hypot(s.x - x, s.z - z) })).sort((a, b) => a.d - b.d); const key = `t:${T}:${seed}:${Math.round(t)}`; if (this.seen.has(key)) return null; this.seen.add(key);
+    for (const { s, d } of near.slice(0, 6)) { if (d > most || !this.calm(s, t) || this.live.some((l) => Math.hypot(l.x - s.x, l.z - s.z) < 7 && t < l.T0 + l.stop)) continue; const a = this.build(T, s, Math.abs(Math.floor(seed)) + 1, t, key); if (a) return { id: a.id, type: T, x: s.x, z: s.z, start: a.T0 }; } return null;
   }
   schedule(t) {
+    if (this.acts.length) for (let k = 0; k < STAGES; k++) { const n = Math.floor((t - k * STAGE_WINDOW / STAGES) / STAGE_WINDOW); for (const m of [n, n - 1]) { const key = 's' + k + ':' + m; if (m < 0 || this.seen.has(key)) continue; let p = this.plans.get(key); if (p === undefined) { if (this.plans.size > 60) this.plans.clear(); this.plans.set(key, p = this.show(k, m)); } if (p && t < p.start) continue; this.seen.add(key); if (!p) continue; if (this.live.some((l) => Math.hypot(l.x - p.site.x, l.z - p.site.z) < 8 && t < l.T0 + l.stop - 20)) continue; const s = this.build(p.type, p.site, p.seed, p.start, key); if (s && t > s.T0 + s.stop) this.live.pop(); else if (s) return; } }
     for (let k = 0; k < VOICES; k++) { const n = Math.floor((t - k * WINDOW / VOICES) / WINDOW); for (const m of [n, n - 1]) { const key = k + ':' + m; if (m < 0 || this.seen.has(key)) continue; let p = this.plans.get(key); if (p === undefined) { if (this.plans.size > 60) this.plans.clear(); this.plans.set(key, p = this.plan(k, m)); } if (p && t < p.start) continue; this.seen.add(key); if (!p) continue; const s = this.build(p.type, p.site, p.seed, p.start, key); if (s && t > s.T0 + s.stop) this.live.pop(); else if (s) return; } }
   }
+  /** How many acts within r metres are playing or on their way, with some time left. */
+  near(x, z, r, t) { let n = 0; for (const s of this.live) if (PLAY[s.type].stars && Math.hypot(s.x - x, s.z - z) < r && t < s.T0 + s.stop - 45) n++; return n; }
   unseen(x, z, far = 58) { const c = this.cam; if (Math.hypot(x - c.x, z - c.z) > far) return true; this.sph.center.set(x, 1.4, z); return !this.frustum.intersectsSphere(this.sph); }
 
   update(t, dt, camera) {
     this.now = t; this.cam.copy(camera.position); this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); if (this.last !== undefined && Math.abs(t - this.last) > 40) { this.live.length = 0; this.seen.clear(); this.air.sign(null, 0); for (const n of this.notice.values()) if (n.on) this.drop(n); } this.last = t;
     this.schedule(t); if (this.frames < 3) { this.frames++; return; } // the city's own shadow map is drawn first
+    if (this.todo.length && !(++this.frames % 14)) this.things.get(this.todo.pop()); // props are modelled one at a time beforehand, not all at once when a show begins
     const T = this.things, c = this.cam; T.begin(); let dim = null, k = 0;
     for (let i = this.live.length - 1; i >= 0; i--) {
-      const s = this.live[i], u = t - s.T0; this.react(s, t); for (const a of s.cast) { a.at(t, a.o); if (a.o.hide) a.x = undefined; else { const b = a.body, k = b && !a.o.pin && Math.abs(a.last.t - b.seen) < .3 ? 1 : 0; a.x = a.o.x + (k ? b.dx : 0); a.z = a.o.z + (k ? b.dz : 0); } }
+      const s = this.live[i], u = t - s.T0; this.react(s, t); for (const a of s.cast) { a.at(t, a.o); if (a.regard) { a.regard.update(t, dt, this.ctx.player, this.armed); a.regard.over(t, a.o); } if (a.o.hide) a.x = undefined; else { const b = a.body, k = b && !a.o.pin && Math.abs(a.last.t - b.seen) < .3 ? 1 : 0; a.x = a.o.x + (k ? b.dx : 0); a.z = a.o.z + (k ? b.dz : 0); } }
       let left = 0; for (const th of s.things) {
         if (th.done) continue; if (!th.matrix(u, _m)) continue; const e = _m.elements, x = e[12], z = e[14];
         if (u > s.stop) { if (this.unseen(x, z, 48)) { th.done = true; continue; } left++; } if (!th.shown) { if (u < s.stop && this.unseen(x, z)) th.shown = true; else continue; }
@@ -1157,7 +1199,7 @@ export class Happenings {
       }
       for (const a of s.cast) if (!a.o.hide && Math.hypot(a.o.x - c.x, a.o.z - c.z) < 60) { const o = a.o, has = holding(o); if (has && !a.held.some((h) => h.hand === 'r' && h.u0 <= u && h.u1 > u)) { s.limb(a, 0, _m); _m.multiply(ITEMS[has]?.at || PHONE); T.put(has, _m); } for (const d of a.doors) { const w = u - d[1]; if (w > -.9 && w < 1.3) { this.leaf(d[0], ss(-.9, -.15, w) * (1 - ss(.35, 1.3, w))); } } }
       for (const a of s.cast) if (!a.o.hide) { const L = a.last, o = a.o; L.x = o.x; L.y = o.y; L.z = o.z; L.yaw = o.yaw; L.t = t; }
-      for (const m of s.smokes) this.smoke(m, u); if (s.dim) { const f = s.dim.f(u); if (f > .001 && f > k) { k = f; dim = s.dim.quad; } }
+      for (const m of s.smokes) this.smoke(m, u); if (s.airs.length && Math.hypot(s.x - c.x, s.z - c.z) < 70) for (const f of s.airs) f(u, this.air); if (s.dim) { const f = s.dim.f(u); if (f > .001 && f > k) { k = f; dim = s.dim.quad; } }
       if (u > s.stop && !left || u < -400) this.live.splice(i, 1);
     }
     for (const n of this.notice.values()) if (n.on) { const q = n.next; if (q && t >= q[1]) { if (!n.start(...q)) { this.drop(n); continue; } } if (t > n.T + n.stop || t < n.T - 60) { this.drop(n); continue; } if (PHONE_CLIPS.has(n.clip) && t > n.T + .6 && t < n.T + n.h1 && n.w.x !== undefined && Math.hypot(n.w.x - c.x, n.w.z - c.z) < 34 && n.play(t, _u)) { if (PHONE_CLIPS.has(_u.clip2 && _u.mix > .5 ? _u.clip2 : _u.clip) && !_u.hide) { const C = this.ctx.crowd; if (!C || !C.bone || !C.bone(n.w, 'rHand', _m)) { _u.s = _u.s || 1; if (C && C.shift) C.shift(n.w, _u); boneMatrix(n.K, _u, 0, _m); } _m.multiply(PHONE); T.put('phone', _m); } } }

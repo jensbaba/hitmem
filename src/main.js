@@ -59,12 +59,12 @@ async function boot() {
   for (const g of new Set(leaning)) lean(g);
 
   progress(.62); await idle(); try { (await import('./city/edges.js')).edges(solids, collide); solids = null; } catch (e) { console.error('Edges:', e); }
-  const walkers = ctx.walkers = buildWalkers({ low }); let strays = await guests('./game/strays.js', 'registerStrays'), visitors = await guests('./game/visitors.js', 'registerVisitors'), crowd;
+  const walkers = ctx.walkers = buildWalkers({ low }); await guests('./game/artists.js', 'registerArtists'); let strays = await guests('./game/strays.js', 'registerStrays'), visitors = await guests('./game/visitors.js', 'registerVisitors'), crowd;
   progress(.66); await idle();
-  { const before = new Set(world.children), cap = walkers.length + 90;
+  { const before = new Set(world.children), cap = walkers.length + 150;
     try { crowd = new Crowd(world, PEOPLE, cap, ctx); }
     catch (e) { // one of the guests cannot be built: the street without them
-      if (!strays && !visitors) throw e; console.error('Left out: strays and visitors.', e); strays = visitors = null; for (const k of Object.keys(PEOPLE)) if (k.includes(':')) delete PEOPLE[k];
+      if (!Object.keys(PEOPLE).some((k) => k.includes(':'))) throw e; console.error('Left out: artists, strays and visitors.', e); strays = visitors = null; for (const k of Object.keys(PEOPLE)) if (k.includes(':')) delete PEOPLE[k];
       for (const m of [...world.children]) if (!before.has(m)) world.remove(m); crowd = new Crowd(world, PEOPLE, cap, ctx);
     } }
   ctx.crowd = crowd; const player = ctx.player = new Player(camera, canvas, collide, movers); player.fend = (p, y) => crowd.fend(p, y);
