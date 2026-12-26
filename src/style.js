@@ -278,7 +278,7 @@ export function makeSun(scene, low) {
 // Camera finish: soft contact shadows, a clean bloom round the neon, cool blacks, warm whites, fine moving grain.
 export function makePost(renderer, scene, camera, low) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-  const composer = new EffectComposer(renderer, rt);
+  const composer = new EffectComposer(renderer, rt); { const flat = composer.renderTarget1; flat.samples = 0; flat.depthBuffer = false; flat.depthTexture?.dispose(); flat.depthTexture = null; } // the city is drawn into the second one; the first only ever holds a finished picture
   composer.addPass(new RenderPass(scene, camera));
   // Contact shade. 1/depth is linear across any flat surface, so wherever the average of two opposite neighbours is nearer
   // than the point between them, the point sits in a corner. No noise, so nothing can stick to the screen.
@@ -329,8 +329,10 @@ void main(){
   });
   composer.addPass(grade);
   return {
-    composer,
-    size(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); grade.uniforms.uRes.value.set(w * pr, h * pr); },
+    composer, share: 1, w: 4, h: 4, pr: 1,
+    size(w, h, pr) { this.w = w; this.h = h; this.pr = pr; composer.setPixelRatio(pr * this.share); composer.setSize(w, h); grade.uniforms.uRes.value.set(w * pr, h * pr); },
+    /** The city itself in fewer dots (share of the width). The last step still fills every dot of the screen, so nothing jumps. */
+    ease(share) { if (share !== this.share) { this.share = share; this.size(this.w, this.h, this.pr); } },
     render(t, dt) { grade.uniforms.uT.value = Math.floor(Math.random() * 977); composer.render(dt); },
   };
 }

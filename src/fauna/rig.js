@@ -2,6 +2,7 @@
 // and a herd that draws all animals of a species at once, each in a coat of its own.
 import * as THREE from 'three';
 import { paint, skinDepth } from '../style.js';
+import { coarse, fresh } from '../kit.js';
 import { curve, normals, shade } from '../sculpt.js';
 
 const _o = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
@@ -91,17 +92,20 @@ export function wardrobe(coats) {
 /** All animals of one species on the screen, in one draw call. */
 export class Herd {
   constructor(scene, { name, model, baked, coats, cap, shadow = true }) {
-    const g = model.geometry(), I = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.aA = I('aA', 4); this.aB = I('aB', 4); this.aC = I('aCoat', 1); this.clips = baked.clips; this.cap = cap; this.n = 0; this.tris = model.tris;
-    const m = this.mesh = new THREE.InstancedMesh(g, paint({ skin: baked.tex, coat: wardrobe(coats) }), cap); m.name = 'animals-' + name; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.customDepthMaterial = skinDepth(baked.tex); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false; scene.add(m);
+    const full = model.geometry(), mat = paint({ skin: baked.tex, coat: wardrobe(coats) }), depth = skinDepth(baked.tex); this.clips = baked.clips; this.cap = cap; this.tris = model.tris;
+    this.lods = [full, coarse(full, .018)].map((g, k) => {
+      const I = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }, aA = I('aA', 4), aB = I('aB', 4), aC = I('aCoat', 1);
+      const m = new THREE.InstancedMesh(g, mat, cap); m.name = 'animals-' + name + (k ? '-far' : ''); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.customDepthMaterial = depth; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false; scene.add(m); return { m, aA, aB, aC, n: 0 };
+    }); this.mesh = this.lods[0].m;
   }
-  begin() { this.n = 0; }
+  begin() { for (const l of this.lods) l.n = 0; }
   row(a, i, c, ph, mix) {
     if (c.once) { const f = Math.max(0, Math.min(1, ph)) * (c.frames - 1), k = Math.min(c.frames - 2, Math.floor(f)); a[i] = c.start + k; a[i + 1] = c.start + k + 1; a[i + 2] = f - k; } else { const f = (ph - Math.floor(ph)) * c.frames, k = Math.floor(f) % c.frames; a[i] = c.start + k; a[i + 1] = c.start + (k + 1) % c.frames; a[i + 2] = f - Math.floor(f); } a[i + 3] = mix;
   }
-  /** o: { x, y, z, yaw, pitch, roll, spin, s, clip, phase, clip2, phase2, mix, coat }. y = ground under the feet. */
-  put(o) {
-    const c = this.clips[o.clip]; if (!c || this.n >= this.cap) return; const i = this.n++; _e.set(o.pitch || 0, o.yaw, o.roll || 0); _q.setFromEuler(_e); if (o.spin) _q.multiply(_t.setFromAxisAngle(_y, o.spin)); this.mesh.instanceMatrix.array.set(_m.compose(_o.set(o.x, o.y, o.z), _q, _s.setScalar(o.s)).elements, i * 16);
-    const d = o.clip2 && o.mix > .001 ? this.clips[o.clip2] : null; this.row(this.aA.array, i * 4, c, o.phase, d ? o.mix : 0); if (d) this.row(this.aB.array, i * 4, d, o.phase2, 0); this.aC.array[i] = o.coat;
+  /** o: { x, y, z, yaw, pitch, roll, spin, s, clip, phase, clip2, phase2, mix, coat }. y = ground under the feet. off = metres from the eye: from 14 on the model has fewer triangles. */
+  put(o, off = 0) {
+    const c = this.clips[o.clip], L = this.lods[off > 14 ? 1 : 0]; if (!c || L.n >= this.cap) return; const i = L.n++; _e.set(o.pitch || 0, o.yaw, o.roll || 0); _q.setFromEuler(_e); if (o.spin) _q.multiply(_t.setFromAxisAngle(_y, o.spin)); L.m.instanceMatrix.array.set(_m.compose(_o.set(o.x, o.y, o.z), _q, _s.setScalar(o.s)).elements, i * 16);
+    const d = o.clip2 && o.mix > .001 ? this.clips[o.clip2] : null; this.row(L.aA.array, i * 4, c, o.phase, d ? o.mix : 0); if (d) this.row(L.aB.array, i * 4, d, o.phase2, 0); L.aC.array[i] = o.coat;
   }
-  end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; this.aA.needsUpdate = true; this.aB.needsUpdate = true; this.aC.needsUpdate = true; } }
+  end() { for (const { m, aA, aB, aC, n } of this.lods) { m.count = n; m.visible = n > 0; if (n) { fresh(m.instanceMatrix, n); fresh(aA, n); fresh(aB, n); fresh(aC, n); } } }
 }

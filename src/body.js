@@ -57,6 +57,8 @@ function fold(Sh, El, Wr, A, B, tight = true) {
  * A point is brought back into the modelled pose by those same bones, compared there, and pushed out along the slope of the cloth.
  */
 const COLS = 36, STEP = .024, L3 = [0, 0, 0], G3 = [0, 0, 0];
+/** p as bone b sees it, into G3. */
+const inside = (P, p, b) => { const k = b * 12, x = p[0] - P[k + 3], y = p[1] - P[k + 7], z = p[2] - P[k + 11]; G3[0] = P[k] * x + P[k + 4] * y + P[k + 8] * z; G3[1] = P[k + 1] * x + P[k + 5] * y + P[k + 9] * z; G3[2] = P[k + 2] * x + P[k + 6] * y + P[k + 10] * z; };
 class Skin {
   /** by(bone) = the bone that counts for it, or -1: not part of this. starts = [[bone, all bones of its neighbourhood], ...] */
   constructor(g, n, by, starts) {
@@ -64,10 +66,15 @@ class Skin {
     for (let v = 0; v < own.length; v++) { const b = by(K[v * 4 + 2] >= K[v * 4 + 3] ? K[v * 4] : K[v * 4 + 1]); own[v] = b; if (b < 0) continue; if (slot[b] < 0) { slot[b] = T.length; T.push(b); } const y = V[v * 3 + 1], z = V[v * 3 + 2]; lo = Math.min(lo, y); hi = Math.max(hi, y); zf = Math.max(zf, z); zb = Math.min(zb, z); }
     if (!(hi > lo)) return; this.lo = lo; this.hi = hi; const N = this.N = Math.max(3, Math.ceil((hi - lo) / STEP) + 1), m = T.length; let sz = 0, sn = 0; for (let v = 0; v < own.length; v++) if (own[v] >= 0) { sz += V[v * 3 + 2]; sn++; } const zc = this.zc = clamp(sz / sn, zb + .05, zf - .05);
     const R = this.R = new Float32Array(N * COLS), W = this.W = new Float32Array(N * COLS * m), C = new Float32Array(N * COLS), w = new Float32Array(m), p = [0, 0, 0];
-    const drop = () => { const r = Math.hypot(p[0], p[2] - zc), a = Math.round((Math.atan2(p[0], p[2] - zc) / TAU + 1) * COLS) % COLS, k = Math.round((p[1] - lo) / (hi - lo) * (N - 1)) * COLS + a; R[k] = Math.max(R[k], r); C[k]++; for (let q = 0; q < m; q++) W[k * m + q] += w[q]; };
+    const side = new Int16Array(n * n).fill(-1); for (const k of T) for (let i = 0; i < n; i++) { const o = by(i); side[k * n + i] = slot[o < 0 || slot[o] < 0 ? k : o]; }
+    const v3 = [0, 0, 0], f = [0, 0, 0], span = (u, v) => Math.hypot(V[u * 3] - V[v * 3], V[u * 3 + 1] - V[v * 3 + 1], V[u * 3 + 2] - V[v * 3 + 2]);
     for (let t = 0; t < I.length; t += 3) {
-      const a = I[t], b = I[t + 1], c = I[t + 2]; if (own[a] < 0 || own[b] < 0 || own[c] < 0) continue; let far = 0; for (const [u, v] of [[a, b], [b, c], [c, a]]) far = Math.max(far, Math.hypot(V[u * 3] - V[v * 3], V[u * 3 + 1] - V[v * 3 + 1], V[u * 3 + 2] - V[v * 3 + 2])); const n = clamp(Math.ceil(far / .014), 1, 12);
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const f = [i / n, j / n, 1 - (i + j) / n]; w.fill(0); p[0] = p[1] = p[2] = 0; [a, b, c].forEach((v, q) => { for (let r = 0; r < 3; r++) p[r] += V[v * 3 + r] * f[q]; for (let r = 0; r < 2; r++) { const k = K[v * 4 + 2 + r]; if (k > 0) { const o = by(K[v * 4 + r]); w[slot[o < 0 || slot[o] < 0 ? own[v] : o]] += k * f[q]; } } }); drop(); }
+      const a = I[t], b = I[t + 1], c = I[t + 2]; if (own[a] < 0 || own[b] < 0 || own[c] < 0) continue; const far = Math.max(span(a, b), span(b, c), span(c, a)), n1 = clamp(Math.ceil(far / .014), 1, 12); v3[0] = a; v3[1] = b; v3[2] = c;
+      for (let i = 0; i <= n1; i++) for (let j = 0; j <= n1 - i; j++) {
+        f[0] = i / n1; f[1] = j / n1; f[2] = 1 - (i + j) / n1; w.fill(0); p[0] = p[1] = p[2] = 0;
+        for (let q = 0; q < 3; q++) { const v = v3[q], e = f[q]; p[0] += V[v * 3] * e; p[1] += V[v * 3 + 1] * e; p[2] += V[v * 3 + 2] * e; for (let r = 0; r < 2; r++) { const k = K[v * 4 + 2 + r]; if (k > 0) w[side[own[v] * n + K[v * 4 + r]]] += k * e; } }
+        const x = p[0], z = p[2] - zc, r = Math.sqrt(x * x + z * z), d = Math.round((Math.atan2(x, z) / TAU + 1) * COLS) % COLS, k = Math.round((p[1] - lo) / (hi - lo) * (N - 1)) * COLS + d; if (r > R[k]) R[k] = r; C[k]++; for (let q = 0; q < m; q++) W[k * m + q] += w[q];
+      }
     }
     // Directions nobody was seen in take after the ones beside them; empty heights after the ones above and below.
     const full = []; for (let y = 0; y < N; y++) { let n = 0; for (let a = 0; a < COLS; a++) { const k = y * COLS + a; if (C[k]) { n++; for (let q = 0; q < m; q++) W[k * m + q] /= C[k]; } } full.push(n); }
@@ -81,10 +88,10 @@ class Skin {
   weigh() { const m = this.T.length, w = this.w, y = clamp(Math.round((L3[1] - this.lo) / (this.hi - this.lo) * (this.N - 1)), 0, this.N - 1), f = (Math.atan2(L3[0], L3[2] - this.zc) / TAU + 1) * COLS, a = Math.floor(f), u = f - a, i = (y * COLS + a % COLS) * m, j = (y * COLS + (a + 1) % COLS) * m; for (let q = 0; q < m; q++) w[q] = this.W[i + q] * (1 - u) + this.W[j + q] * u; }
   /** p (thickness r) out of here. Returns how far it moved. */
   push(P, p, r) {
-    const T = this.T, w = this.w, m = T.length, back = (b) => { const k = b * 12, x = p[0] - P[k + 3], y = p[1] - P[k + 7], z = p[2] - P[k + 11]; G3[0] = P[k] * x + P[k + 4] * y + P[k + 8] * z; G3[1] = P[k + 1] * x + P[k + 5] * y + P[k + 9] * z; G3[2] = P[k + 2] * x + P[k + 6] * y + P[k + 10] * z; };
-    this.far = this.top + r + .06; let best = 9, bx = 0, by = 0, bz = 0; for (const e of this.start) { back(e.b); const o = Math.max(e.y0 - G3[1], G3[1] - e.y1, 0); if (o >= best || G3[1] < this.lo - .06 || G3[1] > this.hi + .06 || G3[0] * G3[0] + (G3[2] - this.zc) * (G3[2] - this.zc) > this.far * this.far) continue; best = o; bx = G3[0]; by = G3[1]; bz = G3[2]; }
+    const T = this.T, w = this.w, m = T.length;
+    this.far = this.top + r + .06; let best = 9, bx = 0, by = 0, bz = 0; for (const e of this.start) { inside(P, p, e.b); const o = Math.max(e.y0 - G3[1], G3[1] - e.y1, 0); if (o >= best || G3[1] < this.lo - .06 || G3[1] > this.hi + .06 || G3[0] * G3[0] + (G3[2] - this.zc) * (G3[2] - this.zc) > this.far * this.far) continue; best = o; bx = G3[0]; by = G3[1]; bz = G3[2]; }
     if (best > .3) return 0; L3[0] = bx; L3[1] = by; L3[2] = bz;
-    for (let it = 0; it < 2; it++) { this.weigh(); let x = 0, y = 0, z = 0, s = 0; for (let q = 0; q < m; q++) if (w[q] > .02) { back(T[q]); x += G3[0] * w[q]; y += G3[1] * w[q]; z += G3[2] * w[q]; s += w[q]; } if (s < .01) return 0; L3[0] = x / s; L3[1] = y / s; L3[2] = z / s; }
+    for (let it = 0; it < 2; it++) { this.weigh(); let x = 0, y = 0, z = 0, s = 0; for (let q = 0; q < m; q++) if (w[q] > .02) { inside(P, p, T[q]); x += G3[0] * w[q]; y += G3[1] * w[q]; z += G3[2] * w[q]; s += w[q]; } if (s < .01) return 0; L3[0] = x / s; L3[1] = y / s; L3[2] = z / s; }
     if (L3[1] < this.lo - r || L3[1] > this.hi + r) return 0;
     const N = this.N, dx = L3[0], dz = L3[2] - this.zc, l = Math.hypot(dx, dz), h = clamp((L3[1] - this.lo) / (this.hi - this.lo)) * (N - 1), y = Math.min(N - 2, Math.floor(h)), v = h - y, f = (Math.atan2(dx, dz) / TAU + 1) * COLS, a = Math.floor(f), u = f - a, i = a % COLS, j = (a + 1) % COLS, R = this.R, A = R[y * COLS + i], B = R[y * COLS + j], C = R[(y + 1) * COLS + i], D = R[(y + 1) * COLS + j];
     const out = clamp(Math.max(this.lo - L3[1], L3[1] - this.hi) / Math.max(r, .004)), rad = lerp(lerp(A, B, u), lerp(C, D, u), v) * Math.sqrt(1 - out * out); if (l > rad + r * 1.6) return 0;
@@ -97,6 +104,7 @@ class Skin {
 const RIGS = new WeakMap();
 /** The rig of one outfit. geometry: its near model, when somebody has it at hand already. */
 export function rigOf(person, geometry = null) { let r = RIGS.get(person); if (!r) RIGS.set(person, r = new Rig(person, geometry)); return r; }
+export const measured = (person) => RIGS.get(person) || null;
 
 export class Rig {
   constructor(person, geometry = null) {

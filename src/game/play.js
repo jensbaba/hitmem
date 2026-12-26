@@ -8,6 +8,7 @@
 // No host has to exist: everybody carries [seed, round] in every message, the highest round wins, and of two with the same number the one of
 // whoever is here longest. Whoever is here longest also starts the next round; the others do it a little later if that does not happen.
 // Two worlds: `ctx.scene` is the street (one group that can be hidden at once), `inner.scene` holds the rooms and stands beside it.
+import { Track, shared } from '../together.js';
 import * as THREE from 'three';
 import { PAL, U, paint } from '../style.js';
 import { Builder, mix } from '../kit.js';
@@ -175,11 +176,14 @@ class Friend {
   constructor(id, m) {
     this.id = id; this.friend = true; this.person = 'man'; let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973; this.gait = PEOPLE.man.clips[GAITS[h % GAITS.length]] ? GAITS[h % GAITS.length] : 'walk';
     const p = m.p; this.p = p; this.g = null; this.px = p[0]; this.py = p[1]; this.pz = p[2]; this.yaw = p[3]; this.ph = 0; this.pr = 0; this.w = 1; this.a = 0; this.run = 0; this.heard = -1; this.shotAt = -9; this.points = -9; this.downAt = 0; this.since = this.fresh = clock(); this.beat = -1; this.s = 'b'; this.look = 'b';
-    this.info = { id, x: p[0], y: p[1], z: p[2], yaw: p[3], speed: 0, state: 'down', drawn: false }; this.take(m);
+    this.track = new Track(); this.last = null; this.info = { id, x: p[0], y: p[1], z: p[2], yaw: p[3], speed: 0, state: 'down', drawn: false }; this.take(m);
   }
-  take(m) { this.p = m.p; if (m.g) { if (m.g.k !== this.beat) { this.beat = m.g.k; this.fresh = clock(); } if (m.g.s !== this.s) { if (m.g.s === 'd') this.downAt = clock(); this.s = m.g.s; this.since = clock(); if (this.s === 'w' || this.s === 'l') { if (this.look === 'b') this.look = 'h'; } else this.look = this.s; } this.g = m.g; } }
+  take(m) {
+    if (m === this.last) return; this.last = m; this.p = m.p; this.track.put(m.s ? m.s[0] : null, performance.now() / 1000, m.p, m.g?.c || null);
+    if (m.g) { if (m.s || m.g.k !== this.beat) { this.beat = m.g.k; this.fresh = clock(); } if (m.g.s !== this.s) { if (m.g.s === 'd') this.downAt = clock(); this.s = m.g.s; this.since = clock(); if (this.s === 'w' || this.s === 'l') { if (this.look === 'b') this.look = 'h'; } else this.look = this.s; } this.g = m.g; }
+  }
   step(dt) {
-    const p = this.p, far = Math.hypot(p[0] - this.px, p[2] - this.pz) > 8, k = far ? 1 : 1 - Math.exp(-dt * 11), ox = this.px, oz = this.pz; this.px += (p[0] - this.px) * k; this.py += (p[1] - this.py) * k; this.pz += (p[2] - this.pz) * k; this.yaw += turn(this.yaw, p[3]) * k;
+    const p = this.track.read(performance.now() / 1000, dt), far = Math.hypot(p[0] - this.px, p[2] - this.pz) > 8, k = far ? 1 : 1 - Math.exp(-dt * 24), ox = this.px, oz = this.pz; this.px += (p[0] - this.px) * k; this.py += (p[1] - this.py) * k; this.pz += (p[2] - this.pz) * k; this.yaw += turn(this.yaw, p[3]) * k;
     const d = far ? 0 : Math.hypot(this.px - ox, this.pz - oz), C = PEOPLE[this.person].clips; this.ph += d / (C[this.gait].stride || 1.4); this.pr += d / (C.run.stride || 2.4); const e = 1 - Math.exp(-dt * 8); this.w += ((p[4] > .3 ? 0 : 1) - this.w) * e; this.run += ((p[4] > 3.3 ? 1 : 0) - this.run) * e; this.a += ((this.g?.d ? 1 : 0) - this.a) * (1 - Math.exp(-dt * 6));
     const i = this.info; i.x = this.px; i.y = this.py; i.z = this.pz; i.yaw = this.yaw; i.speed = p[4]; i.drawn = !!this.g?.d; i.brief = this.s === 'b'; i.state = this.s === 'h' ? 'hunt' : this.s === 'c' ? 'held' : 'down';
   }
@@ -257,7 +261,7 @@ export class Play {
   begin(party = null, code = '') {
     this.sound.start(); this.code = code; this.wins = 0;
     if (party) lost.world = 0; // everybody in a party lives by the same clock
-    this.party = party; this.id = party ? party.id : 'me'; this.player.on = true; document.body.classList.add('in'); this.el.party.hidden = !party; this.ctx.canvas?.focus?.(); if (!touch) this.player.lock();
+    this.party = party; this.gap = false; this.id = party ? party.id : 'me'; this.player.on = true; document.body.classList.add('in'); this.el.party.hidden = !party; this.ctx.canvas?.focus?.(); if (!touch) this.player.lock();
     if (party) { if (!this.ids.length) this.ids = [this.id]; this.count(); this.mode = 'wait'; this.waitFrom = clock(); this.dark = .45; const s = this.spawn(this.rank()); this.player.place(s[0], s[1], PI); } else this.start(this.seed(), 0);
   }
   /** Alone: the same client, target and round from the start. With friends: a new round, which everybody follows. */
@@ -277,9 +281,11 @@ export class Play {
   onPlayers(m, ids) {
     for (const id of this.friends.keys()) if (!m.has(id)) { this.wheel.drop(id); this.friends.delete(id); this.mates.delete(id); try { this.strays?.forget(id); } catch (e) { this.fail('strays', e); } }
     for (const [id, q] of m) { const f = this.friends.get(id); if (f) f.take(q); else { const n = new Friend(id, q); n.person = this.dress(ids.indexOf(id)); this.friends.set(id, n); } }
-    this.ids = ids; this.count();
+    this.ids = ids; if (!this.gap) this.count();
   }
-  onLost() { this.party = null; this.ids = []; for (const id of this.friends.keys()) { this.wheel.drop(id); try { this.strays?.forget(id); } catch (e) { this.fail('strays', e); } } this.friends.clear(); this.mates.clear(); say(this.el.party, 'Connection lost'); setTimeout(() => { if (!this.party) this.el.party.hidden = true; }, 6000); if (this.mode === 'wait') this.start(this.seed(), 0); }
+  /** The line is down for a moment: the friends stand still until it is back. */
+  onGap(on) { if (!this.party || on === !!this.gap) return; this.gap = on; if (on) say(this.el.party, 'Reconnecting…'); else { this.id = this.party.id; this.sent = ''; this.count(); } }
+  onLost() { this.party = null; this.gap = false; this.ids = []; for (const id of this.friends.keys()) { this.wheel.drop(id); try { this.strays?.forget(id); } catch (e) { this.fail('strays', e); } } this.friends.clear(); this.mates.clear(); say(this.el.party, 'Connection lost'); setTimeout(() => { if (!this.party) this.el.party.hidden = true; }, 6000); if (this.mode === 'wait') this.start(this.seed(), 0); }
   rank() { return Math.max(0, this.ids.indexOf(this.party ? this.party.id : this.id)); }
   /** In the same round and awake. Whoever hides the page stops counting after ten seconds and is back with his next word. */
   same(f) { const r = f.g?.r; return !!r && !!this.R && r[0] === this.R[0] && r[1] === this.R[1] && clock() - f.fresh < 10; }
@@ -307,7 +313,7 @@ export class Play {
   /** Where the hunt begins: beside a friend who is already out there, or else at the first of these places that is well away from the killer. */
   arrive() {
     for (const f of this.friends.values()) if (f.s === 'h' && this.same(f) && !isRoad(f.p[0], f.p[2])) return this.spawn(this.rank(), f.p[0], f.p[2]);
-    const o = { x: 0, z: 0 }; try { this.brain?.target.at((Date.now() / 1000 - lost.world) % 172800, o); } catch { return this.spawn(this.rank()); } let best = null, top = 0; for (const [x, z] of PLACES) { const d = Math.min(95, Math.hypot(o.x - x, o.z - z)); if (d > top) { top = d; best = [x, z]; } } return this.spawn(this.rank(), best[0], best[1]);
+    const o = { x: 0, z: 0 }; try { this.brain?.target.at((shared.now() - lost.world) % 172800, o); } catch { return this.spawn(this.rank()); } let best = null, top = 0; for (const [x, z] of PLACES) { const d = Math.min(95, Math.hypot(o.x - x, o.z - z)); if (d > top) { top = d; best = [x, z]; } } return this.spawn(this.rank(), best[0], best[1]);
   }
   /** Free pavement near a place, a step apart for everybody. */
   spawn(k, X = -17, Z = -88.7) {
@@ -480,11 +486,12 @@ export class Play {
   // ---- each frame --------------------------------------------------------------------------------------------
   frame(t, dt) {
     const now = clock(); if (now - this.lastFrame > 2) for (const f of this.friends.values()) f.fresh = now; this.lastFrame = now; // it was you who slept, not they
-    this.t = t; this.wheel.id = this.id; this.referee(); for (const f of this.friends.values()) { f.step(dt); const near = this.same(f), c = near && f.s === 'h' && f.g.c || null; if (near) this.mates.set(f.id, f.info); else this.mates.delete(f.id); this.wheel.hear(f.id, c, f.person); f.car = !!(c && this.wheel.mates.get(f.id)?.car); }
+    this.t = t; this.wheel.id = this.id; this.referee(); for (const f of this.friends.values()) { f.step(dt); const near = this.same(f), c = near && f.s === 'h' && f.g.c && f.track.car || null; if (near) this.mates.set(f.id, f.info); else this.mates.delete(f.id); this.wheel.hear(f.id, c, f.person); f.car = !!(c && this.wheel.mates.get(f.id)?.car); }
     if (this.mode === 'brief') this.watch(t, dt); if (this.mode === 'held') this.captive(t, dt); else if (this.mode !== 'brief') this.walk(t, dt);
     this.listen(dt); this.glass(dt); this.signs(); this.send(); this.renderer.info.reset(); this.post.render(t, dt);
   }
   watch(t, dt) {
+    this.crowd.catchUp();
     if (this.film && !this.filmDone) try { this.film.update(t, dt, this.camera); } catch (e) { console.error('Switched off: this briefing.', e); try { this.film.skip(); } catch { /* it is closed either way */ } this.filmDone = true; this.inner.bunker?.show(false); }
     U.uTime.value = t; U.uCam.value.copy(this.camera.position); this.hear(t); if (this.filmDone) this.toHunt();
   }
@@ -608,9 +615,9 @@ export class Play {
 
   // ---- to the others --------------------------------------------------------------------------------------------
   send() {
-    if (!this.party || !this.R) return; const now = clock(); if (now - this.sentAt < .067) return; const E = this.events; while (E.length && now - E[0].at > 6) E.shift(); const M = this.msg, G = M.g, P = this.player, moving = this.mode === 'hunt';
+    if (!this.party) return; const now = clock(); if (now - this.sentAt < .05) return; const E = this.events; while (E.length && now - E[0].at > 6) E.shift(); const M = this.msg, G = M.g, P = this.player, moving = this.mode === 'hunt';
     M.p[0] = r2(P.x); M.p[1] = r2(P.y); M.p[2] = r2(P.z); M.p[3] = r2(turn(0, P.yaw)); M.p[4] = moving && P.speed > .3 ? Math.round(P.speed * 2) / 2 : 0;
-    G.r = this.R; G.s = this.over ? (this.over.won ? 'w' : 'l') : { brief: 'b', hunt: 'h', held: 'c', down: 'd', out: 'o' }[this.mode] || 'b'; G.d = this.drawn && moving ? 1 : 0; G.v = this.losses || 0; G.k = Math.floor(Date.now() / 3000) % 1000; G.e = E.map((q) => q.e); G.c = moving ? this.wheel.state() : null; G.w = []; if (this.strays && moving) try { G.w = this.strays.state(); } catch (e) { this.fail('strays', e); }
-    const s = JSON.stringify(M); if (s === this.sent && now - this.sentAt < 3) return; this.sent = s; this.sentAt = now; try { this.party.send(JSON.parse(s)); } catch (e) { console.error(e); }
+    G.r = this.R; G.k = 0; G.s = this.over ? (this.over.won ? 'w' : 'l') : { brief: 'b', hunt: 'h', held: 'c', down: 'd', out: 'o' }[this.mode] || 'b'; G.d = this.drawn && moving ? 1 : 0; G.v = this.losses || 0; G.e = E.map((q) => q.e); G.c = moving ? this.wheel.state() : null; G.w = []; if (this.strays && moving) try { G.w = this.strays.state(); } catch (e) { this.fail('strays', e); }
+    const s = JSON.stringify(M); if (s === this.sent && now - this.sentAt < (this.party.eager ? .12 : 1)) return; this.sent = s; this.sentAt = now; try { this.party.send(JSON.parse(s)); } catch (e) { console.error(e); }
   }
 }

@@ -155,7 +155,7 @@ export class Animals {
     let hid = false; if (a.pen.hole && o.rest) for (const q of g.S.doors) if (dist(q[0] - x, q[1] - z) < .06) hid = true; a.seen = see && !hid; if (far || hid) { a.clip = ''; return; } if (d < 34 || a.friend) this.sense(g, a, t, dt); if (!see && d > 9) { a.clip = ''; return; }
     if (o.clip !== a.clip) { a.old = a.clip; a.oldPhase = a.phase; a.fade = a.old ? 1 : 0; a.clip = o.clip; if (VOICE.has(o.clip)) a.say = Math.random() * .4; } else if (a.fade > 0) { a.fade = Math.max(0, a.fade - dt / (a.bird ? .13 : .22)); const K = a.M.baked.clips[a.old]; if (K && !K.once) a.oldPhase += dt / K.dur; } a.phase = o.phase;
     if (d < 26 && VOICE.has(a.clip) && (a.say -= dt) < 0) { this.noise(a.clip, a); a.say = a.M.baked.clips[a.clip].dur * (.6 + Math.random() * (a.bird ? 3 : 1)); }
-    a.s = a.size; a.clip2 = a.fade > 0 ? a.old : null; a.phase2 = a.oldPhase; a.mix = a.fade; a.M.herd.put(a);
+    a.s = a.size; a.clip2 = a.fade > 0 ? a.old : null; a.phase2 = a.oldPhase; a.mix = a.fade; a.M.herd.put(a, d);
   }
 }
 
