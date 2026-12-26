@@ -1149,7 +1149,7 @@ export class Brain {
       this.gunshy(t); if (hunting) this.dangers(t, me); if (me.state === 'held') this.locked(t, me); else if (this.captives.has(this.id) && since(t, this.captives.get(this.id).t) > 3) { const c = this.captives.get(this.id); this.captives.delete(this.id); this.share('free', this.id, r2(t), 'self'); if (c && this.stage !== 'release') this.enterStage('release', t); }
       if (Q.dead && Q.dead.by === this.id && since(t, this.wonT) > 5) { this.wonT = t; this.share('won', Q.dead.t, Q.dead.x, Q.dead.z, Q.dead.yaw); }
     }
-    this.jostle(t, me); try { this.bumps.update(t, dt); } catch (e) { if (!this.bumpsOff) console.error('Switched off: rows in the street.', e); this.bumpsOff = true; for (const r of this.bumps.rows) this.unbend(r.w); this.bumps.dispose(); }
+    this.jostle(t, me); try { this.bumps.update(t, dt, me); } catch (e) { if (!this.bumpsOff) console.error('Switched off: rows in the street.', e); this.bumpsOff = true; for (const r of this.bumps.rows) this.unbend(r.w); this.bumps.dispose(); }
     const H = TUNE.heat; this.heat = clamp(this.heat + (hunting && me.drawn && this.crowd > 1 ? H.drawn : -H.decay) * dt, 0, 1); if (this.hp > 0 && this.hp < 1 && since(t, this.lastHurt ?? t) > TUNE.fair.regenAfter) this.hp = Math.min(1, this.hp + TUNE.fair.regen * dt);
     if (!Q.dead && !this.away) { if (hunting) { this.provoke(t, dt, me); this.direct(t, dt, me); } else if (this.threats.some((T) => T.own && T.phase < AFTER)) this.standDown(t); }
 

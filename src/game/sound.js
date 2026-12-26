@@ -62,8 +62,8 @@ export class Sound {
   hit() { if (!this.ok) return; const c = this.ctx, t = c.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(700, t); f.exponentialRampToValueAtTime(18000, t + 2.4); const to = this.out(1.6); this.tone(to, t, .28, 1, 'sine', 110, 40); this.hiss(to, t, .09, .6, 'lowpass', 900); }
   /** Two coats and a shoulder. */
   knock(run) { if (!this.ok) return; const t = this.ctx.currentTime, to = this.out(.7 + .7 * run); this.tone(to, t, .13, .7, 'sine', 125, 58, .003); this.hiss(to, t, .14, .5, 'lowpass', 1100, .7, 300); this.hiss(to, t + .03, .16, .12, 'bandpass', 2600, .8, 1400); }
-  smack(how, pan = 0) {
-    if (!this.ok) return; const t = this.ctx.currentTime; if (how === 'miss') { this.hiss(this.out(.35, pan), t, .20, .8, 'bandpass', 500, 1.1, 1500); return; } const to = this.out(how === 'shove' ? 1 : 1.3, pan * .4, .12);
+  smack(how, pan = 0, near = 1) {
+    if (!this.ok) return; const t = this.ctx.currentTime; if (how === 'miss') { this.hiss(this.out(.35 * near, pan), t, .20, .8, 'bandpass', 500, 1.1, 1500); return; } const to = this.out((how === 'shove' ? 1 : 1.3) * near, pan * .4, .12);
     if (how === 'slap') { this.hiss(to, t, .045, 1, 'bandpass', 2300, .8); this.hiss(to, t + .004, .12, .4, 'bandpass', 1100, .9, 600); } else { this.tone(to, t, .17, 1, 'sine', how === 'punch' ? 145 : 105, 46, .002); this.hiss(to, t, how === 'punch' ? .06 : .12, .8, 'lowpass', how === 'punch' ? 1900 : 800, .8, 300); }
   }
   /** Somebody went down: one low stroke that the whole square seems to feel. */

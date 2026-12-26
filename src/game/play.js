@@ -446,6 +446,7 @@ export class Play {
       case 'blast': this.sound.blast(Math.hypot(i.x - P.x, i.z - P.z), this.side(i.x, i.z)); this.street?.blast(i.x, i.z, i.r || 6); this.jolt = Math.max(this.jolt, 1.4 * clamp(1.2 - Math.hypot(i.x - P.x, i.z - P.z) / 40)); break;
       case 'hurt': this.pain = 1; this.sound.hit(); this.jolt = Math.max(this.jolt, 1); this.notice(i.x, i.z, 1, 1.6); if (Number.isFinite(i.px + i.pz)) { P.vx += clamp(i.px * 5, -3, 3); P.vz += clamp(i.pz * 5, -3, 3); } if (i.down) this.goDown(); break;
       case 'knock': P.vx *= 1 - .55 * i.run; P.vz *= 1 - .55 * i.run; this.jolt = Math.max(this.jolt, .25 + .35 * i.run); this.whip.r += (this.side(i.x, i.z) > 0 ? -1 : 1) * (.25 + .5 * i.run); this.sound.knock(i.run); break;
+      case 'thud': { const d = Math.hypot(i.x - P.x, i.z - P.z); if (d < 14) this.sound.smack(i.how, this.side(i.x, i.z), 1 / (1 + d / 3)); break; }
       case 'smack': { const s = this.side(i.x, i.z) >= 0 ? 1 : -1, H = SMACK[i.how]; this.sound.smack(i.how, this.side(i.x, i.z)); if (!H) break; this.pain = Math.max(this.pain, H.pain * i.k); this.jolt = Math.max(this.jolt, H.jolt); P.vx += i.px * H.push; P.vz += i.pz * H.push; this.whip.y += H.turn * i.k * (i.how === 'shove' ? .3 * s : 1); this.whip.p += H.tip * i.k; this.whip.r += H.roll * i.k; this.notice(i.x, i.z, .5, .8); break; }
       case 'grab': this.wheel.leave(true); this.grab = { until: now + (i.dur || 3.4) + 1.2, k: 0 }; this.drawn = false; this.jolt = Math.max(this.jolt, .6); break;
       case 'struggle': if (this.grab) this.grab.k = i.k; break;

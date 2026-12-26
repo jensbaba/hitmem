@@ -10,39 +10,40 @@ import { BOUNDS, groundY, isRoad } from '../layout.js';
 import { PEOPLE } from '../people.js';
 import { dice, holding, Tour } from '../paths.js';
 import { LANDS } from '../clash.js';
+import { Moments, STREET } from './moments.js';
 
 export const ROW = { most: 8, hot: 3, rest: 7, chase: 4.95, floor: .22, shove: .05, slap: .07, punch: .15, reach: 1.25, lose: 24 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- what one person can do, one thing at a time. A beat gets (row, seconds since it began, dt, t) and says true = done or 'lost' = you got away. -------------------------------------------
 
-const act = (clip, sec = 0, face = true) => (r, u, dt, t, S) => { const a = r.a; if (!r.on) { r.on = true; r.len = sec || S.dur(a, clip) * .94; a.play(clip, t, true); } S.stand(r, dt, face); return u > r.len; };
-const stare = (sec) => (r, u, dt, t, S) => { r.a.play('stand', t); S.stand(r, dt, true, 2.4); return u > sec; };
+export const act = (clip, sec = 0, face = true) => (r, u, dt, t, S) => { const a = r.a; if (!r.on) { r.on = true; r.len = sec || S.dur(a, clip) * .94; a.play(clip, t, true); } S.stand(r, dt, face); return u > r.len; };
+export const stare = (sec) => (r, u, dt, t, S) => { r.a.play('stand', t); S.stand(r, dt, true, 2.4); return u > sec; };
 /** Up to you, d metres away; gives up after `most` seconds. */
-const come = (d, v, most, idle = 'stand') => (r, u, dt, t, S) => { const { a, P } = r; if (S.B.go(a, P.x, P.z, v, dt, t, d, idle, true) <= d + .22) return true; return u > most ? 'lost' : false; };
+export const come = (d, v, most, idle = 'stand') => (r, u, dt, t, S) => { const { a, P } = r; if (S.B.go(a, P.x, P.z, v, dt, t, d, idle, true) <= d + .22) return true; return u > most ? 'lost' : false; };
 /** Walks along with you and goes on about it. */
-const along = (sec, d, clip) => (r, u, dt, t, S) => { const { a, P } = r, l = S.B.go(a, P.x, P.z, 2.5, dt, t, d, clip, true); if (l < d + .5) S.turn(r, dt); return u > sec ? true : l > 13 ? 'lost' : false; };
+export const along = (sec, d, clip) => (r, u, dt, t, S) => { const { a, P } = r, l = S.B.go(a, P.x, P.z, 2.5, dt, t, d, clip, true); if (l < d + .5) S.turn(r, dt); return u > sec ? true : l > 13 ? 'lost' : false; };
 /** At a distance behind you, looking elsewhere whenever you look round. */
 const tail = (sec, d) => (r, u, dt, t, S) => { const { a, P } = r, dx = a.px - P.x, dz = a.pz - P.z, l = Math.hypot(dx, dz) || 1, seen = (-Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz) / l > .5; r.blind = seen; if (seen && l < d + 5) { S.B.halt(a, dt); a.play(a.id % 2 ? 'phone' : 'look', t); } else S.B.go(a, P.x, P.z, 2.6, dt, t, d, 'stand', true); if (u > sec) { r.blind = false; return true; } return l > ROW.lose + 6 ? 'lost' : false; };
 const chase = (sec) => (r, u, dt, t, S) => { const { a, P } = r, d = S.B.go(a, P.x, P.z, ROW.chase, dt, t, .85, 'c_guard', true); if (d < 1.2) return true; return u > sec || d > ROW.lose ? 'lost' : false; };
-const away = (sec, v = 4.4) => (r, u, dt, t, S) => { r.blind = u > .6; S.B.flee(r.T, r.a, r.P, dt, t, v); if (u > sec) { r.a.scared = false; r.a.goal = null; r.blind = false; return true; } return false; };
+export const away = (sec, v = 4.4) => (r, u, dt, t, S) => { r.blind = u > .6; S.B.flee(r.T, r.a, r.P, dt, t, v); if (u > sec) { r.a.scared = false; r.a.goal = null; r.blind = false; return true; } return false; };
 /** Round you with both fists up. */
 const circle = (sec) => (r, u, dt, t, S) => {
   const { a, P } = r; a.play('c_guard', t); S.turn(r, dt, 7); const dx = a.px - P.x, dz = a.pz - P.z, d = Math.hypot(dx, dz) || 1; if (d > 3.2) return chase(6)(r, u, dt, t, S) === 'lost' ? 'lost' : false;
   const side = r.side ||= a.id % 2 ? 1 : -1, k = clamp((1.12 - d) * 2.4, -1.7, 1.3), v = Math.sin(u * 2.6) > -.2 ? .62 : .1; S.shift(a, (dx / d * k + dz / d * side * v) * dt, (dz / d * k - dx / d * side * v) * dt); return u > sec && d < 1.5;
 };
 /** A hand that is meant for you: shove, slap, jab, punch. Whoever steps out of the way in time is not there any more. */
-const hit = (clip) => (r, u, dt, t, S) => {
+export const hit = (clip) => (r, u, dt, t, S) => {
   const { a, P } = r, how = clip.slice(2), D = S.dur(a, clip); if (!r.on) { if (S.far(r) > ROW.reach) { if (S.B.go(a, P.x, P.z, 3.6, dt, t, .8, 'stand', true) > ROW.reach && u < 5) return false; if (u >= 5) return 'lost'; } r.on = true; r.at = t; r.hot = true; a.v = 0; a.play(clip, t, true); r.landed = false; }
   const w = S.since(t, r.at), land = LANDS[clip] * D; if (w < land * .8) S.turn(r, dt, 6); S.B.halt(a, dt); const l = S.far(r); if (w < land && l > .78) S.shift(a, (P.x - a.px) / l * Math.min(1.1, (l - .78) * 5) * dt, (P.z - a.pz) / l * Math.min(1.1, (l - .78) * 5) * dt);
   if (!r.landed && w >= land) { r.landed = true; r.got = l < ROW.reach && (Math.sin(a.ya) * (P.x - a.px) + Math.cos(a.ya) * (P.z - a.pz)) / l > .55; S.smack(r, r.got ? (how === 'jab' ? 'punch' : how) : 'miss', how === 'jab' ? .6 : 1); }
   return w > D * .95;
 };
 /** One of these, whichever fits what just happened. */
-const either = (test, yes, no) => (r, u, dt, t, S) => { r.beats.splice(r.i + 1, 0, ...(test(r, S) ? yes : no)); return true; };
-const got = (r) => r.got;
+export const either = (test, yes, no) => (r, u, dt, t, S) => { r.beats.splice(r.i + 1, 0, ...(test(r, S) ? yes : no)); return true; };
+export const got = (r) => r.got;
 /** People round here look up. */
-const scene = (n) => (r, u, dt, t, S) => { S.onlookers(r, n, t); return true; };
+export const scene = (n) => (r, u, dt, t, S) => { S.onlookers(r, n, t); return true; };
 
 // ---- the cards. w(m): how likely with this person, m = { run, again, hot, shy, odd, r }; hot: takes one of the few places for people who mean it -------------------------------------------
 
@@ -94,7 +95,7 @@ const NAMES = Object.keys(CARDS);
 const MATES = { angry: (R) => [come(1.25, 2.6, 5), act('c_comeOn'), act('argue', 2.6), act('c_waveOff')], peace: (R) => [come(1.15, 2.4, 5), act('handStop'), act('c_sorry')] };
 
 export class Bumps {
-  constructor(B, tools) { this.B = B; Object.assign(this, tools); this.rows = []; this.last = []; this.temper = new Map(); this.count = 0; this.o = { x: 0, y: 0, z: 0, yaw: 0, clip: 'walk', phase: 0, clip2: null, phase2: 0, mix: 0, hide: false, s: 1, lean: 0, gaze: null, gazeK: 0, pin: false }; this.p = { x: 0, z: 0 }; }
+  constructor(B, tools) { this.B = B; Object.assign(this, tools); this.rows = []; this.last = []; this.temper = new Map(); this.count = 0; this.o = { x: 0, y: 0, z: 0, yaw: 0, clip: 'walk', phase: 0, clip2: null, phase2: 0, mix: 0, hide: false, s: 1, lean: 0, gaze: null, gazeK: 0, pin: false }; this.p = { x: 0, z: 0 }; this.street = new Moments(this); }
   dur(a, clip) { return this.clipDur(a.person, this.clipFor(a.person, clip)); }
   far(r) { return Math.hypot(r.a.px - r.P.x, r.a.pz - r.P.z) || .01; }
   turn(r, dt, rate = 5) { this.B.face(r.a, r.P.x, r.P.z, dt, rate); }
@@ -108,13 +109,13 @@ export class Bumps {
   hit(t, w, me) {
     const had = this.rows.find((r) => r.w === w); if (had) return this.anew(had, t, me); const n = this.nature(w), run = clamp((me.speed - 2.4) / 1.8, 0, 1); n.n++; this.count++; const seed = Math.floor(dice(t, w.x, w.z, this.count) * 1e6);
     const m = { run, again: Math.min(3, n.n - 1), hot: clamp(n.hot + .18 * (n.n - 1), 0, 1.4), shy: n.shy, odd: n.odd }, hot = this.rows.filter((r) => r.hot || r.card.hot).length; let sum = 0; const L = []; for (const k of NAMES) { const c = CARDS[k]; if (this.last.includes(k) || c.hot && (hot >= ROW.hot || me.drawn)) continue; const q = Math.max(0, c.w(m)); sum += q; L.push([k, q]); }
-    let u = dice(seed, 3.7) * sum, name = 'shrug'; for (const [k, q] of L) if ((u -= q) <= 0) { name = k; break; } if (this.rows.length >= ROW.most) return false; this.last.push(name); if (this.last.length > ROW.rest) this.last.shift();
+    let u = dice(seed, 3.7) * sum, name = 'shrug'; for (const [k, q] of L) if ((u -= q) <= 0) { name = k; break; } if (this.rows.filter((q) => !q.street).length >= ROW.most) return false; this.last.push(name); if (this.last.length > ROW.rest) this.last.shift();
     const o = this.o, back = this.put(w, t, me), kind = back && run > .5 ? 2 : (Math.cos(o.yaw) * (me.x - o.x) - Math.sin(o.yaw) * (me.z - o.z) > 0 ? 0 : 1); this.begin(w, me, name, seed, t, run, kind, true);
     this.B.share('bmp', this.r2(t), this.r2(o.x), this.r2(o.z), NAMES.indexOf(name), seed, Math.round(run * 10), kind); this.B.say({ type: 'knock', x: o.x, z: o.z, run }); return true;
   }
   /** Reads where the walker is; true when you came from behind. */
   put(w, t, me) { const o = this.o; o.hide = false; o.s = 1; o.gaze = null; o.gazeK = 0; w.at(t, o, me); return Math.sin(o.yaw) * (me.x - o.x) + Math.cos(o.yaw) * (me.z - o.z) < -.15; }
-  hear(a, from, t) { const [t0, x, z, k, seed, run, kind] = a; if (!Number.isFinite(t0 + x + z + k + seed + run + kind) || Math.abs(this.since(t, t0)) > 6 || !NAMES[k]) return; const P = this.B.find(from), w = this.B.whoWas(t0, x, z); if (!P || !w || this.rows.some((r) => r.w === w) || this.rows.length >= ROW.most) return; this.put(w, t, P); this.begin(w, P, NAMES[k], seed, t, clamp(run / 10, 0, 1), kind, false); }
+  hear(a, from, t) { if (a[3] >= STREET.code) { this.street.hear(a, from, t); return; } const [t0, x, z, k, seed, run, kind] = a; if (!Number.isFinite(t0 + x + z + k + seed + run + kind) || Math.abs(this.since(t, t0)) > 6 || !NAMES[k]) return; const P = this.B.find(from), w = this.B.whoWas(t0, x, z); if (!P || !w || this.rows.some((r) => r.w === w) || this.rows.length >= ROW.most) return; this.put(w, t, P); this.begin(w, P, NAMES[k], seed, t, clamp(run / 10, 0, 1), kind, false); }
   begin(w, P, name, seed, t, run, kind, own, beats = null) {
     const o = this.o, R = rng(seed), T = { seed, id: 'row', own, who: P.key, actors: [], k: -1, scared: false }, a = new this.Actor(T, 'row', w.person, o.x, o.z, o.yaw); T.actors.push(a); a.py = o.y ?? groundY(o.x, o.z); a.size = o.s || 1; a.ct = t; a.adopt(o, t); a.holds = w.holds || null; if (a.holds) a.tel = a.holds;
     const card = CARDS[name] || { hot: false }, n = this.nature(w), r = { w, a, P, T, R, own, card, name, i: 0, tb: t, on: false, len: 0, at: 0, got: false, landed: false, hot: !!card.hot, blind: false, side: 0, hits: t, vx: 0, vz: 0, lost: 0, t0: t, beats: null };
@@ -124,7 +125,7 @@ export class Bumps {
   }
   /** Into the same person again, before they were done. */
   anew(r, t, me) {
-    if (this.since(t, r.hits) < 1.6 || !(me.speed > 2.4) || (r.on && r.at && this.since(t, r.at) < 1)) return false; r.hits = t; const a = r.a, l = this.far(r); r.vx = (a.px - me.x) / l * 2.2; r.vz = (a.pz - me.z) / l * 2.2; this.nature(r.w).n++; this.B.say({ type: 'knock', x: a.px, z: a.pz, run: 1 });
+    if (this.since(t, r.hits) < 1.6 || !(me.speed > 2.4) || (r.on && r.at && this.since(t, r.at) < 1)) return false; r.hits = t; r.P = me; r.street = false; r.mate = null; const a = r.a, l = this.far(r); r.vx = (a.px - me.x) / l * 2.2; r.vz = (a.pz - me.z) / l * 2.2; this.nature(r.w).n++; this.B.say({ type: 'knock', x: a.px, z: a.pz, run: 1 });
     const hot = !me.drawn && r.R() < .3 + this.nature(r.w).hot * .6, down = r.R() < .45; this.next(r, [act(down ? 'c_tumble' : 'hurt', 0, false), scene(3), ...(hot ? [act('c_guard', .5), chase(8), hit('c_punch'), act('c_dustHands')] : [act('c_sorry'), away(3.5, 4)])], t); return true;
   }
   next(r, beats, t) { r.beats = beats; r.i = 0; r.on = false; r.at = 0; r.tb = t; r.blind = false; r.a.goal = null; r.a.way = null; }
@@ -142,7 +143,12 @@ export class Bumps {
     }
   }
   smack(r, how, k) {
-    const { a, P, own } = r, l = this.far(r), B = this.B, dx = (P.x - a.px) / l, dz = (P.z - a.pz) / l; if (!own) return; if (how !== 'miss') { B.hp = Math.max(Math.min(B.hp, ROW.floor), B.hp - ROW[how] * k); B.lastHurt = t0(B); }
+    const { a, P, own } = r, l = this.far(r), B = this.B, dx = (P.x - a.px) / l, dz = (P.z - a.pz) / l;
+    if (r.street) { // between two of them: the other one takes it
+      const m = r.mate; if (how !== 'miss' && m && this.rows.includes(m)) { const down = r.R() < .4; m.vx = dx * 2.4; m.vz = dz * 2.4; this.next(m, [act(down ? 'c_tumble' : 'hurt', 0, false), scene(2), act(['c_fistShake', 'c_comeOn', 'c_dust', 'c_waveOff'][Math.floor(r.R() * 4)])], B.now); }
+      B.say({ type: 'thud', how, x: a.px, z: a.pz }); return;
+    }
+    if (!own) return; if (how !== 'miss') { B.hp = Math.max(Math.min(B.hp, ROW.floor), B.hp - ROW[how] * k); B.lastHurt = t0(B); }
     B.say({ type: 'smack', how, x: a.px, z: a.pz, px: dx, pz: dz, k });
   }
 
@@ -151,11 +157,13 @@ export class Bumps {
   /** A shot near by, or a gun on them: whatever the row was about, it is over. */
   scare(r, t) { if (r.scared) return; r.scared = true; r.hot = false; this.next(r, r.R() < .35 ? [act('handsUp', 2.6), away(4)] : [away(5 + r.R() * 3, 4.6), act('look', 2)], t); }
   shotAt(t, x, z) { for (const r of this.rows) if (Math.hypot(r.a.px - x, r.a.pz - z) < 24) this.scare(r, t); }
-  update(t, dt) {
+  update(t, dt, me) {
+    this.street.update(t, me);
     for (let i = this.rows.length - 1; i >= 0; i--) {
       const r = this.rows[i], { a, P, w } = r; if (this.B.bends.get(w)?.row !== r) { this.rows.splice(i, 1); continue; }
       if (r.vx || r.vz) { this.shift(a, r.vx * dt, r.vz * dt); const k = Math.exp(-dt * 4.2); r.vx *= k; r.vz *= k; if (Math.abs(r.vx) + Math.abs(r.vz) < .02) r.vx = r.vz = 0; }
       const e = a.eye; e.x = P.x; e.z = P.z; e.y = (P.y ?? 0) + 1.6; a.eyeK += ((r.blind || a.clip === 'c_tumble' || a.clip === 'c_winded' || a.clip === 'c_pickUp' ? 0 : .9) - a.eyeK) * (1 - Math.exp(-dt * 5));
+      if (r.street && me.drawn && !r.scared && Math.hypot(a.px - me.x, a.pz - me.z) < 11 && this.B.aimedAt(a, me)) { r.P = me; r.street = false; r.mate = null; this.scare(r, t); continue; }
       if (P.drawn && !r.scared && this.far(r) < 11 && this.since(t, r.t0) > .5 && this.B.aimedAt(a, P)) this.scare(r, t);
       const over = P.state !== 'hunt' || this.since(t, r.t0) > 70; let guard = 0, res = over ? 'over' : true; if (!over) while (guard++ < 6) { const b = r.beats[r.i]; if (!b) { res = 'over'; break; } res = b(r, this.since(t, r.tb), dt, t, this); if (res === 'lost') { this.next(r, r.lost++ ? [] : r.a.v > 2.4 || this.far(r) > 8 ? [act('c_winded', 0, false), act('c_fistShake')] : [act(r.R() < .5 ? 'c_fistShake' : 'c_waveOff')], t); continue; } if (res !== true) break; r.i++; r.on = false; r.at = 0; r.tb = t; }
       if (res === 'over') { this.home(r, t); this.rows.splice(i, 1); }
