@@ -492,7 +492,7 @@ function hand(b, D, W, s, lod, L) {
 const PHONE_AT = [.026, -.10, .006]; // in the right hand, from the wrist: the same place where play.js puts the telephone of an actor
 /** Telephone, modelled inside the right sleeve until a clip takes it out. Screen to +x, the way the right palm faces. */
 function handset(b, D, W, lod) {
-  const [x, y, z] = D.bones.find((k) => k.name === 'phone').pos, h = lod ? .110 : .148, d = lod ? .050 : .071;
+  const [x, y, z] = D.bones.find((k) => k.name === 'phone').pos, h = lod ? .110 : D.her ? .126 : .148, d = lod ? .046 : D.her ? .054 : .068; // small enough for the sleeve
   b.skin = W.phone; b.at({ x, y, z }, () => {
     b.paint(PAL.soot, { gloss: .4 }); b.box({ w: .009, h, d, y: -h / 2, ch: lod ? 0 : .003 });
     b.paint(PAL.glassBlue, { glow: .75, gloss: .3 }); b.quad([.0050, .006 - h / 2, .004 - d / 2], [.0050, .006 - h / 2, d / 2 - .004], [.0050, h / 2 - .006, d / 2 - .004], [.0050, h / 2 - .006, .004 - d / 2], [1, 0, 0]);
@@ -501,7 +501,7 @@ function handset(b, D, W, lod) {
 /** Trousers, one skin from hem to hem. slim(y) = how much of the plain leg is left at a height; k = limbs, bulk = metres all round the hips. */
 function trousers(b, D, W, lod, col, { k = 1, slim = null } = {}) {
   const m = blockOf(D).legs(lod ? 'far' : 'near'), x0 = D.hipX, y0 = Math.min(...[0, 1].map((i) => (i ? .10 : D.legHem))), dark = mix(col, PAL.ink, .5);
-  put(b, m, { bones: (X, i, x, y, z) => W.trousers(x, y), paint: (X, i) => (X[i + 1] < y0 + .0015 ? dark : col), move: (X, i, o) => { const x = X[i], y = X[i + 1], z = X[i + 2], q = ss(D.hipY + .02, D.hipY - .16, y), f = lerp(1, k * (slim ? slim(y) : 1), q), c = Math.sign(x) * x0 * q; o[0] = c + (x - c) * f; o[1] = y; o[2] = z * f; } });
+  put(b, m, { bones: (X, i, x, y, z) => W.trousers(x, y), paint: (X, i) => (X[i + 1] < y0 + .0015 ? dark : col), move: (X, i, o) => { const x = X[i], y = X[i + 1], z = X[i + 2], q = ss(D.hipY + .02, D.hipY - .16, y), f = lerp(1, k * (slim ? slim(y) : 1), q), c = Math.sign(x) * x0 * q; o[0] = c + (x - c) * f; o[1] = y; o[2] = z * f * (z > 0 && D.hem != null ? 1 - .26 * ss(D.hem + .015, D.hem + .12, y) - (D.her ? .30 : .50) * ss(D.hem + .08, D.hem + .24, y) * ss(D.hipY - .24, D.hipY - .08, y) : 1); } }); // the front lies back where a coat covers it: a lifted thigh stays inside
 }
 /** Shoe upper rows [z, halfWidth, floor, top, shift] and sole rows [z, halfWidth, bottom, top, shift]. Optional welt colour, and [z, colour] for a toe cap. */
 function shoe(b, D, lod, upper, sole, leather, under, { welt = null, cap = null } = {}) {
@@ -781,7 +781,7 @@ function overcoat(b, D, L, lod, front, back) {
   const hi = !lod, o = lod ? 1.6 : 1, step = lod ? 9 : .034, { cloth, lapel, lining } = L, wear = L.neckwear, { rx, rz, cz } = D.collar, open = { capStart: false, capEnd: false }, neckOf = (rows) => neckRings(b, rows.map(([y, r]) => [D.top + y, r * rx / .0745]), cz, .25, lod ? 9 : 24, open);
   coatBody(b, D, lod, cloth, lining, L);
   b.paint(L.shirt);
-  patch(b, front, densify([[0, 1.150], [.034, 1.26], [.066, 1.38], [.074, 1.488], [.036, 1.510], [-.036, 1.510], [-.074, 1.488], [-.066, 1.38], [-.034, 1.26]], step), { off: .0030 * o, th: .008, bevel: 0, inner: hi ? [.8, .55, .28] : [.5], c: [0, 1.39] });
+  patch(b, front, densify([[0, 1.150], [.0265, 1.260], [.0445, 1.330], [.0555, 1.380], [.0635, 1.440], [.0705, 1.488], [.0360, 1.510], [-.0360, 1.510], [-.0705, 1.488], [-.0635, 1.440], [-.0555, 1.380], [-.0445, 1.330], [-.0265, 1.260]], step), { off: .0030 * o, th: .008, bevel: 0, inner: hi ? [.8, .55, .28] : [.5], c: [0, 1.39] });
   if (wear === 'roll') neckOf(lod ? [[-.025, .070], [.026, .073], [.042, .069], [.020, .058]] : [[-.035, .0690], [-.008, .0690], [.008, .0680], [.013, .0710], [.026, .0735], [.037, .0715], [.042, .0690], [.036, .0630], [.015, .0590]]);
   else if (wear !== 'scarf') neckOf(lod ? [[-.02, .069], [.024, .0705], [-.023, .080]] : [[-.035, .0690], [.014, .0680], [.0215, .0700], [.018, .0735], [-.020, .0800], [-.024, .0760]]);
   if (wear === 'tie') {
@@ -932,7 +932,7 @@ function coatDepth(D) {
 }
 /** The coat hangs until a leg reaches it, then rides on that leg. R.seat = 1: they sit on it, so back and sides run forward under the thighs and never hang through the chair. */
 function skirt(P, D, legs, R) {
-  const A = D.hipY - D.kneeY, B = D.kneeY - D.ankleY, Z = coatDepth(D), seat = R.seat || 0;
+  const A = D.hipY - D.kneeY, B = D.kneeY - D.ankleY, Z = coatDepth(D), seat = R.seat || 0, up = [0, 0], out = [0, 0];
   legs.forEach(({ t, k, r: aside = 0 }, i) => {
     const s = i ? -1 : 1, S = i ? 'R' : 'L', ky = A * Math.cos(t), kz = -A * Math.sin(t), c = Math.max(.3, Math.cos(t + k)), u = clamp((D.hipY - D.hem - ky) / (B * c));
     let f = .012, h = .018;
@@ -940,8 +940,13 @@ function skirt(P, D, legs, R) {
       const y = Math.max(.05, y0); f = smax(f, Math.asin(clamp((z + r - Z['F' + S](D.hipY - y)) / y, -.8, .8)));
       h = smax(h, Math.asin(clamp((-z + r + Z['B' + S](D.hipY - y)) / y, -.8, .8)));
     }
+    f += .20 * ss(.25, .80, -t) + .12 * ss(.70, 1.05, -t); // a thigh that comes up fast takes the cloth with it
     if (R.loose) f += R.loose * ss(-.05, .45, -t); // told() with loose: short jackets and wide skirts need the room too
     if (t < -.75) f = smax(f, Math.min(1.75, .28 - t) * ss(.75, 1.30, -t)); // crouching or sitting: the front lies along the thigh, or on the ground between the knees
+    up[i] = f; out[i] = h;
+  });
+  legs.forEach(({ r: aside = 0 }, i) => {
+    const s = i ? -1 : 1, S = i ? 'R' : 'L', f = smax(up[i], up[1 - i] * lerp(.55, .84, ss(.55, .95, up[1 - i]))), h = out[i]; // cloth is one piece: the other side is drawn along
     const level = -R.rz * .8, wide = s * clamp(s * aside - .07 + (R.loose || 0) * .5, 0, .5); // a step to the side takes that side of the coat along
     P.rot('coatF' + S, -f, 0, level + wide * .6); P.rot('coatB' + S, lerp(h, -1.24, seat), 0, (level + wide * .6) * (1 - seat)); P.rot('coat' + S, lerp((h - f) * .5, -1.32, seat), 0, (level + s * .02 + wide) * (1 - seat));
   });
