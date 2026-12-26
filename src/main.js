@@ -82,6 +82,7 @@ async function boot() {
   function frame(now) {
     requestAnimationFrame(frame);
     const real = Math.max(0, (now - last) / 1000), rate = pause.step(real), dt = Math.max(1e-4, Math.min(.05, real) * rate); last = now;
+    play.sound.hush(rate === 0 || document.hidden && !play.party);
     if (rate === 0) { if (pause.redraw) { pause.redraw = false; renderer.info.reset(); post.render(clock(), dt); } return; } // time stands still: the last picture stays
     pause.redraw = false;
     try { play.frame(clock(), dt); } catch (e) { if (!broken) { broken = true; console.error(e); } }
@@ -92,7 +93,7 @@ async function boot() {
   $('coop').onsubmit = async (e) => {
     e.preventDefault(); if (player.on) return; const code = cleanCode($('code').value); if (!code) { note.textContent = 'Type a party code. Friends type the same one.'; return; }
     note.textContent = 'Joining…'; $('go').disabled = $('solo').disabled = true;
-    try { let gone = false, left = false; const party = await join(code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }); play.left = () => { left = true; play.left = null; }; note.textContent = ''; $('code').blur(); play.begin(gone ? null : party); }
+    try { let gone = false, left = false; const party = await join(code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }); play.left = () => { left = true; play.left = null; }; note.textContent = ''; $('code').blur(); play.begin(gone ? null : party, code); }
     catch (err) { note.textContent = err.message; }
     $('go').disabled = $('solo').disabled = false;
   };

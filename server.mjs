@@ -28,6 +28,7 @@ wss.on('connection', (ws, req) => {
   if (party.size >= MAX) { ws.send('{"k":"full"}'); return ws.close(); }
   const id = String(next++), tell = (o) => { const s = JSON.stringify(o); for (const c of party.values()) if (c !== ws && c.readyState === 1) c.send(s); };
   party.set(id, ws); ws.send(JSON.stringify({ k: 'in', id, all: [...party.keys()] }));
+  tell({ k: 'here', id }); // the others see somebody come in, before the first message
   for (const c of party.values()) if (c !== ws && c.last) ws.send(c.last); // a late joiner sees at once who is here and which round it is
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
   let left = BURST, at = Date.now();

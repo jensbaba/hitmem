@@ -3,12 +3,12 @@
 //
 // One message says everything about one player, so a lost or late one does no harm:  { p, g }
 //   p = [x, y, z, yaw, speed]
-//   g = { r: [seed, round], s: state letter, d: gun in hand 0|1, k: a beat every 3 s, so a sleeping page can be told from a quiet player, e: the last few events [n, type, ...], w: street characters he is dealing with,
+//   g = { r: [seed, round], s: state letter, d: gun in hand 0|1, v: victims so far, k: a beat every 3 s, so a sleeping page can be told from a quiet player, e: the last few events [n, type, ...], w: street characters he is dealing with,
 //         c: the car he drives [id, x, z, heading, steering, speed] or null }
 // Nothing that comes in is trusted: cleanMsg() rebuilds every message field by field. server.mjs uses the same function.
 export const MAX = 4;
 const STATES = 'bhcdowl'; // briefing, hunting, captive, down, out, round won, round lost
-const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free', 'hp']);
+const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free', 'hp', 'kil', 'wnd', 'ino', 'mrk']);
 const num = (v, top = 1e4) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < top ? v : 0);
 const whole = (v, a, b) => (Number.isInteger(v) && v >= a && v <= b ? v : null);
 const word = (v) => typeof v === 'string' && v.length <= 96 && /^[\x20-\x7e]*$/.test(v) && !(v in {});
@@ -20,7 +20,7 @@ function cleanGame(g) {
   const seed = Array.isArray(g.r) ? whole(g.r[0], 1, 2 ** 31) : null, round = Array.isArray(g.r) ? whole(g.r[1], 0, 99999) : null, e = [], w = [];
   if (Array.isArray(g.e)) for (const q of g.e.slice(-8)) if (Array.isArray(q) && q.length >= 2 && q.length <= 12 && whole(q[0], 0, 1e9) !== null && TYPES.has(q[1]) && q.every(fine)) e.push(q.slice());
   if (Array.isArray(g.w)) for (const q of g.w.slice(0, 2)) if (Array.isArray(q) && q.length <= 12 && q.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6)) w.push(q.slice());
-  return { r: seed !== null && round !== null ? [seed, round] : null, s: typeof g.s === 'string' && g.s.length === 1 && STATES.includes(g.s) ? g.s : 'b', d: g.d === 1 ? 1 : 0, k: whole(g.k, 0, 999) ?? 0, e, w, c };
+  return { r: seed !== null && round !== null ? [seed, round] : null, s: typeof g.s === 'string' && g.s.length === 1 && STATES.includes(g.s) ? g.s : 'b', d: g.d === 1 ? 1 : 0, v: whole(g.v, 0, 99) ?? 0, k: whole(g.k, 0, 999) ?? 0, e, w, c };
 }
 /** { p, g } rebuilt from anything, or null when there is no position in it. */
 export function cleanMsg(m) {
@@ -71,6 +71,7 @@ function viaSocket(code, onPlayers, onLost) {
       if (d.k === 'full') { rej(new Error('That party already has 4 players.')); ws.close(); }
       else if (d.k === 'in' && from) { live = true; id = from; here.add(id); if (Array.isArray(d.all)) for (const q of d.all.slice(0, MAX)) if (/^\d{1,12}$/.test(q)) here.add(String(q)); res({ get id() { return id; }, send: (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, leave: () => { live = false; ws.close(); } }); tell(); }
       else if (d.k === 'p' && from) { const c = cleanMsg(d); if (c && (m.has(from) || m.size < MAX - 1)) { here.add(from); m.set(from, c); tell(); } }
+      else if (d.k === 'here' && from) { if (here.size < MAX) { here.add(from); tell(); } }
       else if (d.k === 'out' && from) { here.delete(from); m.delete(from); tell(); }
     };
     ws.onclose = () => { if (live) { live = false; m.clear(); here.clear(); onLost(); } else rej(new Error('Could not reach the game server.')); };

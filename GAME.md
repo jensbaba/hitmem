@@ -7,7 +7,17 @@
 - **Danger can be anyone or anything**, very dynamic, a combination of everything.
 - **Abduction** has several outcomes: (a) a cell like the bunker but slightly smaller, behind one of six real doors in the side streets (city/hideout.js): one door per game, dealt again for the next; when the lock breaks you walk straight out onto that pavement; (b) a coffin underground: shoot the wood; with luck there is enough ammo to break it, dirt pours in, then crawl out or suffocate; (c) locked in a van watching camera feeds of where it is parked, out only if another hitman finds and shoots the van, or a random event in the crowd does it.
 - **A full-on city**: many different things can happen at any time; new things every time. But easy on the eyes: calm between moments, never a wall of noise.
+- **Multiplayer in a full city, searching together for the killer** (his words). The wanted person is the killer.
 - Only the UI words needed to play (short, plain). No gore: a hit is a stagger and a fall. No sexual content.
+
+## The hunt (built from that; numbers in `TUNE.hunt` and `TUNE.target`, brain.js)
+- **The killer kills.** The first time after about 42 s, then every 60 s, quicker each time: draws, fires once, walks on. Five victims and the killer is gone. Who is hit follows from (t, seed), so it is the same person on every screen; event `kil` says it again for a late joiner, and `g.v` is the count.
+- **Asking.** Tab (touch: Picture) in front of somebody shows them the picture (`Brain.ask`). Who saw the killer in the last 75 s, within 30 m and with nothing in between, points; the others shrug. Frightened people answer too. Event `ino`: somebody innocent was hit, and that counts as a victim.
+- **Two hits, or one in the head.** After the first (`wnd`) the killer runs, slower. A red mark shows everybody where for 7 s.
+- **Together.** Friends have a colour, clothes of their own and an arrow over the head. T (touch: Point) points at a person or a place for everybody (`mrk`). The party gathers in the street and anybody can start.
+- **The end** is one shot for all: the killer on the ground, or walking off.
+- **Sound** (sound.js) is made in code: no files, no music. City, steps, shots by distance and side, a heartbeat within 28 m of the killer. M turns it off.
+- On screen: five figures (victims), arrows, marks and one line of text. Lines are a few words, without adverbs.
 
 ## Principles
 - `t` = shared clock `(Date.now()/1000)%172800`. Happenings and crowd are pure functions of (t, seed). Things players cause travel as events.
