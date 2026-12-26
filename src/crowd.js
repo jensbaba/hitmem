@@ -260,7 +260,7 @@ export class Crowd {
   ease(b, rig, P, t, dt) {
     const I = rig.index, A = b.at0, V = b.v0, near = t - b.posed; if (!(near > 0)) { if (near === 0) this.carry(b, P, t); return; } let leap = 0;
     for (let q = 0; q < 4; q++) { const i = I[ENDS[q]]; if (i === undefined) continue; const p = rig.bones[i].pos, k = i * 12, j = q * 3; let e = 0; for (let r = 0; r < 3; r++) { const x = P[k + r * 4] * p[0] + P[k + r * 4 + 1] * p[1] + P[k + r * 4 + 2] * p[2] + P[k + r * 4 + 3], v = x - A[j + r], w = v - V[j + r]; e += w * w; A[j + r] = x; V[j + r] = v; } if (e > leap) leap = e; }
-    const most = .045 + 130 * dt * dt; if (near < .12 && t - b.slip > .05 && leap > most * most) { const D = b.off ||= new Float32Array(P.length), Q = b.Q; for (let i = 0; i < P.length; i++) D[i] = Q[i] - P[i]; b.slip = t; V.fill(0); } // Q: the pose of the frame before, with whatever was left of an earlier leap
+    const most = .045 + 130 * dt * dt; if (near < .12 && leap > most * most) { const D = b.off ||= new Float32Array(P.length), Q = b.Q; for (let i = 0; i < P.length; i++) D[i] = Q[i] - P[i]; b.slip = t; V.fill(0); } // Q: the pose of the frame before, with whatever was left of an earlier leap
     this.carry(b, P, t);
   }
   carry(b, P, t) { const u = (t - b.slip) / .34; if (u < 0 || u >= 1 || !b.off) return; const k = (1 - u) ** 3 * (1 + 3 * u), D = b.off; for (let i = 0; i < P.length; i++) P[i] += D[i] * k; }

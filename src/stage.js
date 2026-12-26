@@ -6,7 +6,7 @@
 const TAU = Math.PI * 2;
 
 export function stageMoves(K) {
-  const { told, spell, off, again, wobble, swell, ss, lerp, onFace, lids, HIP, OPEN, CUPPED, HIGH, FOLD, BEHIND, CLASP } = K;
+  const { told, spell, off, again, wobble, swell, ss, onFace, lids, HIP, OPEN, CUPPED, HIGH, FOLD, BEHIND, CLASP } = K;
   const none = [0, 0, 0, 0, 0, 0, 0], foot0 = [0, 0, 0, 0, 0, 0], both = (rows, lag = 0) => ({ l: rows, r: lag ? rows.map(([t, ...q]) => [t + lag, ...q]) : rows });
   const HEART = [[.035, .205, .205], [-.85, .35, .05], [0, 0, -1], 'soft', [.9, -.8, -.1]], EMBRACE = [[.36, .10, .34], [.30, .35, 1], [-.2, .95, -.2], 'soft', [.8, -1, -.3]], SIDE = [[.70, .02, .10], [1, .06, .16], [0, 1, 0], 'soft', [.1, -1, -.3]], AHEAD = [[.17, .16, .47], [-.05, .15, 1], [-.15, .9, -.2], 'soft', [.7, -1, -.1]], POINTING = [[.16, .06, .50], [-.06, .06, 1], [-.75, -.5, 0], 'point', [.8, -1, -.1]];
   const MOUTH = (D) => onFace(D, [.006, .050, .118], [-.60, .78, .10], [0, .05, -1], .140, 'straight', [1, -.8, .1]), CHEEK = (D) => onFace(D, [.070, .080, .090], [-.10, .98, .06], [-.75, 0, -.66], .115, 'soft', [.8, -1, .1]), BROW = (D) => onFace(D, [.010, .175, .125], [-.95, .30, .05], [0, .25, 1], .120, 'soft', [1, -.2, .2]);

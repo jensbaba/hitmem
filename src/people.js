@@ -418,9 +418,11 @@ function coatBody(b, D, lod, cloth, lining, L = {}) {
   const B = blockOf(D), arm = armOf(D), h0 = D.K[0][0], h = D.hem, high = Math.max(D.spineY - .06, h + .13), fall = (y) => (y >= high ? y : h + (y - h0) * (high - h) / (high - h0)), k = lerp(1, L.limb ?? 1, .8), quilt = L.quilt && L.sleeves == null && !lod ? L.quilt : 0, c = [0, 0, 0];
   let m = B.cloth(lod ? 'far' : L.quilt || L.stripes ? 'fine' : 'near'); const rib = L.band != null ? D.cuff - .046 : 9, [tone, step] = lod ? [] : L.stripes || [], low = L.waist ?? D.hem + .046, skirt = L.waist != null && L.skirt != null;
   const rise = (y) => (y >= high ? y : h0 + (y - h) * (high - h0) / (high - h)), arms = { only: (X, i) => X[i + 4] > .5 }, body = { only: (X, i) => X[i + 4] <= .5 }, at = (y) => { const v = rise(y); return (X, i) => X[i + 1] - v; }, down = (t) => (X, i) => t - X[i + 5];
+  const last = Math.min(rib, D.cuff), odd = (t) => Math.floor((last - t) / step) % 2 === 1; // stripes of a sleeve are counted from the cuff up to the shoulder seam
+  if (tone != null) { const X = m.X.slice(); for (let i = 0; i < X.length; i += m.k) if (X[i + 4] > 0) X[i + 5] = arm.smooth(Math.abs(X[i]), X[i + 1], X[i + 2]); m = { ...m, X }; }
   const cuts = [[at(h), { ...body, drop: true }], [down(D.cuff), { ...arms, drop: true }]];
   if (L.sleeves != null || tone != null) cuts.push([(X, i) => X[i + 4] - .5]); if (rib < 1) cuts.push([down(rib), arms]); if (skirt) cuts.push([at(L.waist), body]);
-  if (tone != null) { for (let y = low; y < D.top + .03; y += step) cuts.push([at(y), body]); for (let t = .02; t < D.cuff - .05; t += step) cuts.push([down(t), arms]); }
+  if (tone != null) { for (let y = low; y < D.top + .03; y += step) cuts.push([at(y), body]); for (let t = last - step; t > -.16; t -= step) cuts.push([down(t), arms]); }
   if (!lod) for (const y of bends(D)) if (y > h + .02) cuts.push([at(y), body]);
   m = cutAt(m, cuts);
   const skin = b.skin; put(b, m, {
@@ -430,13 +432,13 @@ function coatBody(b, D, lod, cloth, lining, L = {}) {
       if (s < .999) { const y1 = fall(y), p = D.cloth(Math.atan2(X[i + 7], X[i + 6]), y1), q = 1 - s; o[0] += (p[0] - X[i + 8]) * q; o[1] += (p[1] - X[i + 9]) * q; o[2] += (p[2] - X[i + 10]) * q; }
       if (s > .001 && (k !== 1 || quilt)) { const t = X[i + 5]; arm.at(t, c); const g = Math.sign(x), dx = x - c[0] * g, dy = y - c[1], dz = z - c[2], l = Math.hypot(dx, dy, dz) || 1, f = (k - 1 + (quilt ? quilt * .8 * Math.abs(Math.sin(PI * (t - .01) / .080)) ** .7 * ss(-.02, .06, t) * ss(D.cuff, D.cuff - .03, t) / l : 0)) * s; o[0] += dx * f; o[1] += dy * f; o[2] += dz * f; }
     },
-    tag: (M) => { if (M[4] > .5) return M[5] > rib ? 1 : tone != null && M[5] > .02 && M[5] < D.cuff - .05 && Math.floor((M[5] - .02) / step) % 2 ? 2 : 3; const y = fall(M[1]); return skirt && y < L.waist ? 4 : tone != null && y > low && Math.floor((y - low) / step) % 2 ? 2 : 0; },
+    tag: (M) => { if (M[4] > .5) return M[5] > rib ? 1 : tone != null && odd(M[5]) ? 2 : 3; const y = fall(M[1]); return skirt && y < L.waist ? 4 : tone != null && y > low && Math.floor((y - low) / step) % 2 ? 2 : 0; },
     paint: (X, i, g) => (g === 1 ? L.band : g === 2 ? tone : g === 3 ? L.sleeves ?? cloth : g === 4 ? L.skirt : cloth),
   }); b.skin = skin;
   // The hem turns over into the lining, in one piece that faces inwards. It bends at the heights where the cloth does, so neither shows through the other.
   const n = lod ? 12 : 32, row = (y, q) => Array.from({ length: n }, (_, j) => { const a = j / n * TAU, p = D.cloth(a, y); return [p[0] - Math.cos(a) * q, p[1], p[2] - Math.sin(a) * q]; });
   const low1 = h + .003, high1 = Math.min(B.M.pit - .02, Math.max(h + (lod ? .16 : .26), D.hipY + .05)), folds = (lod ? [] : [h + .03, h + .10, ...bends(D)]).filter((y) => y > low1 + .012 && y < high1 - .012).sort((p, q) => p - q);
-  b.paint(skirt ? L.skirt : cloth).loft(lod ? [row(h + .020, .001), row(h - .0006, -.0018), row(h + .0015, .007)] : [row(h + .014, .0012), row(h + .010, -.0016), row(h + .0004, -.0018), row(h - .0006, .001), row(h + .0015, .007)], { capStart: false, capEnd: false });
+  b.paint(skirt ? L.skirt : L.cut === 'pull' && L.band != null && !L.straight ? L.band : cloth).loft(lod ? [row(h + .020, .001), row(h - .0006, -.0018), row(h + .0015, .007)] : [row(h + .014, .0012), row(h + .010, -.0016), row(h + .0004, -.0018), row(h - .0006, .001), row(h + .0015, .007)], { capStart: false, capEnd: false });
   const ys = [low1 - .002, ...folds, high1], V = ys.flatMap((y, i) => row(y, lerp(.0065, .017, ss(0, .28, y - h)))), T = [];
   for (let i = 0; i + 1 < ys.length; i++) for (let j = 0; j < n; j++) { const a = i * n + j, c = i * n + (j + 1) % n; T.push([a, c, a + n], [c, c + n, a + n]); }
   b.paint(lining); emit(b, V, T);

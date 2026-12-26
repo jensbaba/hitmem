@@ -96,6 +96,8 @@ export function armOf(D) {
   let a = arms.get(D.shoulder); if (a) return a; const S = D.shoulder, E = D.elbow, W = D.wrist, sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]], len = (v) => Math.hypot(...v), u = sub(E, S), v = sub(W, E), A = len(u), B = len(v); u.forEach((_, i) => { u[i] /= A; v[i] /= B; });
   a = { A, B, at: (t, o = [0, 0, 0]) => { for (let i = 0; i < 3; i++) o[i] = t < A ? S[i] + u[i] * t : E[i] + v[i] * (t - A); return o; },
     t: (x, y, z) => { const p = Math.min(A, (x - S[0]) * u[0] + (y - S[1]) * u[1] + (z - S[2]) * u[2]), q = Math.max(0, (x - E[0]) * v[0] + (y - E[1]) * v[1] + (z - E[2]) * v[2]), d = Math.hypot(x - S[0] - u[0] * p, y - S[1] - u[1] * p, z - S[2] - u[2] * p), e = Math.hypot(x - E[0] - v[0] * q, y - E[1] - v[1] * q, z - E[2] - v[2] * q); return d <= e ? p : A + q; } };
+  /** The same measure without a kink: it runs evenly round the elbow, so a line at one height is one clean ring. */
+  a.smooth = (x, y, z) => { const p = (x - S[0]) * u[0] + (y - S[1]) * u[1] + (z - S[2]) * u[2], q = A + (x - E[0]) * v[0] + (y - E[1]) * v[1] + (z - E[2]) * v[2], k = Math.max(0, Math.min(1, ((p + q) / 2 - A) / .16 + .5)); return p + (q - p) * k * k * (3 - 2 * k); };
   arms.set(D.shoulder, a); return a;
 }
 

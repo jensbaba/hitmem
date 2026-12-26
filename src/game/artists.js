@@ -13,7 +13,7 @@ import { stiltClips, STILT } from '../stilts.js';
 const fair = mix(PAL.skinB, PAL.cream, .22), rosy = mix(mix(PAL.skinB, PAL.cream, .12), PAL.rust, .08), golden = mix(PAL.skinB, PAL.ochre, .12), olive = mix(PAL.skinA, PAL.ochre, .16), tan = mix(PAL.skinA, PAL.umber, .18), brown = mix(PAL.skinA, PAL.umber, .46), deep = mix(PAL.skinA, PAL.umber, .68);
 const black = mix(PAL.hairA, PAL.ink, .60), grey = mix(PAL.steel, PAL.bone, .30), silver = mix(PAL.bone, PAL.steel, .28), chestnut = mix(PAL.hairB, PAL.umber, .45), ginger = mix(PAL.rust, PAL.ochre, .35);
 const scarlet = mix(PAL.red, PAL.oxblood, .22), wine = mix(PAL.oxblood, PAL.red, .22), teal = mix(PAL.copper, PAL.glassTeal, .55), royal = mix(PAL.denim, PAL.glassBlue, .45), mustard = mix(PAL.cab, PAL.ochre, .45), plum = mix(PAL.oxblood, PAL.navy, .45), rose = mix(PAL.red, PAL.cream, .55), sky = mix(PAL.steel, PAL.white, .45), mint = mix(PAL.copper, PAL.cream, .45);
-const bronze = mix(PAL.umber, PAL.ochre, .42), dullBronze = mix(bronze, PAL.umber, .35), chalk = mix(PAL.white, PAL.cream, .3);
+const bronze = mix(PAL.umber, PAL.ochre, .42), dullBronze = mix(bronze, PAL.umber, .35);
 
 export const ARTISTS = {
   // Proud and gracious, two and a half metres of it. Bows to everybody and never hurries.
@@ -63,7 +63,7 @@ export const ARTISTS = {
     skin: rosy, hair: silver, hairAlt: PAL.steel, hairStyle: 'part', ears: true, limb: .97, hand: { bone: .8, fat: .94, nails: scarlet }, face: { base: 'gentle', seed: 613, age: .85, lip: scarlet, browCol: silver } } },
   // Conducts the traffic, the crowd and the weather. All three are late.
   'act:conductor': { base: 'man', size: 1.015, gait: { walk: 'a_baton_walk', v: 1.15 }, temper: { warm: .6, nerve: .55, greet: ['a_cueYou'], like: ['h_bow', 'a_cueYou'], sour: ['a_shoo', 'a_huff'], hands: true }, look: {
-    cloth: PAL.ink, lapel: PAL.soot, lining: PAL.white, neckwear: 'open', shirt: PAL.white, bow: PAL.white, hem: .700, flare: .022, trousers: PAL.soot, shoes: PAL.ink, skin: golden, hair: silver, hairAlt: PAL.white, hairStyle: 'wild', limb: .94, neck: .96, hand: { long: 1.08, bone: .6 }, face: { base: 'narrow', seed: 624, age: .68, browCol: silver } } },
+    cloth: PAL.ink, lapel: PAL.soot, lining: mix(PAL.slate, PAL.ink, .6), neckwear: 'open', shirt: PAL.white, bow: PAL.white, hem: .700, flare: .022, trousers: PAL.soot, shoes: PAL.ink, skin: golden, hair: silver, hairAlt: PAL.white, hairStyle: 'wild', limb: .94, neck: .96, hand: { long: 1.08, bone: .6 }, face: { base: 'narrow', seed: 624, age: .68, browCol: silver } } },
   // Knows every pigeon personally, people not so much.
   'act:pigeons': { base: 'woman', size: .96, gait: { walk: 'walkEasy', v: .95 }, temper: { warm: .35, nerve: .6, greet: ['a_hush'], like: ['a_softWave'], sour: ['a_shoo', 'a_shrink'] }, look: {
     cut: 'zip', cloth: mix(PAL.slate, teal, .30), trim: PAL.umber, zip: PAL.ochre, lining: PAL.umber, hem: .600, bulk: .020, box: .026, patches: [PAL.umber, mix(royal, PAL.slate, .4), mix(PAL.brick, PAL.umber, .3), PAL.sand], collar: 'shirt', under: mustard, pockets: 'cargo', satchel: PAL.umber, scarf: mix(PAL.brick, PAL.sand, .2), hat: 'bucket', hatCol: mix(PAL.umber, PAL.sand, .35), hatTrim: mix(PAL.umber, PAL.sand, .25),

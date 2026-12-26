@@ -164,6 +164,7 @@ function cardOf(who, look) {
     sideL: C.sideL || null, sideR: C.sideR || null, tightL: C.squeezeL || null, tightR: C.squeezeR || null, turnL: C.turnL || null, turnR: C.turnR || null, step: C.backStep || null, thinL: C.walkSqueezeL || null, thinR: C.walkSqueezeR || null, // small steps
     leaps: list.filter((I) => /^jumpBackR?$/.test(I.name)), palm: C.handStop || null, glance: list.filter((I) => /^glanceBackR?$/.test(I.name)),
     lean: C.wallLean || null, handL: C.wallHand || null, handR: C.wallHandR || null, window: C.window || null,
+    groove: C.groove || null, applaud: C.applaud || null,
     chill: C[{ looming: 'cold', twitch: 'idle2', cupper: 'sitCold' }[who]] || null, // what he does in a gust of wind
   };
   K.pushFast = C.hurry && C.hurry.path ? C.hurry : K.push; K.pushOff = C.leave && C.leave.path ? C.leave : K.push; K.along = C.follow && C.follow.path ? C.follow : null; K.alongR = C.followR && C.followR.path ? C.followR : null; // beside you, one hand on the cart
@@ -383,6 +384,9 @@ class Home {
       if (v < f && (P !== e.I || !was)) { o.clip2 = P.name; o.phase2 = was ? (was.I.once ? 1 : was.n + v / was.I.dur) : ((before ? before.d : g.s0) + v) / stand.dur; o.mix = 1 - smooth(v / f); }
       const q = e.I.low1 || e.I.fix ? .9 : BLEND; if ((next ? next.move : g.path) && left < q) { o.clip2 = stand.name; o.phase2 = 0; o.mix = 1 - smooth(left / q); } // stands for a moment before he turns or goes
       const c = this.k.chill, edge = Math.min(v, left) - 1; if (c && edge > 0 && AIR.gust && !e.I.once && !e.I.fix && !e.I.dig && c !== e.I && c.base !== e.I.base && c.low0 === e.I.low0) { const m = smooth((AIR.gust(g.x, g.z, this.now) - .55) / .3) * smooth(edge / .6) * .9; if (m > .01) { o.clip2 = c.name; o.phase2 = c.once ? this.now / c.dur % 1 : this.now / c.dur; o.mix = m; } } // the wind finds the gap
+      const room = Math.min(free(before) ? 9 : v, free(next) ? 9 : left) - .9; if (SHOWS.length && room > 0 && free(e)) { // an act close by: he keeps time, and now and then he claps
+        const m = showing(g.x, g.z, this.now) * smooth(room / .6); if (m > .01) { const K = this.k, u = this.now + g.x * 3.7, n = Math.floor(u / 17), clap = K.applaud && u % 17 < K.applaud.dur && dice(n * 7 + SHOW.n) < .55 ? K.applaud : null, c = clap || K.groove; if (c && c !== e.I) { const v = u % 17, k = clap ? smooth(Math.min(v, clap.dur - v) / .35) : 1; o.clip2 = c.name; o.phase2 = clap ? v / clap.dur : this.now / c.dur; o.mix = m * k; } }
+      }
     }
     o.x = g.x + g.nx * off; o.z = g.z + g.nz * off; o.yaw = yaw; if (this.cart) this.park(g, o);
   }
@@ -557,6 +561,12 @@ const askWeight = (c, a) => {
 };
 const copyWeight = (c, a) => (c.copy ? 2.5 : 1);
 
+/** Something done standing, with nothing in his hands: music can get in there. */
+const free = (E) => !!E && !E.move && !E.I.fix && !E.I.dig && !E.I.low0 && !E.I.low1 && !E.I.path;
+/** Street acts near somebody's home spot. How much of one there is at (x, z), 0..1; SHOW is left at the strongest. */
+let SHOWS = NOTHING, SHOW = null;
+const showing = (x, z, t) => { let k = 0; SHOW = null; for (const s of SHOWS) { const d = Math.hypot(s.x - x, s.z - z); if (d > 12) continue; const m = smooth((12 - d) / 3) * smooth(since(t, s.a) / 3) * smooth(since(s.b, t) / 3); if (m > k) { k = m; SHOW = s; } } return k; };
+
 export class Strays {
   constructor({ scene: ctx, seed = 1, solo = true }) {
     this.ctx = ctx; this.seed = (Math.floor(Math.abs(seed)) % 1000003) + 1; this.solo = solo; this.people = ctx.walkers || NOTHING; this.t = 0; this.me = ''; this.frames = 0;
@@ -592,6 +602,8 @@ export class Strays {
 
   // ------------------------------------------------------------------------------------------- each frame
 
+  /** What the street artists are doing: [{ x, z, a, b (from, until), who: { x, z } }] */
+  shows(list) { SHOWS = list || NOTHING; }
   update(t, dt, me, others, player) {
     this.t = t; dt = Math.min(.05, Math.max(1e-4, dt)); this.watch(me, others, player, dt); const y = this.you, W = this.want; W.slow = 0; W.px = 0; W.pz = 0; W.shake = 0; W.pull = 0; W.a = null;
     for (const a of this.list) {
@@ -612,10 +624,10 @@ export class Strays {
     if (a.mode === BASE) {
       if (!a.o.pin || a.o.scared || (y.ok && Math.abs(a.px - y.x) + Math.abs(a.pz - y.z) > 20)) return; a.gl -= dt;
       if (a.gl <= 0) {
-        const q = this.pickR(); a.gl = 1.3 + this.pickR() * 3.4; a.gw = null; if (y.ok && q < .45 && Math.hypot(a.px - y.x, a.pz - y.z) < 7) a.gw = y;
+        const q = this.pickR(); a.gl = 1.3 + this.pickR() * 3.4; a.gw = null; if (SHOWS.length && q < .8 && showing(a.px, a.pz, this.t) > .3) a.gw = SHOW.who; else if (y.ok && q < .45 && Math.hypot(a.px - y.x, a.pz - y.z) < 7) a.gw = y;
         else if (q < .85) { let near = 5; for (const w of this.people) { if (w.x === undefined) continue; const d = Math.abs(w.x - a.px) + Math.abs(w.z - a.pz); if (d < near && d > .6) { near = d; a.gw = w; } } }
       }
-      const w = a.gw; if (!w || w.x === undefined || Math.hypot(w.x - a.px, w.z - a.pz) > 8) return; const C = a.card.C[a.o.clip]; if (C && C.dig) return; E.x = w.x; E.z = w.z; E.y = 1.6 + (C && C.low1 ? .5 : 0); a.eyeK = .7; return;
+      const w = a.gw; if (!w || w.x === undefined || Math.hypot(w.x - a.px, w.z - a.pz) > 13) return; const C = a.card.C[a.o.clip]; if (C && C.dig) return; E.x = w.x; E.z = w.z; E.y = 1.6 + (C && C.low1 ? .5 : 0); a.eyeK = .7; return;
     }
     if (a.mode !== MINE) return; const m = a.mark, I = a.anim.A; a.held = a.st === ASK && a.ready && (I.shake || I.tug) && a.d < 1.6; if (!m || !m.ok || a.d > 15 || I.dig || (a.st === MIRROR && a.look > .5) || /^(reject|giveUp|thanks|glance)/.test(I.base)) return;
     E.x = m.x; E.z = m.z; E.y = m.isYou ? 1.62 : 1.5; a.eyeK = LOOK[a.st] || 0;

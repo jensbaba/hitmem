@@ -441,7 +441,7 @@ export class Play {
     for (let i = 0; i < this.ticks.length; i++) try { this.ticks[i](t, dt, camera); } catch (e) { console.error('Switched off: one part of the city.', e); this.ticks.splice(i--, 1); }
     if (this.happenings) try { this.happenings.armed = this.drawn; this.happenings.update(t, dt, camera); } catch (e) { this.fail('happenings', e); }
     this.think(t, dt); const P = this.player, all = this.all, S = this.street; all.length = this.folk.length = this.cars.length = this.stuff.length = 0; for (const w of this.walkers) all.push(w);
-    if (this.strays) try { this.fx = this.strays.update(t, dt, this.mode === 'hunt' && !this.over ? this.fill() : null, this.mates, P); } catch (e) { this.fail('strays', e); }
+    if (this.strays) try { this.strays.shows(this.happenings ? this.happenings.stages() : null); this.fx = this.strays.update(t, dt, this.mode === 'hunt' && !this.over ? this.fill() : null, this.mates, P); } catch (e) { this.fail('strays', e); }
     if (!this.off.has('extras')) {
       for (const f of this.friends.values()) if (this.same(f)) this.pushFolk(f); if (this.happenings) try { this.happenings.actors(t, this.push); } catch (e) { this.fail('happenings', e); }
       if (this.brain) try { this.brain.actors(t, this.pushFolk); this.brain.vehicles(t, this.pushCar); this.brain.things(t, this.pushThing); } catch (e) { this.fail('brain', e); }

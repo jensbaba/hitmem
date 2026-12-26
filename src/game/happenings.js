@@ -1182,6 +1182,8 @@ export class Happenings {
   }
   /** How many acts within r metres are playing or on their way, with some time left. */
   near(x, z, r, t) { let n = 0; for (const s of this.live) if (PLAY[s.type].stars && Math.hypot(s.x - x, s.z - z) < r && t < s.T0 + s.stop - 45) n++; return n; }
+  /** The acts that are on: where, from when until when, and who to look at. The same list every time. */
+  stages() { const L = this.on ||= []; let n = 0; for (const s of this.live) if (PLAY[s.type].stars && s.cast[0]) { const e = L[n] ||= {}; e.x = s.x; e.z = s.z; e.a = s.T0 + 3; e.b = s.T0 + s.stop - 16; e.who = s.cast[0].o; e.n = s.seed; n++; } L.length = n; return L; }
   unseen(x, z, far = 58) { const c = this.cam; if (Math.hypot(x - c.x, z - c.z) > far) return true; this.sph.center.set(x, 1.4, z); return !this.frustum.intersectsSphere(this.sph); }
 
   update(t, dt, camera) {
