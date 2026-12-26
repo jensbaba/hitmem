@@ -178,13 +178,13 @@ if(warm>.01){
   alb*=1.+warm*fine*((bk-.5)*.16-joint*.20);
 }
 float up = wn.y*.5+.5;
-vec3 amb = mix(vec3(.150,.125,.120),vec3(.205,.275,.385),up);
+vec3 amb = mix(vec3(.175,.150,.142),vec3(.250,.318,.420),up);
 amb += vec3(.10,.070,.045)*max(-dot(wn.xz,normalize(uSunDir.xz)),0.); // what the sunny side sends back
 float canyon = mix(.84,1.08,smoothstep(0.,80.,vWp.y));
 float contact = mix(1.,mix(.62,1.,smoothstep(0.,1.6,vWp.y)),step(abs(wn.y),.7));
 float ground = vStill*smoothstep(.92,.99,wn.y)*(1.-smoothstep(.30,.60,vWp.y))*step(vFx.x,.01);
 vec3 R = reflect(-V,wn), nFall, nBack, nStreak; neon(vWp,wn,R,max(vFx.y,ground),nFall,nBack,nStreak);
-vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*vec3(1.14,.93,.68)*lit*1.02;
+vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*vec3(1.14,.93,.68)*lit*.94;
 #ifdef PAINT_SKIN
 // The signs behind someone catch the edge of their coat.
 outgoingLight += (alb*.7+.03)*nBack*smoothstep(.45,.95,1.-max(dot(V,wn),0.))*1.5;

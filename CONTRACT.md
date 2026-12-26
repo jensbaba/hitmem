@@ -36,6 +36,8 @@ The director played v1. Verdict: "I like it but it has to be more stylized, also
 - Artists still do not run, test or syntax-check anything (the lead may, see V4.md). The game currently works for the director, so do not break it: keep exports and signatures, be conservative with plumbing, bold with form.
 
 ## VERSION 3 LOOK (overrides anything above that disagrees)
+**Light, latest:** late morning, not dusk. The sun stands along the avenue, thin clouds pass, shade is clear blue. By day no sign is as bright as a lamp: every self-lit colour goes through `daySign` in style.js. This replaces what is said about dusk below.
+
 The director found v2 too comic-book. The game is now modern cinematic New York at dusk: stylised shapes and colours, but soft smooth shading, deep blue shade, a last warm glow down the cross streets, and neon billboards as the real light source (their colour falls on walls, people and damp asphalt).
 - No ink outlines, hatching, hard shade steps, halftone dots, drawn reflection strokes, or anything fixed to the screen.
 - Lighting lives in style.js only. Models: clean smooth forms, real proportions and materials, no exaggerated cartoon shapes. Same PAL.
