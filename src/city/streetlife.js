@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { AVE, BUILDINGS, CURB, LANES, RECRUIT, STREETS, TKTS, crossZ, groundY, isRoad } from '../layout.js';
 import { Builder, FONT, mix, ring, rng } from '../kit.js';
-import { GLSL_COMMON, PAL, U } from '../style.js';
+import { GLSL_COMMON, PAL, SHEAR, U } from '../style.js';
 import { CROSS_HALF, LIDS, SUBWAYS, footCrossings } from './ground.js';
 import { FURNITURE, PERCHES, RACKS, STACKS, VENTS } from './props.js';
 import { Soft, WIND, WIND_GLSL } from './wind.js';
@@ -286,10 +286,10 @@ ${GLSL_COMMON}
 void main(){
   if(vFade<.01) discard;
   vec2 q=vQ; float px=length(vec2(dFdx(q.x),dFdy(q.y)))+1e-4;
-  float su=vW.z-vW.x*uSunDir.z/uSunDir.x, sun=0.;
+  float su=vW.z+vW.x*${SHEAR.toFixed(5)}, sun=0.;
   for(int i=0;i<${NS};i++) sun=max(sun,smoothstep(uSlabs[i].x-.4,uSlabs[i].x+.8,su)*(1.-smoothstep(uSlabs[i].y-.8,uSlabs[i].y+.4,su)));
   vec2 L=normalize(vec2(vB.w*1.2+.001,.8));
-  vec3 lo=mix(vec3(.19,.22,.33),vec3(.36,.26,.30),sun), hi=mix(vec3(.42,.42,.54),vec3(.78,.50,.40),sun);
+  vec3 lo=mix(vec3(.23,.28,.37),vec3(.36,.33,.33),sun), hi=mix(vec3(.45,.51,.58),vec3(.70,.62,.54),sun);
   vec3 C=vec3(0.); float A=0.;
   for(int i=0;i<NP;i++){
     float fi=float(i), p=fract(fi/float(NP)+uS/vB.y+vB.x), hs=pHash(vec2(fi*1.7+.31,vB.x*9.1+.73));

@@ -564,7 +564,7 @@ void main(){
   vec2 vq=vUv-.5; col*=1.10-dot(vq,vq)*.62; // lit from the middle, like a real panel or a lamp-lit board
   col*=1.-board*.22*(1.-vUv.y);
   col*=vG.x*mix(mix(.74,1.,smoothstep(0.,.45,abs(dot(V,n)))),1.,board);
-  col+=vec3(.022,.024,.030);
+  col=daySign(col,mix(.40,.48,led))+vec3(.016,.020,.026);
   gl_FragColor=vec4(aerial(col,vWp),1.);
 }`,
 });
@@ -579,7 +579,7 @@ void main(){ float on=step(fract(aI.x/3.-uChase+10.02),.34); vL=mix(vec3(.52,.27
   fragmentShader: `
 varying vec3 vL; varying vec3 vWp;
 ${GLSL_COMMON}
-void main(){ gl_FragColor=vec4(aerial(vL,vWp),1.); }`,
+void main(){ gl_FragColor=vec4(aerial(daySign(vL,.62),vWp),1.); }`,
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -621,7 +621,7 @@ void main(){
   float bulb=1.-smoothstep(.28,.45,length(fract(vC)-.5));
   vec3 amber=vec3(1.,.50,.10), off=vec3(.045,.032,.026);
   vec3 c=mix(off+amber*far*1.45, off*(.6+bulb*.9)+amber*lamp*(bulb*2.3+.16), near);
-  gl_FragColor=vec4(aerial(c,vWp),1.);
+  gl_FragColor=vec4(aerial(daySign(c,.50),vWp),1.);
 }`,
 });
 
@@ -632,7 +632,7 @@ const spillMaterial = (N, tint) => new THREE.ShaderMaterial({
 void main(){ vUv=uv; vT=uTint[int(aId+.5)]; vec4 w=modelMatrix*vec4(position,1.); vWp=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `uniform vec3 uCam; varying vec2 vUv; varying vec3 vT; varying vec3 vWp;
 void main(){ float x=smoothstep(0.,.40,vUv.x)*(1.-smoothstep(.60,1.,vUv.x)), y=smoothstep(0.,.14,vUv.y)*pow(1.-min(vUv.y,1.),1.7)*1.35;
-  gl_FragColor=vec4(vT*.09*x*y*exp(-length(vWp-uCam)*.005),1.); }`,
+  gl_FragColor=vec4(vT*.05*x*y*exp(-length(vWp-uCam)*.005),1.); }`,
 });
 
 // ---------------------------------------------------------------------------------------------
