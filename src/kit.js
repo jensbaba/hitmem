@@ -210,6 +210,7 @@ export class Builder {
     g.setAttribute('normal', new THREE.BufferAttribute(this.N.out(), 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(this.C.out(), 4, true));
     g.setAttribute('fx', new THREE.BufferAttribute(this.F.out(), 2));
+    if (this.near != null) g.userData.near = this.near;
     if (this.S) g.setAttribute('aSkin', new THREE.BufferAttribute(this.S.out(), 4));
     if (this.S2) g.setAttribute('aSkin2', new THREE.BufferAttribute(this.S2.out(), 4));
     if (this.UV) g.setAttribute('uv', new THREE.BufferAttribute(this.UV.out(), 2));
@@ -255,10 +256,11 @@ export const fresh = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * 
 
 /**
  * The same model with fewer triangles, for further away: points that lie together in one little cube of `cell` metres become one.
+ * What hangs on the bone g.userData.near is left out: too small to survive this.
  * Every point of a cube takes the place and the bones of the same one, so no gaps open when it moves; colour and direction of a face stay its own.
  */
 export function coarse(g, cell) {
-  const A = g.attributes, P = A.position.array, N = A.normal.array, C = A.color.array, S = A.aSkin?.array, I = g.index.array, n = A.position.count, ns = A.normal.itemSize, cs = A.color.itemSize;
+  const A = g.attributes, P = A.position.array, N = A.normal.array, C = A.color.array, S = A.aSkin?.array, I = g.index.array, near = g.userData.near ?? -1, n = A.position.count, ns = A.normal.itemSize, cs = A.color.itemSize;
   const cube = new Map(), home = new Int32Array(n), tint = new Map(), kind = new Map(), slot = new Int32Array(n), from = [], tri = [], done = new Set(), X = [], Y = [], Z = [], M = [];
   for (let i = 0; i < n; i++) {
     const a = Math.floor(P[i * 3] / cell) + 512, b = Math.floor(P[i * 3 + 1] / cell) + 512, c = Math.floor(P[i * 3 + 2] / cell) + 512, k = (a * 1024 + b) * 1024 + c + (S ? S[i * 4] * 2 ** 30 : 0); let q = cube.get(k);
@@ -269,7 +271,7 @@ export function coarse(g, cell) {
     const x = N[i * ns], y = N[i * ns + 1], z = N[i * ns + 2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), side = ax > ay && ax > az ? (x > 0 ? 0 : 1) : ay > az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, c = (C[i * cs] * 65536 + C[i * cs + 1]) * 65536 + C[i * cs + 2];
     let u = tint.get(c); if (u === undefined) tint.set(c, u = tint.size); const k = (home[i] * 6 + side) * 65536 + u; let s = kind.get(k); if (s === undefined) { kind.set(k, s = from.length); from.push(i); } slot[i] = s;
   }
-  for (let t = 0; t < I.length; t += 3) { const a = home[I[t]], b = home[I[t + 1]], c = home[I[t + 2]]; if (a === b || b === c || a === c) continue; const k = a < b && a < c ? (a * h + b) * h + c : b < c ? (b * h + c) * h + a : (c * h + a) * h + b; if (done.has(k)) continue; done.add(k); tri.push(slot[I[t]], slot[I[t + 1]], slot[I[t + 2]]); }
+  for (let t = 0; t < I.length; t += 3) { const a = home[I[t]], b = home[I[t + 1]], c = home[I[t + 2]]; if (a === b || b === c || a === c || (S && S[I[t] * 4] === near)) continue; const k = a < b && a < c ? (a * h + b) * h + c : b < c ? (b * h + c) * h + a : (c * h + a) * h + b; if (done.has(k)) continue; done.add(k); tri.push(slot[I[t]], slot[I[t + 1]], slot[I[t + 2]]); }
   const o = new THREE.BufferGeometry(), at = new Set(['position', 'aSkin', 'aSkin2']);
   for (const [name, a] of Object.entries(A)) { if (a.isInstancedBufferAttribute) continue; const w = a.itemSize, arr = new a.array.constructor(from.length * w); from.forEach((i, j) => { const s = at.has(name) ? rep[home[i]] : i; for (let q = 0; q < w; q++) arr[j * w + q] = a.array[s * w + q]; }); o.setAttribute(name, new THREE.BufferAttribute(arr, w, a.normalized)); }
   o.setIndex(from.length < 65536 ? new THREE.BufferAttribute(new Uint16Array(tri), 1) : tri); return o;

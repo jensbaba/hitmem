@@ -520,8 +520,11 @@ function hand(b, D, W, s, lod, L) {
 const PHONE_AT = [.026, -.10, .006]; // in the right hand, from the wrist: the same place where play.js puts the telephone of an actor
 /** Telephone, modelled inside the right sleeve until a clip takes it out. Screen to +x, the way the right palm faces. */
 function handset(b, D, W, lod) {
-  const [x, y, z] = D.bones.find((k) => k.name === 'phone').pos, small = D.bare ? .66 : 1, h = (lod ? .110 : D.her ? .126 : .148) * small, d = (lod ? .046 : D.her ? .054 : .068) * small; // small enough for the sleeve, or for a bare arm
-  b.skin = W.phone; b.at({ x, y, z }, () => {
+  const [x, y, z] = D.bones.find((k) => k.name === 'phone').pos, far = lod && D.bare, small = far ? .34 : D.bare ? .66 : 1, h = (lod ? .110 : D.her ? .126 : .148) * small, d = (lod ? .046 : D.her ? .054 : .068) * small; // small enough for the sleeve, or for a bare arm
+  // The simple model's bare arm is a thin tube with few corners that cut inward where it bends: there the phone is smaller still, lies along the forearm and a little nearer the wrist.
+  const u = far ? new THREE.Vector3(-(D.wrist[0] - D.elbow[0]), D.wrist[1] - D.elbow[1], D.wrist[2] - D.elbow[2]).normalize() : null, q = u && new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), u), 'YXZ');
+  if (far) b.near = W.phone()[0]; // and left out of the merged model beyond that
+  b.skin = W.phone; b.at(far ? { x: x + u.x * .010, y: y + u.y * .010, z: z + u.z * .010, rx: q.x, ry: q.y, rz: q.z } : { x, y, z }, () => {
     b.paint(PAL.soot, { gloss: .4 }); b.box({ w: .009, h, d, y: -h / 2, ch: lod ? 0 : .003 });
     b.paint(PAL.glassBlue, { glow: .75, gloss: .3 }); b.quad([.0050, .006 - h / 2, .004 - d / 2], [.0050, .006 - h / 2, d / 2 - .004], [.0050, h / 2 - .006, d / 2 - .004], [.0050, h / 2 - .006, .004 - d / 2], [1, 0, 0]);
   });
