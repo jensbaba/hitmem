@@ -362,10 +362,10 @@ const tables = new Map();
 function manner(person, h) {
   const P = PEOPLE[person], C = P.clips, tags = (LOOKS[person]?.tags || []).join(), mood = P.cane ? 'Cane' : h < .13 && !P.jog ? 'Cup' : '', key = person + mood; let V = tables.get(key); if (V) return V;
   const M = INSTEAD[mood]; V = {}; if (M && Object.values(M).every((k) => k in C) && WALKS(mood).every((k) => k in C)) { for (const k in M) V[k] = C[M[k]]; for (const k of WALKS(mood)) V[k] = C[k]; V[AS] = M; V.mood = 'walk' + mood; } else { Object.assign(V, C); V.mood = null; }
-  Object.defineProperty(V, 'mood', { enumerable: false }); V[HAT] = /\bhat\b/.test(tags) && !/bobble|hard|peaked/.test(tags); tables.set(key, V); return V;
+  Object.defineProperty(V, 'mood', { enumerable: false }); V[HAT] = /\bhat\b/.test(tags) && !/bobble|hard|peaked|fur|cloche|slouched/.test(tags); tables.set(key, V); return V;
 }
 /** Things that go with what they wear. */
-function manners(person) { const t = (LOOKS[person]?.tags || []).join(), o = []; if (/glasses/.test(t) && !/sunglasses/.test(t)) o.push('fixGlasses', 'fixGlasses'); if (/headphones/.test(t)) o.push('groove', 'groove', 'groove', 'dance3'); if (/camera/.test(t)) o.push('photo', 'lowPhoto', 'lowPhoto'); if (PEOPLE[person].jog) o.push('limber', 'limber', 'neckRoll', 'drink'); if (/long .*hair|curl|ponytail|\bbob\b/.test(t)) o.push('fixHair'); return o; }
+function manners(person) { const t = (LOOKS[person]?.tags || []).join(), o = []; if (/glasses/.test(t) && !/sunglasses/.test(t)) o.push('fixGlasses', 'fixGlasses'); if (/headphones/.test(t)) o.push('groove', 'groove', 'groove', 'dance3'); if (/camera/.test(t)) o.push('photo', 'lowPhoto', 'lowPhoto'); if (PEOPLE[person].jog) o.push('limber', 'limber', 'neckRoll', 'drink'); if (/long .*hair|curl|ponytail|pigtails|pompadour|mullet|shaggy|swept|\bbob\b/.test(t)) o.push('fixHair'); return o; }
 /** The last word on a frame: the right clip for what they carry, and the thing itself. */
 function carry(w, C) { const M = C[AS], at = w.at; w.at = (t, out, cam) => { at(t, out, cam); if (M) { out.clip = M[out.clip] || out.clip; if (out.clip2) out.clip2 = M[out.clip2] || out.clip2; } w.holds = holding(out); }; return w; }
 const some = (C, names, last, rnd, or) => { const f = names.filter((k) => k === null || (k in C && k !== last)); return f.length ? f[Math.floor(rnd() * f.length)] : or ? some(C, or, last, rnd) : 'stand'; };

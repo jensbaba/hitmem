@@ -10,6 +10,7 @@
 //   armOf(D)                   { at(t) => point on the arm t metres below the shoulder, t(x, y, z) => the nearest t }
 // A part is { X, T, k }: rows of k numbers for every vertex (x, y, z, shade, then what the part knows about itself, see the lists below) and its triangles.
 import { HAND } from './anatomy.js';
+import { mouldOf } from './mould.js';
 import { clamp, lerp, ss, smin, smax, curve, egg, trunk, limb, melt, cutOut, skinOf, thinned, shade } from './sculpt.js';
 
 const TAU = Math.PI * 2, bell = (d, w) => Math.exp(-(d * d) / (w * w));
@@ -186,16 +187,16 @@ function handPart({ fat, long, palm: [pw, pt], web, tip }, target, B, flat = nul
 
 // ───────────────────────── one face among many ─────────────────────────
 /**
- * How the head of one person differs from the plain one: a gentle bending of space, the same for skin, hair and hats. A = face() of anatomy.js. Returns (x, y, z, nose, ear, neck, out).
+ * How the head of one person differs from the plain one: a gentle bending of space, the same for skin, hair and hats. A = face() of anatomy.js. mould = what goes further than that (mould.js). Returns (x, y, z, nose, ear, neck, out).
  */
-export function bend(A, { jaw = 0, neck = 1, her = false } = {}) {
-  const F = A.F, [j, c, t] = A.w, more = (x, k = her ? .85 : 1.3) => 1 + (x - 1) * k, J = more(j * (1 + jaw)), C = more(c), S = t, L = A.long || 0, noseK = more(F.nose, 1.5), noseW = more(F.noseW, 1.15), full = F.full - .5 * F.hollow + .25, chin = F.chin - 1, ear = more(A.ears.s, 1.2), out = A.ears.out;
+export function bend(A, { jaw = 0, neck = 1, her = false, mould = null } = {}) {
+  const F = A.F, knead = mouldOf(mould), [j, c, t] = A.w, more = (x, k = her ? .85 : 1.3) => 1 + (x - 1) * k, J = more(j * (1 + jaw)), C = more(c), S = t, L = A.long || 0, noseK = more(F.nose, 1.5), noseW = more(F.noseW, 1.15), full = F.full - .5 * F.hollow + .25, chin = F.chin - 1, ear = more(A.ears.s, 1.2), out = A.ears.out;
   return (x, y, z, n, e, q, o) => {
     const v = y, k = lerp(lerp(J, C, ss(.030, .092, v)), S, ss(.105, .160, v)), w = lerp(k, 1, ss(.185, .230, v)), low = ss(.105, 0, v) * ss(-.045, .010, v); let X = x * lerp(1, w, ss(-.05, .01, v)), Y = y - L * .16 * low - .0022 * chin * low * low, Z = z + L * .05 * low;
     const f = ss(-.02, .05, z); X *= 1 + f * (.050 * full * bell(v - .062, .030) + .035 * F.jowl * bell(v - .030, .020)); Z += f * (.0030 * chin * bell(v - .018, .022) * bell(x, .03) + .0016 * (F.brow - 1) * bell(v - .150, .014) + .0024 * (F.cheek - 1) * bell(v - .088, .018) * bell(Math.abs(x) - .046, .022));
     if (n > 0) { const g = ss(0, .006, n); X *= lerp(1, noseW, g); Z += n * (noseK - 1) + g * F.hump * 1.2 * bell(v - .118, .014); Y += g * F.tip * .0040 * bell(v - .098, .020) - (noseK - 1) * .010 * g * bell(v - .096, .018); }
     if (e > 0) { const s = Math.sign(x), rx = .0760 * s, ry = .1180, rz = -.006; X = lerp(X, X + (X - rx) * (ear - 1) + s * out * Math.max(0, rz - z + .012) * 1.6, e); Y = lerp(Y, ry + (Y - ry) * ear, e); Z = lerp(Z, rz + (Z - rz) * ear, e); }
     if (q > 0 && neck !== 1) { X = lerp(X, X * neck, q); Z = lerp(Z, -.022 + (Z + .022) * neck, q); }
-    o[0] = X; o[1] = Y; o[2] = Z; return o;
+    o[0] = X; o[1] = Y; o[2] = Z; return knead ? knead(x, y, z, n, e, q, o) : o;
   };
 }
