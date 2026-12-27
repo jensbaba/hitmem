@@ -244,8 +244,8 @@ const VIEW = {
 };
 // What people would call out about somebody (the tags in looks.js), and the picture that shows it best, strongest signs first.
 const CLUES = [
-  [/headscarf|headband|turban|beanie|beret|peaked|\bcap\b|\bhat\b/, 'nape'], [/backpack|guitar|\bhood|ponytail|braid|long .*hair/, 'rear'], [/umbrella|walking stick|\bbag\b|handbag|camera|tool belt|skirt|dress/, 'hip'], [/scarf|\btie\b|roll-neck|apron|stethoscope|vest|waistcoat|jumper|scrubs|cardigan|college/, 'torso'], [/headphones|\bbun\b|topknot|quiff|cornrows|locs|flat-top|side parting|curly|shaved|\bbald\b/, 'nape'],
-  [/trainers|boots/, 'feet'], [/glasses|beard|moustache/, 'temple'], [/\bbob\b|\bhair\b/, 'nape'], [/jeans|tights/, 'feet'], [/belted|suit/, 'torso'],
+  [/headscarf|headband|turban|beanie|beret|peaked|\bcap\b|\bhat\b|visor|headwrap|headcloth|bandana|ear muffs|mohawk|afro|beehive|puffs|knots?\b/, 'nape'], [/backpack|guitar|\bhood|ponytail|pigtails|braid|mullet|long .*hair|skateboard|yoga mat|drawing tube/, 'rear'], [/umbrella|walking stick|\bbag\b|handbag|camera|tool belt|skirt|dress/, 'hip'], [/scarf|\btie\b|bow tie|neckerchief|roll-neck|apron|dungarees|overalls|braces|stethoscope|vest|waistcoat|jumper|scrubs|cardigan|college|checked|flowered|printed|striped|dots|towel|pearls|chain/, 'torso'], [/headphones|\bbun\b|topknot|quiff|cornrows|locs|flat-top|side parting|curly|shaved|\bbald\b|pompadour|haircut|slicked|spiky|swept|combed|cropped/, 'nape'],
+  [/trainers|boots|shorts/, 'feet'], [/glasses|beard|moustache|goatee|whiskers|eyepatch|earrings|scar\b|freckles|plaster|chin\b|jaw\b|face\b|cheek|smile|\bnose/, 'temple'], [/\bbob\b|\bhair\b/, 'nape'], [/jeans|tights|trousers|leggings/, 'feet'], [/gloves/, 'hip'], [/belted|suit|broad|round|belly|shirt|jacket|coat|parka|blazer|windbreaker|\btop\b|sleeves|arms\b|figure|stooped|\btall|stout|heavy|\bsmall|\bshort and/, 'torso'],
 ];
 /** Three different pictures in which this person can be told from others, best first; filled up with what everybody has. */
 function cluesOf(kind) {

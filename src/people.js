@@ -9,6 +9,7 @@ import { moves } from './moves.js';
 import { stageMoves } from './stage.js';
 import { clashMoves } from './clash.js';
 import { wear } from './wear.js';
+import { skullOf, buildOf } from './mould.js';
 
 // ───────────────────────── small maths ─────────────────────────
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
@@ -135,21 +136,26 @@ function buildHead(b, H, lod, W, D) {
   const { eye: Y, form, dot } = H, face = frontOf(form), base = b.skin;
   for (const s of [1, -1]) b.at({ sx: s }, () => {
     b.skin = W.eye(s); b.at({ x: dot.x, y: dot.y, z: dot.z, ry: dot.yaw, rz: Y.lean }, () => { b.paint(tone.eye, { gloss: .16 }).ball({ r: 1, sx: Y.w, sy: Y.h, sz: .0044, seg: lod ? 6 : 12, rows: lod ? 3 : 6 }); if (!lod) b.at({ x: s * Y.w * .28, y: Y.h * .38, z: .0036 }, () => b.paint(PAL.white, { glow: .10 }).ball({ r: 1, sx: .00135, sy: .00135, sz: .0011, seg: 5, rows: 3 })); });
-    if (!lod) { b.skin = W.lid(s); b.at({ x: dot.x, y: dot.y + (W.shut ? 0 : LID), z: dot.z + (W.shut ? 0 : LID_BACK) - .0006, ry: dot.yaw }, () => b.paint(mix(skin, warm, .25)).ball({ r: 1, sx: Y.w * 1.24, sy: Y.h * 1.18, sz: .0060, seg: 10, rows: 5 })); }
+    if (!lod) { b.skin = W.lid(s); b.at({ x: dot.x, y: dot.y + (W.shut ? 0 : LID), z: dot.z + (W.shut ? 0 : LID_BACK) - .0006, ry: dot.yaw }, () => b.paint(mix(skin, warm, .25)).ball({ r: 1, sx: Y.w * 1.24, sy: Y.h * 1.18, sz: .0060, seg: 10, rows: 5 }));
+      if (Y.hood) { b.skin = W.head || base; b.at({ x: dot.x, y: dot.y + Y.h * lerp(1.25, .62, Y.hood), z: dot.z + .0006, ry: dot.yaw, rz: Y.lean - s * .10 }, () => b.paint(mix(skin, PAL.umber, .10)).ball({ r: 1, sx: Y.w * 1.42, sy: Y.h * .80, sz: .0062, seg: 12, rows: 6 })); } }
     b.skin = base;
     // Brows lie on the skin like two strokes of a broad pen.
     if (W.brow) b.skin = W.brow(s);
     const up = s * H.asym * .5, L = H.brow.map(([x, y, h, t]) => { const q = face(x, y + up); return { q: [q[0], q[1], q[2] + t * .30], h, t }; }), n = lod ? 5 : 9;
-    b.paint(tone.brow).loft((lod ? [0, 1, 2, 3] : [0, .35, .7, 1, 1.5, 2, 2.5, 3]).map((u) => { const i = Math.min(2, Math.floor(u)), v = u - i, P = L[i], Q = L[i + 1], c = [0, 1, 2].map((k) => lerp(P.q[k], Q.q[k], v)), h = lerp(P.h, Q.h, v), t = lerp(P.t, Q.t, v), y = c[1] + (Math.sin(Math.PI * v) * .0006); return Array.from({ length: n }, (_, j) => { const a = j / n * TAU; return [c[0], y + Math.cos(a) * h, c[2] + Math.sin(a) * t]; }); }));
+    b.paint(tone.brow).loft((lod ? [0, 1, 2, 3] : [0, .35, .7, 1, 1.5, 2, 2.5, 3]).map((u) => { const i = Math.min(2, Math.floor(u)), v = u - i, P = L[i], Q = L[i + 1], c = [0, 1, 2].map((k) => lerp(P.q[k], Q.q[k], v)), h = lerp(P.h, Q.h, v), t = lerp(P.t, Q.t, v), y = c[1] + (Math.sin(Math.PI * v) * .0006); if (H.moulded) c[2] = Math.max(c[2], face(c[0], c[1])[2] + t * .22); return Array.from({ length: n }, (_, j) => { const a = j / n * TAU; return [c[0], y + Math.cos(a) * h, c[2] + Math.sin(a) * t]; }); }));
     b.skin = base; if (lod) return;
     if (H.female) b.paint(tone.eye).tube([[-.55, .86], [.10, 1.08], [.70, .82], [1.18, .52], [1.52, .66]].map(([u, v]) => { const x = dot.x + u * Y.w, y = dot.y + v * Y.h, q = face(x, y); return [x, y, q[2] + .0024]; }), taper([.0003, .0008, .0011, .0011, .0002]), 5);
     if (Y.bag) b.paint(mix(skin, PAL.umber, .20)).tube([-.9, -.35, .3, .85].map((u) => { const x = dot.x + u * Y.w * 1.2, y = dot.y - Y.h * (1.75 - .35 * u * u); return [x, y, face(x, y)[2] + .0001]; }), taper([.0002, .0009, .0009, .0002]), 4);
   });
   // The mouth is one line; colour on the lips where the look has some.
-  const w = F2(H.F.lipW), at = (u, v, o) => { const q = face(u * w, MOUTH + H.low + tone.smile * u * u + H.asym * .35 * u + v); return [q[0], q[1], q[2] + o]; };
+  const w = F2(H.F.lipW) * H.mouth.w, full = H.mouth.full, at = (u, v, o) => { const q = face(u * w, MOUTH + H.low + tone.smile * u * u + H.asym * .35 * u + v); return [q[0], q[1], q[2] + o]; };
   if (W.lip) b.skin = W.lip((x) => { const u = clamp(x / w, -1, 1); return MOUTH + H.low + tone.smile * u * u + H.asym * .35 * u; }, w);
   if (tone.lips && !lod) { b.paint(tone.lips);
-    for (const [a, c, k] of [[.0012, .0040, .0011], [-.0006, -.0058, .0018]]) b.loft([-1, -.72, -.36, 0, .36, .72, 1].map((u) => { const e = Math.sqrt(Math.max(.02, 1 - u * u)), dip = a > 0 ? 1 - .22 * bell(u, .14) : 1; return [[0, -.0014], [0, k * .55], [.35, k], [.72, k * .72], [1, -.0014]].map(([v, o]) => at(u * .90, lerp(a, c * dip, v) * e, o * e - .0002)); }), {}); }
+    for (const [a, c, k] of [[.0012, .0040 * full, .0011 * full], [-.0006, -.0058 * full, .0018 * full]]) b.loft([-1, -.72, -.36, 0, .36, .72, 1].map((u) => { const e = Math.sqrt(Math.max(.02, 1 - u * u)), dip = a > 0 ? 1 - .22 * bell(u, .14) : 1; return [[0, -.0014], [0, k * .55], [.35, k], [.72, k * .72], [1, -.0014]].map(([v, o]) => at(u * .90, lerp(a, c * dip, v) * e, o * e - .0002)); }), {}); }
+  if (H.mouth.grin && !lod) { // a row of teeth, the lower lip under it
+    const g = H.mouth.grin, U = [-.86, -.6, -.3, 0, .3, .6, .86]; b.paint(PAL.cream, { gloss: .2 }); b.loft(U.map((u) => { const e = Math.sqrt(Math.max(.02, 1 - (u / .92) ** 2)); return [[0, -.0014], [0, .0012], [1, .0009], [1, -.0014]].map(([v, o]) => at(u, -v * .0072 * g * e, o)); }), { flat: true });
+    b.paint(tone.line).tube([-.95, -.6, -.3, 0, .3, .6, .95].map((u) => at(u, -.0074 * g * Math.sqrt(Math.max(0, 1 - (u / .96) ** 2)), .0004)), taper([.0006, .0013, .0016, .0016, .0016, .0013, .0006]), 5);
+  }
   b.paint(tone.line).tube((lod ? [-1, 0, 1] : [-1, -.66, -.33, 0, .33, .66, 1]).map((u) => at(u, 0, .0002)), lod ? .0022 : taper([.0006, .0015, .0019, .0020, .0019, .0015, .0006]), lod ? 3 : 6); b.skin = base;
 }
 const F2 = (lipW) => .0252 + (lipW - .0240) * 1.2;
@@ -314,14 +320,16 @@ function hat(b, H, lod, type, col, trim, lift = 0) {
 }
 
 /** Frames that sit on the bridge and hook over the ears; dark = sunglasses. */
-function glasses(b, H, lod, dark, col) {
-  const { x: ex, y: ey } = H.dot, side = H.form(0, ey)[0] + .0050, n = lod ? 8 : 18, front = frontOf(H.form), rx = .0245, ry = .0195, z0 = Math.max(front(.004, ey + .012)[2] + .009, front(ex, ey + .016)[2] + .0050, front(ex, ey - ry)[2] + .0045), zAt = (x) => z0 - .010 * ss(ex - rx * .4, ex + rx, x) ** 2, X = ex + .0035;
+const RIMS = { round: [.0215, .0215, 1], big: [.0290, .0262, .82], cat: [.0265, .0180, .72, .0075], aviator: [.0275, .0238, .92, -.0015, .30], half: [.0215, .0110, .70], square: [.0262, .0195, .42] }; // half width, half height, how square, the outer corner up, narrower towards the nose
+function glasses(b, H, lod, dark, col, shape = null, thick = 1) {
+  const [rx, ry, sq, wing = 0, pinch = 0] = RIMS[shape] || [.0245, .0195, .80], low = shape === 'half' ? .0125 : 0;
+  const { x: ex, y: ey0 } = H.dot, ey = ey0 - low, side = H.form(0, ey)[0] + .0050, n = lod ? 8 : 18, front = frontOf(H.form), z0 = Math.max(front(.004, ey + .012)[2] + .009, front(ex, ey + .016)[2] + .0050, front(ex, ey - ry)[2] + .0045), zAt = (x) => z0 - .010 * ss(ex - rx * .4, ex + rx, x) ** 2, X = ex + .0035;
   for (const s of [1, -1]) {
-    const rim = Array.from({ length: n }, (_, i) => { const t = i / n * TAU, x = X + spow(Math.cos(t), .80) * rx; return [s * x, ey - .0010 + spow(Math.sin(t), .80) * ry, zAt(x)]; });
+    const rim = Array.from({ length: n }, (_, i) => { const t = i / n * TAU, v = spow(Math.sin(t), sq), x = X + spow(Math.cos(t), sq) * rx * (1 - pinch * .5 * (1 - v)); return [s * x, ey - .0010 + v * ry + wing * Math.max(0, Math.cos(t)) ** 2 * (v > -.2 ? 1 : .3), zAt(x)]; });
     if (dark) { b.paint(PAL.ink, { gloss: .55 }).face(rim, [0, 0, 1]); }
     b.paint(col, { gloss: .25 });
-    if (!dark || !lod) b.tube([...rim, rim[0]], lod ? .0022 : .0018, lod ? 3 : 6, { capStart: false, capEnd: false });
-    b.tube([[s * (X + rx - .0006), ey + .005, zAt(X + rx)], [s * (side - .003), ey + .0055, zAt(X + rx) - .012], [s * side, ey + .0055, .010], [s * side, ey + .0040, -.012], [s * (side - .001), ey - .006, -.026]], lod ? .0022 : .0018, lod ? 3 : 6);
+    if (!dark || !lod) b.tube([...rim, rim[0]], (lod ? .0022 : .0018) * thick, lod ? 3 : 6, { capStart: false, capEnd: false });
+    b.tube([[s * (X + rx - .0006), ey + .005 + wing * .8, zAt(X + rx)], [s * (side - .003), ey + .0055, zAt(X + rx) - .012], [s * side, ey + .0055, .010], [s * side, ey + .0040, -.012], [s * (side - .001), ey - .006, -.026]], lod ? .0022 : .0018, lod ? 3 : 6);
   }
   b.tube([[-(X - rx), ey + .004, zAt(0)], [0, ey + .0078, z0 + .0014], [X - rx, ey + .004, zAt(0)]], .0018, lod ? 3 : 6);
 }
@@ -344,31 +352,32 @@ function headphones(b, H, lod, col, pad) {
   for (const s of [1, -1]) b.at({ x: s * .071 * w, y: .107, z: -.014, rz: -s * HALF }, () => { b.paint(pad).lathe([[.026, 0], [.036, .004], [.036, .013], [.028, .016]], lod ? 8 : 16); b.paint(col, { gloss: .3 }).lathe([[.027, .014], [.031, .018], [.030, .026], [.020, .031]], lod ? 8 : 16); });
 }
 function headgear(b, H, lod, L) {
-  if (L.beard) beard(b, H, lod, L.beard, L.beardCol ?? mix(L.hair, PAL.umber, .12)); if (L.moustache) moustache(b, H, lod, L.beardCol ?? L.hair);
-  if (L.glasses) glasses(b, H, lod, L.glasses === 'dark', L.frames ?? PAL.ink);
-  if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' ? .009 : 0);
-  if (L.phones) headphones(b, H, lod, L.phones, PAL.soot); WEAR.stage.face(b, H, lod, L);
+  const whiskers = L.beardCol ?? mix(L.hair, PAL.umber, .12); if (L.beard) (WEAR.beards[L.beardCut] || beard)(b, H, lod, L.beard, whiskers); if (L.moustache) (WEAR.moustaches[L.moustache] || moustache)(b, H, lod, L.beardCol ?? L.hair);
+  if (L.glasses) glasses(b, H, lod, L.glasses === 'dark', L.frames ?? PAL.ink, L.rims, L.rimK);
+  if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' || L.hairStyle === 'waves' ? .009 : 0);
+  if (L.phones) headphones(b, H, lod, L.phones, PAL.soot); WEAR.stage.face(b, H, lod, L); WEAR.marks(b, H, lod, L);
 }
 
 const IRIS = [mix(PAL.umber, PAL.rust, .30), mix(PAL.umber, PAL.ink, .25), mix(PAL.umber, PAL.ochre, .38), mix(PAL.bottle, PAL.slate, .25), mix(PAL.slate, PAL.glassBlue, .40)];
 const heads = new WeakMap();
 /**
  * The head of one look. look.face = { base: a name from FACES, seed, age 0..1, jaw (wider +), long (longer +), F, eye, brow, ears { s, out }, stubble, lip (colour), iris, browCol }.
+ * Further apart: mould (mould.js), eyes { x, y (moved, metres), w, h (times), lean, hood 0..1, bag }, mouth { y, w, full, curve (corners up), grin }, brow { arch, wide, mono } besides gap, lift, tilt, thick.
  * Whatever is not said comes from the seed, and a look without a seed gets one from its colours: no two people share a face.
  */
 function headFor(D, look) {
   const H = D.head, known = heads.get(look); if (known && known.of === H) return known;
   const f = look.face || {}, own = look.skin == null && !look.face, seed = f.seed ?? (own ? H.seed : ((look.skin ?? 7) % 9973) + ((look.cloth ?? 5) % 7919) + ((look.hair ?? 3) % 6007));
   const A = faceOf(seed, { female: H.female, age: f.age || 0, base: f.base ?? (own ? H.base : null) }), F = { ...A.F, ...f.F }, eye = { ...A.eye, ...f.eye }, skin = look.skin ?? H.tone.skin, hair = look.hair ?? H.tone.hair;
-  const dark = (skin >> 16 & 255) < 150, block = blockOf(D), plain = block.face().form, warp = bend({ ...A, F, long: A.long + (f.long || 0), ears: { ...A.ears, ...f.ears } }, { jaw: f.jaw || 0, neck: look.neck ?? 1, her: H.female }), form = (a, v) => { const p = plain(a, v); return warp(p[0], p[1], p[2], 0, 0, 0, p); };
-  const face = frontOf(form), at = face(EYE[0], EYE[1]), q0 = face(EYE[0] - .007, EYE[1]), q1 = face(EYE[0] + .007, EYE[1]), B = { ...A.brow, ...f.brow }, her = H.female, thick = lerp(1, B.thick, .8) * (her ? .80 : 1), lift = B.lift * 1.3 + (her ? .0030 : 0);
+  const dark = (skin >> 16 & 255) < 150, block = blockOf(D), plain = block.face().form, warp = bend({ ...A, F, long: A.long + (f.long || 0), ears: { ...A.ears, ...f.ears } }, { jaw: f.jaw || 0, neck: look.neck ?? 1, her: H.female, mould: f.mould }), form = (a, v) => { const p = plain(a, v); return warp(p[0], p[1], p[2], 0, 0, 0, p); };
+  const E = { x: 0, y: 0, w: 1, h: 1, lean: 0, hood: 0, ...f.eyes }, M = { y: 0, w: 1, full: 1, curve: 0, grin: 0, ...f.mouth }, ex = EYE[0] + E.x, ey = EYE[1] + E.y, face = frontOf(form), at = face(ex, ey), q0 = face(ex - .007, ey), q1 = face(ex + .007, ey), B = { ...A.brow, ...f.brow }, her = H.female, thick = lerp(1, B.thick, .8) * (her ? .80 : 1), lift = B.lift * 1.3 + (her ? .0030 : 0);
   const out = {
-    of: H, F, form, warp, block, female: her, asym: A.asym, low: -(A.long + (f.long || 0)) * .035, dot: { x: at[0], y: at[1], z: at[2], yaw: -Math.atan2(q1[2] - q0[2], q1[0] - q0[0]) }, ears: look.ears ?? true,
-    eye: { w: .00565 * lerp(1, eye.w / .0156, .8), h: .0066 * lerp(1, eye.up / .0057, .55), lean: clamp(eye.tilt * 70, -.12, .12), bag: eye.bag },
+    of: H, moulded: !!f.mould, F, form, warp, block, female: her, asym: A.asym, mouth: M, low: -(A.long + (f.long || 0)) * .035 + M.y, dot: { x: at[0], y: at[1], z: at[2], yaw: -Math.atan2(q1[2] - q0[2], q1[0] - q0[0]) }, ears: look.ears ?? true,
+    eye: { w: .00565 * lerp(1, eye.w / .0156, .8) * E.w, h: .0066 * lerp(1, eye.up / .0057, .55) * E.h, lean: clamp(eye.tilt * 70, -.12, .12) + E.lean, bag: E.bag ?? eye.bag, hood: E.hood },
     // Four stations from the nose outwards: x, height, half height, thickness.
-    brow: [[.0095 + B.gap, .1535, .0056, .0060], [.0255 + B.gap * .6, .1615, .0082, .0080], [.0445, .1600, .0068, .0070], [.0600, .1490, .0024, .0030]].map(([x, y, h, t], i) => [x, y + lift - B.tilt * (x - .034) * .30, h * (her ? .62 : 1) * thick, t * (her ? .66 : 1) * lerp(1, thick, .5)]),
+    brow: [[.0095 + B.gap, .1535, .0056, .0060], [.0255 + B.gap * .6, .1615, .0082, .0080], [.0445, .1600, .0068, .0070], [.0600, .1490, .0024, .0030]].map(([x, y, h, t], i) => [x * (i ? 1 + (B.wide || 0) : 1) + E.x * .7 + (B.mono && !i ? -.0092 : 0), y + E.y * .9 + (B.arch || 0) * [-.25, .75, 1, -.5][i] + lift - B.tilt * (x - .034) * .30, h * (her ? .62 : 1) * thick, t * (her ? .66 : 1) * lerp(1, thick, .5)]),
     tone: {
-      skin, hair, dark, brow: f.browCol ?? mix(mix(hair, PAL.umber, H.browMix), skin, .08), beard: f.stubble ?? (own ? H.tone.beard : 0), smile: H.tone.smile + (seed % 5) * .0002 + .0030,
+      skin, hair, dark, brow: f.browCol ?? mix(mix(hair, PAL.umber, H.browMix), skin, .08), beard: f.stubble ?? (own ? H.tone.beard : 0), smile: H.tone.smile + (seed % 5) * .0002 + .0030 + M.curve,
       eye: mix(PAL.ink, PAL.umber, .25), line: mix(mix(skin, PAL.brick, .34), PAL.umber, .45), lips: f.lip ?? (her ? mix(skin, mix(PAL.brick, PAL.oxblood, .35), .34) : null),
     },
   };
@@ -398,12 +407,12 @@ function roundArms(D, cloth) { const { bulge } = blockOf(D); return (a, y) => { 
  * stitched tubes), flare (wider toward the hem). Everything keeps to the body the coat bones were made for, so a shorter or fuller coat moves just as well.
  */
 function tailored(D, L, lod) {
-  if (L.hem == null && !L.bulk && !L.belly && !L.box && !L.quilt && !L.flare) return { ...D };
-  const hem = L.hem ?? D.hem, bulk = L.bulk || 0, belly = L.belly || 0, box = L.box || 0, cinch = L.cinch || 0, pitch = .086, base = curve(D.K), high = D.neckY - .085, H = D.hang;
+  if (L.hem == null && !L.bulk && !L.belly && !L.box && !L.quilt && !L.flare && !L.build) return { ...D };
+  const hem = L.hem ?? D.hem, bulk = L.bulk || 0, belly = L.belly || 0, box = L.box || 0, cinch = L.cinch || 0, pitch = .086, base = curve(D.K), high = D.neckY - .085, H = D.hang, own = buildOf(D, L.build);
   const soft = (y) => ss(D.neckY + .008, high, y), size = (H.hinge - hem) / (H.hinge - D.hem), puff = L.quilt && !lod ? (y) => L.quilt * Math.abs(Math.sin(PI * (y - hem) / pitch)) ** .7 * soft(y) : null;
   const K = [hem, hem + .035, ...D.K.map((r) => r[0]).filter((y) => y > hem + .06)].map((y) => {
-    const [w, zf, zb, pw] = base(y), q = bulk * soft(y) - cinch * bell(y - hem, .025) + box * bell(y - D.spineY - .03, .11), g = belly * bell(y - D.spineY, .16), u = L.flare ? L.flare * ss(H.hinge + .06, Math.min(hem, D.hem), y) : 0;
-    return [y, w + q + g * .35 + u, zf + q + g + u, zb - q - g * .1 - u, pw];
+    const [w, zf, zb, pw] = base(y), q = bulk * soft(y) - cinch * bell(y - hem, .025) + box * bell(y - D.spineY - .03, .11), g = belly * bell(y - D.spineY, .16), u = L.flare ? L.flare * ss(H.hinge + .06, Math.min(hem, D.hem), y) : 0, [bw, bf, bb] = own ? own(y) : [0, 0, 0];
+    return [y, w + q + g * .35 + u + bw, zf + q + g + u + bf, zb - q - g * .1 - u - bb, pw];
   });
   let near = [hem + .003, ...(cinch ? [hem + .028] : []), ...D.coatRows[0].filter((y) => y > hem + (cinch ? .040 : .03))];
   if (puff) { near = [hem + .003]; for (let y = hem; y < high; y += pitch) { if (y > hem) near.push(y); near.push(y + pitch * .28, y + pitch * .72); } const last = near[near.length - 1]; near.push(...D.coatRows[0].filter((y) => y > last + .015)); }
@@ -416,31 +425,49 @@ function tailored(D, L, lod) {
  * look.waist + look.skirt = below that height another colour: a skirt or a long shirt under something short. look.stripes = [colour, height of one stripe]. look.sleeves, look.band = colours of sleeves and ribs.
  */
 function coatBody(b, D, lod, cloth, lining, L = {}) {
-  const B = blockOf(D), arm = armOf(D), h0 = D.K[0][0], h = D.hem, high = Math.max(D.spineY - .06, h + .13), fall = (y) => (y >= high ? y : h + (y - h0) * (high - h) / (high - h0)), k = lerp(1, L.limb ?? 1, .8), quilt = L.quilt && L.sleeves == null && !lod ? L.quilt : 0, c = [0, 0, 0];
-  let m = B.cloth(lod ? 'far' : L.quilt || L.stripes ? 'fine' : 'near'); const rib = L.band != null ? D.cuff - .046 : 9, [tone, step] = lod ? [] : L.stripes || [], low = L.waist ?? D.hem + .046, skirt = L.waist != null && L.skirt != null;
+  const B = blockOf(D), arm = armOf(D), h0 = D.K[0][0], h = D.hem, high = Math.max(D.spineY - .06, h + .13), fall = (y) => (y >= high ? y : h + (y - h0) * (high - h) / (high - h0)), k = lerp(1, L.limb ?? 1, .8), quilt = L.quilt && L.sleeves == null && !lod ? L.quilt : 0, c = [0, 0, 0], { span = 0, delt = 0 } = L.build || {}, bare = L.bare ?? 9, plaid = lod ? null : L.plaid;
+  if (lod && L.plaid) cloth = mix(cloth, L.plaid[0], .42); // from afar the squares run together
+  let m = B.cloth(lod ? 'far' : L.quilt || L.stripes || plaid ? 'fine' : 'near'); const rib = L.band != null ? D.cuff - .046 : 9, [tone, step] = lod ? [] : plaid || L.stripes || [], low = L.waist ?? D.hem + .046, skirt = L.waist != null && L.skirt != null;
   const rise = (y) => (y >= high ? y : h0 + (y - h) * (high - h0) / (high - h)), arms = { only: (X, i) => X[i + 4] > .5 }, body = { only: (X, i) => X[i + 4] <= .5 }, at = (y) => { const v = rise(y); return (X, i) => X[i + 1] - v; }, down = (t) => (X, i) => t - X[i + 5];
   const last = Math.min(rib, D.cuff), odd = (t) => Math.floor((last - t) / step) % 2 === 1; // stripes of a sleeve are counted from the cuff up to the shoulder seam
   if (tone != null) { const X = m.X.slice(); for (let i = 0; i < X.length; i += m.k) if (X[i + 4] > 0) X[i + 5] = arm.smooth(Math.abs(X[i]), X[i + 1], X[i + 2]); m = { ...m, X }; }
   const cuts = [[at(h), { ...body, drop: true }], [down(D.cuff), { ...arms, drop: true }]];
   if (L.sleeves != null || tone != null) cuts.push([(X, i) => X[i + 4] - .5]); if (rib < 1) cuts.push([down(rib), arms]); if (skirt) cuts.push([at(L.waist), body]);
   if (tone != null) { for (let y = low; y < D.top + .03; y += step) cuts.push([at(y), body]); for (let t = last - step; t > -.16; t -= step) cuts.push([down(t), arms]); }
+  if (plaid) for (let i = -4; i <= 4; i++) cuts.push([(X, j) => X[j] - (i + .5) * step, body]);
+  if (bare < 1) cuts.push([down(bare), { ...arms, drop: true }]);
   if (!lod) for (const y of bends(D)) if (y > h + .02) cuts.push([at(y), body]);
-  m = cutAt(m, cuts);
-  const skin = b.skin; put(b, m, {
+  const flesh = bare < 1 ? cutAt(m, [[(X, i) => X[i + 4] - .5, { drop: true }], [(X, i) => X[i + 5] - bare + .030, { drop: true }], [down(D.cuff), { drop: true }]]) : null;
+  m = cutAt(m, cuts); const first = b.count, half = plaid && mix(cloth, tone, .5), limbK = L.limb ?? 1;
+  /** A bare arm inside the sleeve the mesh was made for: slimmer all the way, a little muscle, and into the hand at the end. */
+  const naked = (t) => (.76 + .13 * bell(t - D.cuff * .66, .10) - .12 * ss(D.cuff * .70, D.cuff * .95, t) - .30 * ss(D.cuff - .034, D.cuff, t)) * lerp(1, limbK, .55) / k;
+  const skin = b.skin, draw = {
     bones: (X, i, x, y, z) => D.W.cloth(X[i + 4], x, y, z),
     move: (X, i, o) => {
       const s = X[i + 4], x = X[i], y = X[i + 1], z = X[i + 2]; o[0] = x; o[1] = y; o[2] = z;
       if (s < .999) { const y1 = fall(y), p = D.cloth(Math.atan2(X[i + 7], X[i + 6]), y1), q = 1 - s; o[0] += (p[0] - X[i + 8]) * q; o[1] += (p[1] - X[i + 9]) * q; o[2] += (p[2] - X[i + 10]) * q; }
-      if (s > .001 && (k !== 1 || quilt)) { const t = X[i + 5]; arm.at(t, c); const g = Math.sign(x), dx = x - c[0] * g, dy = y - c[1], dz = z - c[2], l = Math.hypot(dx, dy, dz) || 1, f = (k - 1 + (quilt ? quilt * .8 * Math.abs(Math.sin(PI * (t - .01) / .080)) ** .7 * ss(-.02, .06, t) * ss(D.cuff, D.cuff - .03, t) / l : 0)) * s; o[0] += dx * f; o[1] += dy * f; o[2] += dz * f; }
+      if (s > .001 && span) o[0] += Math.sign(x) * span * s * ss(.42, .02, X[i + 5]);
+      if (s > .001 && (k !== 1 || quilt || delt || bare < 1)) { const t = X[i + 5]; arm.at(t, c); const g = Math.sign(x), dx = x - c[0] * g, dy = y - c[1], dz = z - c[2], l = Math.hypot(dx, dy, dz) || 1, f = (k * (delt ? 1 + delt * bell(t - .08, .12) : 1) * (bare < 1 ? (X === flesh?.X ? naked(t) : 1 + .05 * ss(bare - .07, bare, t)) : 1) - 1 + (quilt ? quilt * .8 * Math.abs(Math.sin(PI * (t - .01) / .080)) ** .7 * ss(-.02, .06, t) * ss(D.cuff, D.cuff - .03, t) / l : 0)) * s; o[0] += dx * f; o[1] += dy * f; o[2] += dz * f; }
     },
-    tag: (M) => { if (M[4] > .5) return M[5] > rib ? 1 : tone != null && odd(M[5]) ? 2 : 3; const y = fall(M[1]); return skirt && y < L.waist ? 4 : tone != null && y > low && Math.floor((y - low) / step) % 2 ? 2 : 0; },
-    paint: (X, i, g) => (g === 1 ? L.band : g === 2 ? tone : g === 3 ? L.sleeves ?? cloth : g === 4 ? L.skirt : cloth),
-  }); b.skin = skin;
+    tag: (M) => { if (M[4] > .5) return M[5] > rib ? 1 : tone != null && odd(M[5]) ? 2 : half && L.sleeves == null ? 7 : 3; const y = fall(M[1]); return skirt && y < L.waist ? 4 : tone != null && y > low && Math.floor((y - low) / step) % 2 ? (half && Math.round(Math.abs(M[0]) / step) % 2 ? 7 : 2) : half && Math.round(Math.abs(M[0]) / step) % 2 ? 0 : half ? 7 : 0; },
+    paint: (X, i, g) => (g === 1 ? L.band : g === 2 ? tone : g === 3 ? L.sleeves ?? cloth : g === 4 ? L.skirt : g === 7 ? half : cloth),
+  }; put(b, m, draw); if (L.print && !lod) WEAR.print(b, D, L, B, arm, first, bare);
+  if (flesh) { // the arm that comes out of a short sleeve, and the hem round it, turned in along the very edge the cut has left
+    put(b, flesh, { ...draw, tag: null, paint: L.skin, ao: 0 }); const o = [0, 0, 0], E = [arm.at(bare), arm.at(bare - .025)];
+    for (const g of [1, -1]) {
+      const R = []; for (let i = 0; i < m.X.length; i += m.k) if (m.X[i + 4] > .5 && Math.abs(m.X[i + 5] - bare) < 1e-5 && m.X[i] * g > 0) { draw.move(m.X, i, o); R.push([...o]); }
+      if (R.length < 6) continue; const c = [0, 1, 2].map((i) => R.reduce((t, p) => t + p[i], 0) / R.length), ax = [(E[1][0] - E[0][0]) * g, E[1][1] - E[0][1], E[1][2] - E[0][2]].map((v) => v / .025);
+      R.sort((p, q) => Math.atan2(p[2] - c[2], p[0] - c[0]) - Math.atan2(q[2] - c[2], q[0] - c[0])); const row = (q, up) => R.map((p) => { const d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], l = Math.hypot(...d) || 1; return p.map((v, i) => v + d[i] / l * q + ax[i] * up); });
+      b.skin = (x, y, z) => D.W.cloth(1, x, y, z); b.paint(L.band != null ? L.band : mix(L.sleeves ?? cloth, PAL.ink, .10)).loft([row(-.0004, .012), row(.0020, .011), row(.0022, .0005), row(-.0010, -.0010), row(-.0050, .002)], { capStart: false, capEnd: false });
+      b.paint(mix(L.sleeves ?? cloth, PAL.ink, .62)).loft([row(-.0050, .002), row(-.0120, .026), row(-.0300, .030)], { capStart: false, capEnd: false });
+    }
+  }
+  b.skin = skin;
   // The hem turns over into the lining, in one piece that faces inwards. It bends at the heights where the cloth does, so neither shows through the other.
   const n = lod ? 12 : 32, row = (y, q) => Array.from({ length: n }, (_, j) => { const a = j / n * TAU, p = D.cloth(a, y); return [p[0] - Math.cos(a) * q, p[1], p[2] - Math.sin(a) * q]; });
-  const low1 = h + .003, high1 = Math.min(B.M.pit - .02, Math.max(h + (lod ? .16 : .26), D.hipY + .05)), folds = (lod ? [] : [h + .03, h + .10, ...bends(D)]).filter((y) => y > low1 + .012 && y < high1 - .012).sort((p, q) => p - q);
+  const low1 = h + .003, high1 = Math.min(B.M.pit - .02, Math.max(h + (lod ? .16 : .26), D.hipY + .05)), own = lod && !!L.build, folds = (own ? [h + .06, h + .12, h + .18] : lod ? [] : [h + .03, h + .10, ...bends(D)]).filter((y) => y > low1 + .012 && y < high1 - .012).sort((p, q) => p - q);
   b.paint(skirt ? L.skirt : L.cut === 'pull' && L.band != null && !L.straight ? L.band : cloth).loft(lod ? [row(h + .020, .001), row(h - .0006, -.0018), row(h + .0015, .007)] : [row(h + .014, .0012), row(h + .010, -.0016), row(h + .0004, -.0018), row(h - .0006, .001), row(h + .0015, .007)], { capStart: false, capEnd: false });
-  const ys = [low1 - .002, ...folds, high1], V = ys.flatMap((y, i) => row(y, lerp(.0065, .017, ss(0, .28, y - h)))), T = [];
+  const ys = [low1 - .002, ...folds, high1], V = ys.flatMap((y, i) => row(y, own ? lerp(.0065, .042, ss(0, .05, y - h)) : lerp(.0065, .017, ss(0, .28, y - h)))), T = [];
   for (let i = 0; i + 1 < ys.length; i++) for (let j = 0; j < n; j++) { const a = i * n + j, c = i * n + (j + 1) % n; T.push([a, c, a + n], [c, c + n, a + n]); }
   b.paint(lining); emit(b, V, T);
   const U = V.slice(-n), F = U.map((_, j) => [n, j, (j + 1) % n]); U.push([0, U[0][1], -.004]); b.paint(mix(lining, PAL.ink, .6)); emit(b, U, F);
@@ -449,7 +476,7 @@ function coatBody(b, D, lod, cloth, lining, L = {}) {
 const bends = (D) => [D.hipY + .035, D.hipY + .012, D.hipY - .008, D.hipY - .028, D.hipY - .055, D.hipY - .16];
 /** End of a sleeve: the turned edge and the dark inside. r = half width and depth there. */
 function cuffs(b, D, lod, col, k, { out = .0016, inner = PAL.umber } = {}) {
-  const [rx, rz] = D.wristR, t = D.cuff; sleeve(b, D, lod ? [[t - .012, rx * k + out, rz * k + out], [t, rx * k + out, rz * k + out], [t - .016, .015, .019]] : [[t - .060, rx * k - .006, rz * k - .006], [t - .012, rx * k - .001, rz * k - .001], [t - .009, rx * k + out, rz * k + out], [t - .0006, rx * k + out, rz * k + out], [t + .001, rx * k - .002, rz * k - .002], [t - .020, rx * k - .006, rz * k - .006], [t - .021, .015, .019]], lod ? 6 : 16, { capStart: false, capEnd: false, colorAt: (i) => (i > (lod ? 1 : 4) ? inner : col) });
+  if (D.bare) return; const [rx, rz] = D.wristR, t = D.cuff; sleeve(b, D, lod ? [[t - .012, rx * k + out, rz * k + out], [t, rx * k + out, rz * k + out], [t - .016, .015, .019]] : [[t - .060, rx * k - .006, rz * k - .006], [t - .012, rx * k - .001, rz * k - .001], [t - .009, rx * k + out, rz * k + out], [t - .0006, rx * k + out, rz * k + out], [t + .001, rx * k - .002, rz * k - .002], [t - .020, rx * k - .006, rz * k - .006], [t - .021, .015, .019]], lod ? 6 : 16, { capStart: false, capEnd: false, colorAt: (i) => (i > (lod ? 1 : 4) ? inner : col) });
 }
 /** Lapels in one piece with their collar, rolled over from the opening: rows [height, inner edge, outer edge] from the button up. th = how far they stand off the cloth. */
 function lapels(b, front, rows, lod, th, over = .0025) {
@@ -493,16 +520,18 @@ function hand(b, D, W, s, lod, L) {
 const PHONE_AT = [.026, -.10, .006]; // in the right hand, from the wrist: the same place where play.js puts the telephone of an actor
 /** Telephone, modelled inside the right sleeve until a clip takes it out. Screen to +x, the way the right palm faces. */
 function handset(b, D, W, lod) {
-  const [x, y, z] = D.bones.find((k) => k.name === 'phone').pos, h = lod ? .110 : D.her ? .126 : .148, d = lod ? .046 : D.her ? .054 : .068; // small enough for the sleeve
+  const [x, y, z] = D.bones.find((k) => k.name === 'phone').pos, small = D.bare ? .66 : 1, h = (lod ? .110 : D.her ? .126 : .148) * small, d = (lod ? .046 : D.her ? .054 : .068) * small; // small enough for the sleeve, or for a bare arm
   b.skin = W.phone; b.at({ x, y, z }, () => {
     b.paint(PAL.soot, { gloss: .4 }); b.box({ w: .009, h, d, y: -h / 2, ch: lod ? 0 : .003 });
     b.paint(PAL.glassBlue, { glow: .75, gloss: .3 }); b.quad([.0050, .006 - h / 2, .004 - d / 2], [.0050, .006 - h / 2, d / 2 - .004], [.0050, h / 2 - .006, d / 2 - .004], [.0050, h / 2 - .006, .004 - d / 2], [1, 0, 0]);
   });
 }
 /** Trousers, one skin from hem to hem. slim(y) = how much of the plain leg is left at a height; k = limbs, bulk = metres all round the hips. */
-function trousers(b, D, W, lod, col, { k = 1, slim = null } = {}) {
-  const m = blockOf(D).legs(lod ? 'far' : 'near'), x0 = D.hipX, y0 = Math.min(...[0, 1].map((i) => (i ? .10 : D.legHem))), dark = mix(col, PAL.ink, .5);
-  put(b, m, { bones: (X, i, x, y, z) => W.trousers(x, y), paint: (X, i) => (X[i + 1] < y0 + .0015 ? dark : col), move: (X, i, o) => { const x = X[i], y = X[i + 1], z = X[i + 2], q = ss(D.hipY + .02, D.hipY - .16, y), f = lerp(1, k * (slim ? slim(y) : 1), q), c = Math.sign(x) * x0 * q; o[0] = c + (x - c) * f; o[1] = y; o[2] = z * f * (z > 0 && D.hem != null ? 1 - .26 * ss(D.hem + .015, D.hem + .12, y) - (D.her ? .30 : .50) * ss(D.hem + .08, D.hem + .24, y) * ss(D.hipY - .24, D.hipY - .08, y) : 1); } }); // the front lies back where a coat covers it: a lifted thigh stays inside
+function trousers(b, D, W, lod, col, { k = 1, slim = null, L = {} } = {}) {
+  const { thigh = 0, calf = 0, bow = 0 } = L.build || {}, short = L.shorts ?? 0, sock = short ? L.socks?.[1] ?? .15 : 0; let m = blockOf(D).legs(lod ? 'far' : 'near'); const x0 = D.hipX, y0 = Math.min(...[0, 1].map((i) => (i ? .10 : D.legHem))), dark = mix(col, PAL.ink, .5);
+  if (short) m = cutAt(m, [short, short - .004, sock].map((v) => [(X, i) => X[i + 1] - v]));
+  const own = (y) => (short && y < short - .002 ? .80 + .07 * bell(y - D.kneeY * .62, .10) - .05 * bell(y - D.kneeY * .85, .05) - .06 * ss(.16, .08, y) + (y < sock ? .06 : 0) : short ? 1 + .06 * ss(short + .08, short, y) : 1) * (1 + thigh * bell(y - D.hipY * .78, .16) + calf * bell(y - D.kneeY * .55, .13));
+  put(b, m, { bones: (X, i, x, y, z) => W.trousers(x, y), tag: short ? (M) => (M[1] > short ? 0 : M[1] > short - .004 ? 1 : M[1] > sock ? 2 : 3) : null, paint: (X, i, g) => (g === 1 ? dark : g === 2 ? L.skin : g === 3 ? L.socks?.[0] ?? PAL.bone : X[i + 1] < y0 + .0015 ? dark : col), move: (X, i, o) => { const x = X[i], y = X[i + 1], z = X[i + 2], q = ss(D.hipY + .02, D.hipY - .16, y), f = lerp(1, k * (slim ? slim(y) : 1) * own(y), q), c = Math.sign(x) * x0 * q; o[0] = c + (x - c) * f + (bow ? Math.sign(x) * bow * bell(y - D.kneeY, .17) : 0); o[1] = y; o[2] = z * f * (z > 0 && D.hem != null ? 1 - .26 * ss(D.hem + .015, D.hem + .12, y) - (D.her ? .30 : .50) * ss(D.hem + .08, D.hem + .24, y) * ss(D.hipY - .24, D.hipY - .08, y) : 1); } }); // the front lies back where a coat covers it: a lifted thigh stays inside
 }
 /** Shoe upper rows [z, halfWidth, floor, top, shift] and sole rows [z, halfWidth, bottom, top, shift]. Optional welt colour, and [z, colour] for a toe cap. */
 function shoe(b, D, lod, upper, sole, leather, under, { welt = null, cap = null } = {}) {
@@ -631,7 +660,7 @@ function jacket(b, D, L, lod, front) {
   if (hi) { b.paint(PAL.steel, { gloss: .5 }); patch(b, front, [[-.020, y + .082], [.020, y + .082], [.020, y + .118], [-.020, y + .118]], { off: .0175, th: .008, bevel: .003 }); }
   b.paint(PAL.ochre, { gloss: .45, k: 1.15 }); patch(b, front, [[.074, y + .418], [.092, y + .427], [.110, y + .418], [.108, y + .390], [.092, y + .372], [.076, y + .390]], { off: .011 * o, th: .013, bevel: .003 });
 }
-const WEAR = wear({ curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt });
+const WEAR = wear({ curve, lerp, ss, bell, add, unit, cross, taper, curveBeard: beard, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt });
 
 // ───────────────────────── skeleton and skinning ─────────────────────────
 // Six skirt bones hinge on the cloth at hip height, sixty degrees apart; the coat is blended between neighbours. Fingers, eyes and lids come last.
@@ -739,6 +768,8 @@ MAN.head = {
  *   hand { fat, bone, width, long, nails, size }, gloves (colour), limb = how thick arms and legs are, neck = how thick the neck is
  *   cut 'zip' = jacket() instead of the coat; hem, bulk, belly, box, cinch, quilt = tailored(); cloth, lining, scarf, pack, satchel, handbag, umbrella, camera, trousers, jeans, trainers + sole
  *   cut 'pull' = over the head (wear.js: collar 'crew' | 'roll' | 'vee' | 'hood', band, pouch); sleeves = their own colour; stripes [colour, height]; waist + skirt = another colour below; hoodUp; hairLen for 'long' and 'braid'
+ *   shape of the person: face.mould, skull, build { span, chest, waist, hips, bust, belly2, seat, stoop, delt, thigh, calf, bow }: see mould.js
+ *   bare = how far down the arm a short sleeve ends, shorts = height of their hem, socks [colour, height], plaid [colour, step], print { cols, r, gap, petals }; rims, rimK (glasses), beardCut, marks: fashion.js
  *   apron, bands (work vest), tools, card, stetho, buttons, guitar: see extras() in wear.js
  * The man's coat: lapel, shirt, tie, neckwear 'tie' | 'open' | 'roll' | 'scarf', shoes. The woman's coat: roll, boots.
  */
@@ -748,17 +779,17 @@ const manLook = (look) => ({
 });
 function buildMan(lod, look = {}) {
   distant = lod > 0;
-  const L = manLook(look), b = new Builder(), D = tailored(MAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), hi = !lod;
+  const L = manLook(look), b = new Builder(), D = Object.assign(tailored(MAN, L, lod), { bare: L.bare != null }), W = D.W = skins(D, D.bones), H = headFor(D, look), hi = !lod;
   const { cloth } = L, front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, k = lerp(1, L.limb, .8), rib = L.band ?? L.sleeves ?? cloth;
 
   b.skin = W.head;
   b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L); });
-  WEAR.behind(b, D, H, W, lod, L);
+  WEAR.behind(b, D, H, W, lod, L); skullOf(b, L.skull, { y: D.headY, z: D.headZ, s: D.headS * L.headK }, 0);
 
   b.skin = W.coat;
   if (zip) jacket(b, D, L, lod, front); else overcoat(b, D, L, lod, front, back);
   carried(b, D, L, lod, front);
-  trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, .7) });
+  trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, .7), L });
   const cap = mix(L.shoes, PAL.ink, .22);
   for (const s of [1, -1]) b.at({ sx: s }, () => {
     b.skin = W.arm(s, false);
@@ -842,18 +873,18 @@ function headscarf(b, D, H, W, lod, col, headK) {
 
 function buildWoman(lod, look = {}) {
   distant = lod > 0;
-  const L = womanLook(look), b = new Builder(), D = tailored(WOMAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, { cloth } = L, k = lerp(1, L.limb, .8);
+  const L = womanLook(look), b = new Builder(), D = Object.assign(tailored(WOMAN, L, lod), { bare: L.bare != null }), W = D.W = skins(D, D.bones), H = headFor(D, look), front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, { cloth } = L, k = lerp(1, L.limb, .8);
 
   b.skin = W.head;
   b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hat && L.hat !== 'band'); } b.skin = W.head; headgear(b, H, lod, L); });
-  if (L.headscarf != null) headscarf(b, D, H, W, lod, L.headscarf, L.headK); WEAR.behind(b, D, H, W, lod, L);
+  if (L.headscarf != null) headscarf(b, D, H, W, lod, L.headscarf, L.headK); WEAR.behind(b, D, H, W, lod, L); skullOf(b, L.skull, { y: D.headY, z: D.headZ, s: D.headS * L.headK }, 0);
 
   b.skin = W.coat;
   if (zip) jacket(b, D, L, lod, front); else wrapCoat(b, D, L, lod, front, back);
   carried(b, D, L, lod, front);
   // Trousers over trainers, or tucked into boots.
   const long = L.trainers != null, slim = long ? null : (y) => lerp(1, .70, ss(.40, .20, y));
-  trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, long ? .7 : .4), slim });
+  trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, long ? .7 : .4), slim, L });
   for (const s of [1, -1]) b.at({ sx: s }, () => {
     b.skin = W.arm(s, false);
     if (zip) cuffs(b, D, lod, L.band != null ? L.band : L.sleeves ?? cloth, k, L.band != null ? { out: .0006 } : {});

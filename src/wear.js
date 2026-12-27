@@ -3,11 +3,13 @@
 //   hair     hairStyle -> (b, H, lod, col, alt, hatted)        the same
 //   behind   (b, D, H, W, lod, L)   long hair and braids that lie on the back, and a hood that is up: they belong to head, neck and chest at once
 //   sweater  (b, D, L, lod, front)  cut 'pull': anything that goes on over the head
+//   beards, moustaches, marks, print and the newest hats, hair and things to carry: see fashion.js
 //   stage    hats, face, extras, stilts, skates of the street artists: see costume.js
 //   extras   (b, D, L, lod, front)  apron, work vest bands, tool belt, name card, guitar on the back, stethoscope, second row of buttons
 import { PAL } from './style.js';
 import { ring, mix } from './kit.js';
 import { costume } from './costume.js';
+import { fashion } from './fashion.js';
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 
@@ -112,15 +114,15 @@ export function wear(K) {
   function behind(b, D, H, W, lod, L) {
     const T = D.top, rest = (y) => D.coat(-HALF, Math.min(y, T - .040))[2], s = D.headS * L.headK, skull = (v) => D.headZ + H.form(-HALF, Math.max(.04, v))[2] * s, zOf = (y) => { const a = skull((y - D.headY) / s) - .010, c = y > T + .06 ? 0 : (y > T - .04 ? D.collar.cz - D.collar.rz - .040 : rest(y) - .012), k = ss(T + .10, T + .015, y); return lerp(a, Math.min(a * .9 + c * .1, c), k); };
     const lie = (y) => W.neck(0, y), at = (x, y) => W.neck(x, y);
-    if (L.hairStyle === 'long' && L.headscarf == null) {
+    const wavy = L.hairStyle === 'waves' && !lod; if ((L.hairStyle === 'long' || L.hairStyle === 'waves' || L.hairStyle === 'curtain') && L.headscarf == null) {
       b.skin = at; const y0 = D.headY + .125 * s, y1 = T - (L.hairLen ?? .235), w0 = H.form(0, .118)[0] * s, m = lod ? 5 : 13, tone = [L.hair, mix(L.hair, L.hairAlt, .20)];
-      const R = Array.from({ length: m + 1 }, (_, i) => { const k = i / m, y = lerp(y0, y1, k), z = zOf(y), w = lerp(w0 * .80, w0 * (1.28 - .44 * ss(.5, 1, k)), ss(0, .28, k)), t = lerp(.036, .012, ss(.10, .60, k)) * (1 - .55 * ss(.86, 1, k)) * (.25 + .75 * ss(-.02, .22, k)); return ring({ y, z: z - t * .45 + .030 * ss(.20, 0, k), rx: w, rz: t, n: lod ? 10 : 22, pow: 2.3 }).map((p, j, all) => { const a = j / all.length * TAU; return [p[0], p[1] - .020 * k * Math.cos(p[0] / w * 1.2) + (lod ? 0 : .004 * k * Math.sin(7 * a)), p[2] - (lod ? 0 : .0030 * Math.cos(9 * a) * ss(0, .3, k))]; }); });
+      const R = Array.from({ length: m + 1 }, (_, i) => { const k = i / m, y = lerp(y0, y1, k), z = zOf(y), w = lerp(w0 * .80, w0 * (1.28 - .44 * ss(.5, 1, k)), ss(0, .28, k)) * (L.hairStyle === 'waves' ? 1.10 + (wavy ? .045 * Math.sin(k * 17) : 0) : 1), t = lerp(.036, .012, ss(.10, .60, k)) * (1 - .55 * ss(.86, 1, k)) * (.25 + .75 * ss(-.02, .22, k)); return ring({ y, z: z - t * .45 + .030 * ss(.20, 0, k), rx: w, rz: t, n: lod ? 10 : 22, pow: 2.3 }).map((p, j, all) => { const a = j / all.length * TAU; return [p[0] + (wavy ? .006 * Math.sin(k * 15 + a) * ss(0, .2, k) : 0), p[1] - .020 * k * Math.cos(p[0] / w * 1.2) + (lod ? 0 : .004 * k * Math.sin(7 * a)), p[2] - (lod ? 0 : .0030 * Math.cos(9 * a) * ss(0, .3, k))]; }); });
       b.paint(L.hair, { gloss: .05 }).loft(R, { colorAt: (i, j) => (j % 5 === 2 ? tone[1] : null) });
     }
-    if (L.hairStyle === 'braid' && L.headscarf == null) {
-      b.skin = lie; const y0 = D.headY + .085 * s, y1 = T - (L.hairLen ?? .27), m = lod ? 5 : 22, thick = (k) => .023 * (1 - .34 * k) * (lod ? 1 : .86 + .22 * Math.abs(Math.sin(k * PI * 6.5))) * ss(-.10, .05, k);
-      b.paint(mix(L.hair, L.hairAlt, .16), { gloss: .05 }).loft(Array.from({ length: m + 1 }, (_, i) => { const k = i / m, y = lerp(y0, y1, k), r = thick(k) * (lod ? 1 : 1); return ring({ x: lod ? 0 : .0045 * Math.sin(k * PI * 13), y, z: zOf(y) - r * .62, rx: r, rz: r * .72, n: lod ? 6 : 10 }); }));
-      if (!lod) { const y = y1 + .012; b.paint(L.tieCol ?? PAL.ink); b.loft([[-.006, .013], [-.004, .0185], [.004, .0185], [.006, .013]].map(([h, r]) => ring({ y: y + h, z: zOf(y) - .012, rx: r, rz: r * .8, n: 10 }))); b.paint(L.hair); lock(b, [[0, y1 + .006, zOf(y1) - .012], [.002, y1 - .022, zOf(y1 - .02) - .012], [0, y1 - .052, zOf(y1 - .05) - .006]], .034, .014, 4); }
+    if ((L.hairStyle === 'braid' || L.hairStyle === 'twins') && L.headscarf == null) for (const x0 of L.hairStyle === 'twins' ? [-.044, .044] : [0]) {
+      b.skin = lie; const y0 = D.headY + .085 * s, y1 = T - (L.hairLen ?? .27), m = lod ? 5 : 22, thick = (k) => (x0 ? .0185 : .023) * (1 - .34 * k) * (lod ? 1 : .86 + .22 * Math.abs(Math.sin(k * PI * 6.5))) * ss(-.10, .05, k);
+      b.paint(mix(L.hair, L.hairAlt, .16), { gloss: .05 }).loft(Array.from({ length: m + 1 }, (_, i) => { const k = i / m, y = lerp(y0, y1, k), r = thick(k) * (lod ? 1 : 1); return ring({ x: x0 * (1 + .35 * ss(.1, .6, k)) + (lod ? 0 : .0045 * Math.sin(k * PI * 13)), y, z: zOf(y) - r * .62, rx: r, rz: r * .72, n: lod ? 6 : 10 }); }));
+      if (!lod) { const y = y1 + .012; b.paint(L.tieCol ?? PAL.ink); b.loft([[-.006, .013], [-.004, .0185], [.004, .0185], [.006, .013]].map(([h, r]) => ring({ x: x0 * 1.35, y: y + h, z: zOf(y) - .012, rx: r, rz: r * .8, n: 10 }))); b.paint(L.hair); lock(b, [[x0 * 1.35, y1 + .006, zOf(y1) - .012], [x0 * 1.35 + .002, y1 - .022, zOf(y1 - .02) - .012], [x0 * 1.35, y1 - .052, zOf(y1 - .05) - .006]], .034, .014, 4); }
     }
     if (L.hoodUp != null) { // over the head, open for the face, gathered into the collar
       const n = lod ? 11 : 30, edge = curve([[0, .196], [.45, .186], [.80, .150], [1.02, .090], [1.14, .040], [1.24, .004], [PI, 0]]), q = D.collar.rx / .0745, c = D.collar.cz; b.paint(L.hoodUp); b.skin = W.head;
@@ -176,5 +178,6 @@ export function wear(K) {
     }
   }
   const stage = costume({ curve, lerp, ss, add, unit, worn, patch, densify, strap, CROWN, frontOf, backOf, armAt, brim }); Object.assign(hats, stage.hats);
-  return { hats, hair, behind, sweater, extras, stage };
+  const more = fashion({ ...K, brim, ribbon, scalp }); Object.assign(hats, more.hats); Object.assign(hair, more.hair);
+  return { hats, hair, behind, sweater, extras: (b, D, L, lod, front) => { extras(b, D, L, lod, front); more.extras(b, D, L, lod, front); }, stage, beards: more.beards, moustaches: more.moustaches, marks: more.marks, print: more.print };
 }
