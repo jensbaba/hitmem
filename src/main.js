@@ -9,6 +9,8 @@ import { join, cleanCode } from './net.js';
 import { PEOPLE } from './people.js';
 import { buildWalkers } from './paths.js';
 import { Pause, lost } from './game/pause.js';
+import { Pace } from './pace.js';
+import { shared } from './together.js';
 import { Play } from './game/play.js'; // brings the wardrobe and the clips of the happenings with it, before anybody is baked
 
 const $ = (id) => document.getElementById(id), bar = $('bar'), note = $('note');
@@ -59,12 +61,12 @@ async function boot() {
   for (const g of new Set(leaning)) lean(g);
 
   progress(.62); await idle(); try { (await import('./city/edges.js')).edges(solids, collide); solids = null; } catch (e) { console.error('Edges:', e); }
-  const walkers = ctx.walkers = buildWalkers({ low }); let strays = await guests('./game/strays.js', 'registerStrays'), visitors = await guests('./game/visitors.js', 'registerVisitors'), crowd;
+  const walkers = ctx.walkers = buildWalkers({ low }); await guests('./game/artists.js', 'registerArtists'); let strays = await guests('./game/strays.js', 'registerStrays'), visitors = await guests('./game/visitors.js', 'registerVisitors'), crowd;
   progress(.66); await idle();
-  { const before = new Set(world.children), cap = walkers.length + 90;
+  { const before = new Set(world.children), cap = walkers.length + 150;
     try { crowd = new Crowd(world, PEOPLE, cap, ctx); }
     catch (e) { // one of the guests cannot be built: the street without them
-      if (!strays && !visitors) throw e; console.error('Left out: strays and visitors.', e); strays = visitors = null; for (const k of Object.keys(PEOPLE)) if (k.includes(':')) delete PEOPLE[k];
+      if (!Object.keys(PEOPLE).some((k) => k.includes(':'))) throw e; console.error('Left out: artists, strays and visitors.', e); strays = visitors = null; for (const k of Object.keys(PEOPLE)) if (k.includes(':')) delete PEOPLE[k];
       for (const m of [...world.children]) if (!before.has(m)) world.remove(m); crowd = new Crowd(world, PEOPLE, cap, ctx);
     } }
   ctx.crowd = crowd; const player = ctx.player = new Player(camera, canvas, collide, movers); player.fend = (p, y) => crowd.fend(p, y);
@@ -77,14 +79,17 @@ async function boot() {
   await play.load((k) => progress(.72 + k * .28));
 
   // Shared world clock: everyone in a party sees the same cars and the same crowd.
-  const clock = () => (Date.now() / 1000 - lost.world) % 172800, pause = new Pause(play, player);
+  const clock = () => (shared.now() - lost.world) % 172800, pause = new Pause(play, player), pace = new Pace(post);
   let last = performance.now(), seen = 0, broken = false;
   function frame(now) {
     requestAnimationFrame(frame);
     const real = Math.max(0, (now - last) / 1000), rate = pause.step(real), dt = Math.max(1e-4, Math.min(.05, real) * rate); last = now;
+    play.sound.hush(rate === 0 || document.hidden && !play.party);
     if (rate === 0) { if (pause.redraw) { pause.redraw = false; renderer.info.reset(); post.render(clock(), dt); } return; } // time stands still: the last picture stays
     pause.redraw = false;
+    shared.step(dt, !player.on || play.mode === 'wait');
     try { play.frame(clock(), dt); } catch (e) { if (!broken) { broken = true; console.error(e); } }
+    if (player.on) pace.step(real);
     if (seen < 5 && ++seen === 5) document.body.classList.add('ready'); // the street has thrown its shadows; now it may be hidden
   }
 
@@ -92,7 +97,7 @@ async function boot() {
   $('coop').onsubmit = async (e) => {
     e.preventDefault(); if (player.on) return; const code = cleanCode($('code').value); if (!code) { note.textContent = 'Type a party code. Friends type the same one.'; return; }
     note.textContent = 'Joining…'; $('go').disabled = $('solo').disabled = true;
-    try { let gone = false, left = false; const party = await join(code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }); play.left = () => { left = true; play.left = null; }; note.textContent = ''; $('code').blur(); play.begin(gone ? null : party); }
+    try { let gone = false, left = false; const party = await join(code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }, (on) => { if (!left) play.onGap(on); }); play.left = () => { left = true; play.left = null; }; note.textContent = ''; $('code').blur(); play.begin(gone ? null : party, code); }
     catch (err) { note.textContent = err.message; }
     $('go').disabled = $('solo').disabled = false;
   };

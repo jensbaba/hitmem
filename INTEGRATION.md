@@ -113,7 +113,7 @@ DOUBT 4, needs eyes: hands on the rim, ears hidden inside bins, happenings cars 
 
 Wrote /home/user/times-square/src/game/visitors.js and re-read it. Nothing was run, tested or syntax-checked. No Bash, no other file touched.
 WIRING (also in the comment at the top of the file):
-1. `registerVisitors(PEOPLE)` before `new Crowd(...)`; adds raccoon:A..D and reaper:A..D, crowd cap unchanged.
+1. `registerVisitors(PEOPLE)` before `new Crowd(...)`; adds raccoon:A..L and reaper:A..D, crowd cap unchanged.
 2. `const visitors = new Visitors({ ctx, seed })` after all city parts are built; same seed for the whole party.
 3. Each frame before crowd.draw: `visitors.update(t, dt, player, all)`. player = {x,z,yaw}; all = the list as drawn last frame, so call this before `all.length = 0`.
 4. `for (const v of visitors.list) all.push(v)`. `visitors.onShot(x,z,t)` on every machine. `visitors.near(x,z,r)` returns the nearest visitor or null (object is reused).

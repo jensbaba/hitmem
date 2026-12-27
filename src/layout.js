@@ -121,14 +121,14 @@ export class Collide {
         const l = p.x - o.x0, e = o.x1 - p.x, b = p.z - o.z0, f = o.z1 - p.z, m = Math.min(l, e, b, f); if (m === l) p.x = o.x0 - r; else if (m === e) p.x = o.x1 + r; else if (m === b) p.z = o.z0 - r; else p.z = o.z1 + r;
       }
       const list = this.cells.get(Math.floor(p.x / this.S) * 4096 + Math.floor(p.z / this.S)); if (!list) continue;
-      for (const o of list) {
-        if (o.e) {
+      for (let n = 0; n < list.length; n++) {
+        const o = list[n], E = o.e; if (E) {
           let best = -1e9, nx = 0, nz = 0;
-          for (const [ax, az, ex, ez] of o.e) { const d = (p.x - ax) * ex + (p.z - az) * ez; if (d > best) { best = d; nx = ex; nz = ez; } }
+          for (let i = 0; i < E.length; i++) { const e = E[i], d = (p.x - e[0]) * e[2] + (p.z - e[1]) * e[3]; if (d > best) { best = d; if (d >= r) break; nx = e[2]; nz = e[3]; } }
           if (best < r) { p.x += nx * (r - best); p.z += nz * (r - best); }
         } else {
-          const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1e-4, R = r + o.r;
-          if (d < R) { p.x += dx / d * (R - d); p.z += dz / d * (R - d); }
+          const dx = p.x - o.x, dz = p.z - o.z, R = r + o.r, q = dx * dx + dz * dz;
+          if (q < R * R) { const d = Math.sqrt(q) || 1e-4; p.x += dx / d * (R - d); p.z += dz / d * (R - d); }
         }
       }
     }

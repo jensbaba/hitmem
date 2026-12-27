@@ -19,12 +19,12 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 
 /**
  * Builder: accumulates triangles. Set the colour with paint(), place things with push()/pop() or at().
- * `skin`, when set to (x,y,z)=>[bone0, weight0, bone1, weight1], is called with each final vertex position (people only).
+ * `skin`, when set to (x,y,z)=>[bone0, weight0, bone1, weight1], is called with each final vertex position (people only); it may name up to four bones, the strongest two first.
  */
 export class Builder {
   constructor() {
     this.P = new Grow(Float32Array); this.N = new Grow(Int8Array); this.C = new Grow(Uint16Array); this.F = new Grow(Float32Array);
-    this.I = new Grow(Uint32Array); this.S = null; this.UV = null;
+    this.I = new Grow(Uint32Array); this.S = null; this.S2 = null; this.UV = null;
     this.skin = null; this.count = 0; this.M = new THREE.Matrix4(); this.NM = new THREE.Matrix3(); this.flip = false; this.stack = [];
     this.c = [1, 1, 1]; this.glow = 0; this.gloss = 0;
   }
@@ -53,7 +53,9 @@ export class Builder {
     N.need(4); N.a[N.n++] = Math.round(a * l); N.a[N.n++] = Math.round(b * l); N.a[N.n++] = Math.round(d * l); N.a[N.n++] = 0;
     C.need(4); C.a[C.n++] = c[0] * 65535; C.a[C.n++] = c[1] * 65535; C.a[C.n++] = c[2] * 65535; C.a[C.n++] = 65535;
     F.need(2); F.a[F.n++] = this.glow; F.a[F.n++] = this.gloss;
-    if (this.skin) { if (!this.S) this.S = new Grow(Float32Array); const w = this.skin(X, Y, Z), t = (w[1] + (w[3] || 0)) || 1; this.S.need(4); const S = this.S; S.a[S.n++] = w[0]; S.a[S.n++] = w[2] || 0; S.a[S.n++] = w[1] / t; S.a[S.n++] = (w[3] || 0) / t; }
+    if (this.skin) { if (!this.S) this.S = new Grow(Float32Array); const w = this.skin(X, Y, Z), t = (w[1] + (w[3] || 0) + (w[5] || 0) + (w[7] || 0)) || 1; this.S.need(4); const S = this.S; S.a[S.n++] = w[0]; S.a[S.n++] = w[2] || 0; S.a[S.n++] = w[1] / t; S.a[S.n++] = (w[3] || 0) / t;
+      if (w.length > 4 && !this.S2) { this.S2 = new Grow(Float32Array); this.S2.need(this.count * 4); this.S2.n = this.count * 4; } // from the first vertex that needs four bones on, everyone has room for them
+      if (this.S2) { const Q = this.S2; Q.need(4); Q.a[Q.n++] = (w[5] || 0) / t; Q.a[Q.n++] = (w[7] || 0) / t; Q.a[Q.n++] = w[4] || 0; Q.a[Q.n++] = w[6] || 0; } }
     if (uv) { if (!this.UV) this.UV = new Grow(Float32Array); this.UV.need(2); this.UV.a[this.UV.n++] = uv[0]; this.UV.a[this.UV.n++] = uv[1]; }
     return this.count++;
   }
@@ -209,6 +211,7 @@ export class Builder {
     g.setAttribute('color', new THREE.BufferAttribute(this.C.out(), 4, true));
     g.setAttribute('fx', new THREE.BufferAttribute(this.F.out(), 2));
     if (this.S) g.setAttribute('aSkin', new THREE.BufferAttribute(this.S.out(), 4));
+    if (this.S2) g.setAttribute('aSkin2', new THREE.BufferAttribute(this.S2.out(), 4));
     if (this.UV) g.setAttribute('uv', new THREE.BufferAttribute(this.UV.out(), 2));
     g.setIndex(new THREE.BufferAttribute(this.I.out(), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
@@ -246,3 +249,28 @@ export class Decals {
   texture() { const t = new THREE.CanvasTexture(this.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 }
 export const FONT = '"Overpass", "Highway Gothic", "Arial Narrow", Arial, sans-serif';
+
+/** An instanced attribute with something new in its first n places: no more than that goes to the graphics card. */
+export const fresh = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
+
+/**
+ * The same model with fewer triangles, for further away: points that lie together in one little cube of `cell` metres become one.
+ * Every point of a cube takes the place and the bones of the same one, so no gaps open when it moves; colour and direction of a face stay its own.
+ */
+export function coarse(g, cell) {
+  const A = g.attributes, P = A.position.array, N = A.normal.array, C = A.color.array, S = A.aSkin?.array, I = g.index.array, n = A.position.count, ns = A.normal.itemSize, cs = A.color.itemSize;
+  const cube = new Map(), home = new Int32Array(n), tint = new Map(), kind = new Map(), slot = new Int32Array(n), from = [], tri = [], done = new Set(), X = [], Y = [], Z = [], M = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(P[i * 3] / cell) + 512, b = Math.floor(P[i * 3 + 1] / cell) + 512, c = Math.floor(P[i * 3 + 2] / cell) + 512, k = (a * 1024 + b) * 1024 + c + (S ? S[i * 4] * 2 ** 30 : 0); let q = cube.get(k);
+    if (q === undefined) { cube.set(k, q = M.length); X.push(0); Y.push(0); Z.push(0); M.push(0); } X[q] += P[i * 3]; Y[q] += P[i * 3 + 1]; Z[q] += P[i * 3 + 2]; M[q]++; home[i] = q;
+  }
+  const h = M.length, rep = new Int32Array(h), D = new Float32Array(h).fill(1e9); for (let i = 0; i < n; i++) { const q = home[i], x = P[i * 3] - X[q] / M[q], y = P[i * 3 + 1] - Y[q] / M[q], z = P[i * 3 + 2] - Z[q] / M[q], d = x * x + y * y + z * z; if (d < D[q]) { D[q] = d; rep[q] = i; } }
+  for (let i = 0; i < n; i++) {
+    const x = N[i * ns], y = N[i * ns + 1], z = N[i * ns + 2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), side = ax > ay && ax > az ? (x > 0 ? 0 : 1) : ay > az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, c = (C[i * cs] * 65536 + C[i * cs + 1]) * 65536 + C[i * cs + 2];
+    let u = tint.get(c); if (u === undefined) tint.set(c, u = tint.size); const k = (home[i] * 6 + side) * 65536 + u; let s = kind.get(k); if (s === undefined) { kind.set(k, s = from.length); from.push(i); } slot[i] = s;
+  }
+  for (let t = 0; t < I.length; t += 3) { const a = home[I[t]], b = home[I[t + 1]], c = home[I[t + 2]]; if (a === b || b === c || a === c) continue; const k = a < b && a < c ? (a * h + b) * h + c : b < c ? (b * h + c) * h + a : (c * h + a) * h + b; if (done.has(k)) continue; done.add(k); tri.push(slot[I[t]], slot[I[t + 1]], slot[I[t + 2]]); }
+  const o = new THREE.BufferGeometry(), at = new Set(['position', 'aSkin', 'aSkin2']);
+  for (const [name, a] of Object.entries(A)) { if (a.isInstancedBufferAttribute) continue; const w = a.itemSize, arr = new a.array.constructor(from.length * w); from.forEach((i, j) => { const s = at.has(name) ? rep[home[i]] : i; for (let q = 0; q < w; q++) arr[j * w + q] = a.array[s * w + q]; }); o.setAttribute(name, new THREE.BufferAttribute(arr, w, a.normalized)); }
+  o.setIndex(from.length < 65536 ? new THREE.BufferAttribute(new Uint16Array(tri), 1) : tri); return o;
+}

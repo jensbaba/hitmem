@@ -1,5 +1,5 @@
-// THE LOOK, v3: New York at dusk, shot on a modern cinema camera. Soft light, deep blue shade, a last warm glow down the
-// cross streets, and the billboards as the real light source: their colour falls on walls, people and damp asphalt.
+// THE LOOK, v4: New York late in the morning, shot on a modern cinema camera. Soft sun along the avenue, clear blue shade, thin clouds that
+// pass, and billboards that colour what is near them without ever being the brightest thing in the street.
 // Shapes and colours stay stylised; there are no outlines, hatching or anything fixed to the screen.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -27,8 +27,8 @@ export function lean(geometry) {
   p.needsUpdate = true; geometry.computeBoundingSphere(); geometry.computeBoundingBox();
 }
 
-export const SUN_DIR = new THREE.Vector3(-0.97, 0.245, 0.034).normalize(); // points toward the sun
-const SHEAR = -SUN_DIR.z / SUN_DIR.x;
+export const SUN_DIR = new THREE.Vector3(0.165, 0.695, 0.70).normalize(); // points toward the sun: late in the morning, a little off the line of the avenue, so that it reaches the street
+export const SHEAR = -0.034 / 0.97; // the bright air in the cross streets lies along those streets
 
 // Every big wall of signs is one coloured light: [position, colour]. Colours are kept to a few city neons.
 const TUBES = [[1, .30, .52], [.28, .74, 1], [1, .62, .28], [.52, .42, 1], [1, .34, .22], [.30, .92, .86]];
@@ -41,7 +41,7 @@ for (const b of Object.values(BUILDINGS)) {
   for (const [w, g] of walls) {
     if (g.a < 150) continue;
     const p = b.poly[w], q = b.poly[(w + 1) % b.poly.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / l, uz = (q[1] - p[1]) / l, u = g.u / g.a;
-    const c = TUBES[NEON.length % TUBES.length], k = .55 * Math.min(1.5, Math.sqrt(g.a / 700));
+    const c = TUBES[NEON.length % TUBES.length], k = .30 * Math.min(1.35, Math.sqrt(g.a / 700)); // by day the signs only colour what is near them
     NEON.push([new THREE.Vector3(p[0] + ux * u - uz * 6, Math.min(24, g.y / g.a), p[1] + uz * u + ux * 6), new THREE.Vector3(c[0] * k, c[1] * k, c[2] * k)]);
   }
 }
@@ -68,12 +68,14 @@ float brush(vec3 p, vec3 n){ vec3 a=abs(n);
   vec2 q = a.y>max(a.x,a.z) ? p.xz : (a.x>a.z ? p.zy : p.xy);
   q = mat2(.82,.57,-.57,.82)*q;
   return pNoise(q*vec2(.9,4.2))*.62 + pNoise(q*vec2(3.3,12.)+7.)*.38 - .5; }
+// A sign by day. Dark and middle tones stay as they are; whatever is brighter bends towards a ceiling, so white is paper and not a lamp.
+vec3 daySign(vec3 c, float top){ float l=dot(c,vec3(.2126,.7152,.0722)), k=.13; return l<=k ? c : c*((k+(top-k)*(1.-exp((k-l)/(top-k))))/l); }
 vec3 skyColor(vec3 d){
   float h=clamp(d.y,0.,1.); float mu=max(dot(d,uSunDir),0.);
-  float w=max(d.x*-.5+.5,0.); // 1 toward the sunset
-  vec3 c=mix(mix(vec3(.25,.25,.40),vec3(.78,.42,.34),w*w),mix(vec3(.10,.17,.33),vec3(.24,.27,.46),w),smoothstep(0.,.30,h));
-  c=mix(c,vec3(.035,.075,.18),smoothstep(.22,.95,h));
-  return c + vec3(1.,.42,.20)*(pow(mu,5.)*.30+pow(mu,40.)*.45); }
+  float w=max(dot(d.xz,normalize(uSunDir.xz))*.5+.5,0.); // 1 toward the sun
+  vec3 c=mix(mix(vec3(.27,.38,.53),vec3(.50,.49,.50),w*w),mix(vec3(.14,.26,.46),vec3(.22,.32,.49),w),smoothstep(0.,.32,h));
+  c=mix(c,vec3(.050,.125,.300),smoothstep(.20,.95,h));
+  return c + vec3(1.,.62,.36)*(pow(mu,5.)*.10+pow(mu,40.)*.30); }
 float shafts(vec3 rd, float d, float mu){
   float D=min(d,280.), uo=uCam.z+uCam.x*${SHEAR.toFixed(5)}, ud=rd.z+rd.x*${SHEAR.toFixed(5)}, s=0.;
   ud = abs(ud)<1e-4 ? 1e-4 : ud;
@@ -83,35 +85,43 @@ float shafts(vec3 rd, float d, float mu){
 vec3 aerial(vec3 c, vec3 wp){
   vec3 rd=wp-uCam; float d=max(length(rd),.001); rd/=d; float mu=max(dot(rd,uSunDir),0.);
   float low=exp(-max(min(wp.y,uCam.y+60.),0.)*.006);
-  float f=1.-exp(-(d*.0011+d*d*.0000042)*low);
-  c=mix(c,mix(vec3(.17,.20,.33),vec3(.80,.42,.30),pow(mu,3.)*.85+.06),f);
-  return c+vec3(1.,.50,.30)*.20*shafts(rd,d,mu); }
+  float f=1.-exp(-(d*.0007+d*d*.0000034)*low);
+  c=mix(c,mix(vec3(.20,.28,.41),vec3(.62,.46,.36),pow(mu,3.)*.7+.05),f);
+  return c+vec3(1.,.80,.60)*.030*shafts(rd,d,mu); }
 `;
 
 const SKIN_GLSL = /* glsl */`
 #ifdef PAINT_SKIN
-uniform highp sampler2D uBones; attribute vec4 aSkin; attribute vec4 aA; attribute vec4 aB;
+uniform highp sampler2D uBones; attribute vec4 aSkin; attribute vec4 aSkin2; attribute vec4 aA; attribute vec4 aB; // aSkin2: weights and numbers of two more bones; a model without it reads as weightless there
 // Four rows of the animation lie side by side in one row of the texture, so a rig can have four times as many as a texture is high.
 mat4 pBone(float b,float row){ int r=int(row+.5), x=int(b+.5)*3+(r%4)*(textureSize(uBones,0).x/4), y=r/4;
   return transpose(mat4(texelFetch(uBones,ivec2(x,y),0),texelFetch(uBones,ivec2(x+1,y),0),texelFetch(uBones,ivec2(x+2,y),0),vec4(0.,0.,0.,1.))); }
 mat4 pPose(float b,vec4 a){ return pBone(b,a.x)*(1.-a.z)+pBone(b,a.y)*a.z; }
-mat4 pClip(vec4 a){ mat4 m=pPose(aSkin.x,a)*aSkin.z; if(aSkin.w>.001) m+=pPose(aSkin.y,a)*aSkin.w; return m; }
+mat4 pClip(vec4 a){ mat4 m=pPose(aSkin.x,a)*aSkin.z; if(aSkin.w>.001) m+=pPose(aSkin.y,a)*aSkin.w; if(aSkin2.x>.001) m+=pPose(aSkin2.z,a)*aSkin2.x; if(aSkin2.y>.001) m+=pPose(aSkin2.w,a)*aSkin2.y; return m; }
 mat4 pSkin(){ mat4 m=pClip(aA); if(aA.w>.001) m=m*(1.-aA.w)+pClip(aB)*aA.w; return m; }
 #endif
 `;
 
-// The one material. Reads vertex colour + `fx` (x = glow, y = gloss). Options: map, skin (bone texture), side, alphaTest.
-export function paint({ map = null, skin = null, side = THREE.FrontSide, alphaTest = 0 } = {}) {
+const NO_MORE = { aSkin2: [0, 0, 0, 0] };
+// The one material. Reads vertex colour + `fx` (x = glow, y = gloss). Options: map, skin (bone texture), side, alphaTest, coat (a table of colours: fauna/rig.js).
+export function paint({ map = null, skin = null, coat = null, side = THREE.FrontSide, alphaTest = 0 } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map, side, alphaTest });
-  if (skin) m.defines = { PAINT_SKIN: '' };
-  m.customProgramCacheKey = () => 'paint' + (skin ? 's' : '');
+  if (skin) { m.defines = { PAINT_SKIN: '' }; m.defaultAttributeValues = NO_MORE; } if (coat) m.defines = { ...m.defines, PAINT_COAT: '' };
+  m.customProgramCacheKey = () => 'paint' + (skin ? 's' : '') + (coat ? 'c' : '');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    if (skin) s.uniforms.uBones = { value: skin };
+    if (skin) s.uniforms.uBones = { value: skin }; if (coat) s.uniforms.uCoat = { value: coat };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec2 fx; varying vec2 vFx; varying vec3 vWp; varying vec3 vPp; varying vec3 vWn; varying vec3 vPn; varying float vStill;
-${SKIN_GLSL}`)
+${SKIN_GLSL}
+#ifdef PAINT_COAT
+uniform highp sampler2D uCoat; attribute float aZone; attribute float aCoat; // one row of the texture = one animal's coat, one column = one part of it
+#endif`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+#ifdef PAINT_COAT
+vColor.rgb *= texelFetch(uCoat, ivec2(int(aZone+.5),int(aCoat+.5)),0).rgb;
+#endif`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 #ifdef PAINT_SKIN
 mat4 skinM = pSkin(); objectNormal = mat3(skinM)*objectNormal;
@@ -159,8 +169,12 @@ wn *= faceDirection;
 #endif
 vec3 V = normalize(uCam-vWp); float dist = length(uCam-vWp);
 float br = brush(vPp,vPn)*(1.-smoothstep(20.,90.,dist));
-float lit = smoothstep(-.05,.65,dot(wn,uSunDir))*gSun;
+float lit = smoothstep(-.05,.85,dot(wn,uSunDir))*gSun;
+// Thin clouds pass: the sun on the street comes and goes, over a minute or so.
+if(lit>.01){ vec2 cq=(vWp.xz-uSunDir.xz*(vWp.y/uSunDir.y))*.0075+vec2(uTime*.016,-uTime*.007); lit*=mix(.55,1.,smoothstep(.30,.62,pNoise(cq)*.72+pNoise(cq*2.7+5.)*.28)); }
 vec3 alb = material.diffuseColor*(1.+br*.07);
+// Pale paint stays paint: whatever is nearly white gives back less than it could, so nothing in the street is as bright as the sky.
+float pale = dot(alb,vec3(.2126,.7152,.0722)); alb *= 1.-(.42+.24*step(.9,wn.y)*vStill)*smoothstep(.26,.95,pale);
 float wallish = 1.-step(.7,abs(wn.y));
 // Fine brick courses on warm masonry, close enough to read as brick.
 float warm = vStill*wallish*smoothstep(.05,.13,alb.r-alb.b)*(1.-smoothstep(.42,.60,alb.b))*step(vFx.x+vFx.y,.01)*smoothstep(5.5,7.,vWp.y)*(1.-smoothstep(22.,60.,dist));
@@ -171,13 +185,13 @@ if(warm>.01){
   alb*=1.+warm*fine*((bk-.5)*.16-joint*.20);
 }
 float up = wn.y*.5+.5;
-vec3 amb = mix(vec3(.17,.13,.17),vec3(.25,.35,.54),up);
-amb += vec3(.17,.08,.06)*max(-wn.x,0.);
-float canyon = mix(.80,1.10,smoothstep(0.,80.,vWp.y));
+vec3 amb = mix(vec3(.175,.150,.142),vec3(.250,.318,.420),up);
+amb += vec3(.10,.070,.045)*max(-dot(wn.xz,normalize(uSunDir.xz)),0.); // what the sunny side sends back
+float canyon = mix(.84,1.08,smoothstep(0.,80.,vWp.y));
 float contact = mix(1.,mix(.62,1.,smoothstep(0.,1.6,vWp.y)),step(abs(wn.y),.7));
 float ground = vStill*smoothstep(.92,.99,wn.y)*(1.-smoothstep(.30,.60,vWp.y))*step(vFx.x,.01);
 vec3 R = reflect(-V,wn), nFall, nBack, nStreak; neon(vWp,wn,R,max(vFx.y,ground),nFall,nBack,nStreak);
-vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*vec3(1.10,.56,.32)*lit*.75;
+vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*vec3(1.14,.93,.68)*lit*.94;
 #ifdef PAINT_SKIN
 // The signs behind someone catch the edge of their coat.
 outgoingLight += (alb*.7+.03)*nBack*smoothstep(.45,.95,1.-max(dot(V,wn),0.))*1.5;
@@ -185,7 +199,7 @@ outgoingLight += (alb*.7+.03)*nBack*smoothstep(.45,.95,1.-max(dot(V,wn),0.))*1.5
 if(ground>.01){
   float damp=smoothstep(.34,.72,pNoise(vWp.xz*.16)*.7+pNoise(vWp.xz*.63+9.)*.3), fg=.10+.90*pow(1.-max(dot(V,wn),0.),4.);
   outgoingLight*=1.-ground*damp*.16;
-  outgoingLight+=ground*mix(.16,1.,damp)*fg*(nStreak*1.15+skyColor(vec3(R.x,max(R.y,.02),R.z))*.16);
+  outgoingLight+=ground*mix(.16,1.,damp)*fg*(nStreak*.75+skyColor(vec3(R.x,max(R.y,.02),R.z))*.16);
 }
 if(vFx.y>.004){
   float fr=mix(.30,1.,pow(1.-max(dot(V,wn),0.),3.));
@@ -193,7 +207,10 @@ if(vFx.y>.004){
   outgoingLight=mix(outgoingLight,env,clamp(vFx.y*fr,0.,1.));
   outgoingLight+=vec3(1.1,.55,.30)*pow(max(dot(R,uSunDir),0.),70.)*gSun*vFx.y;
 }
-outgoingLight += material.diffuseColor*vFx.x;
+// A sign by day: its colours are there, its whites are paper and not a lamp.
+{ vec3 e = material.diffuseColor*vFx.x; e = daySign(e,.44);
+vec3 hue = material.diffuseColor/max(material.diffuseColor.r,.001); e *= 1.-.42*(1.-smoothstep(.06,.24,length(hue-vec3(1.,.62,.24))))*step(vFx.x,.99); // lamps left on indoors
+ outgoingLight = outgoingLight*(1.-.35*min(vFx.x,1.)) + e; }
 outgoingLight = aerial(outgoingLight,vWp);`);
   };
   return m;
@@ -202,7 +219,7 @@ outgoingLight = aerial(outgoingLight,vWp);`);
 // Matching depth material so baked-animation people cast correct shadows.
 export function skinDepth(skin) {
   const m = new THREE.MeshDepthMaterial();
-  m.defines = { ...(m.defines || {}), PAINT_SKIN: '' };
+  m.defines = { ...(m.defines || {}), PAINT_SKIN: '' }; m.defaultAttributeValues = NO_MORE;
   m.customProgramCacheKey = () => 'paintDepth';
   m.onBeforeCompile = (s) => {
     s.uniforms.uBones = { value: skin };
@@ -223,8 +240,8 @@ void main(){ vec3 d=normalize(vP-uCam); vec3 c=skyColor(d);
   float n=pNoise(q*vec2(.7,2.6)+uTime*.002)*.6+pNoise(q*vec2(1.9,7.)+3.)*.4;
   float cl=smoothstep(.46,.78,n)*smoothstep(.03,.22,d.y);
   float mu=max(dot(d,uSunDir),0.);
-  c=mix(c,mix(vec3(.15,.17,.30),vec3(.92,.42,.32),mu*mu),cl*.50);
-  c+=vec3(1.,.50,.30)*.10*shafts(d,280.,mu);
+  c=mix(c,mix(vec3(.40,.47,.58),vec3(.80,.66,.54),mu*mu),cl*.62);
+  c+=vec3(1.,.80,.60)*.02*shafts(d,280.,mu);
   gl_FragColor=vec4(c,1.); }`,
   });
   const s = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 20), m);
@@ -246,13 +263,14 @@ export function makeSun(scene, low) {
     l.shadow.bias = -0.0006; l.shadow.normalBias = nb; c.updateProjectionMatrix();
     l.updateMatrixWorld(); l.target.updateMatrixWorld();
   };
-  aim(city, 0, 60, 20, 330, 200, 130, 420, 900, 0.35);
+  aim(city, 0, 60, 20, 330, 270, 215, 420, 900, 0.35);
   city.shadow.autoUpdate = false; city.shadow.needsUpdate = true;
-  const W = low ? 38 : 52, step = (W * 2) / (low ? 1024 : 2048);
+  const W = low ? 26 : 34, step = (W * 2) / (low ? 1024 : 2048), R = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), T = SUN_DIR.clone().cross(R);
   return {
     follow(x, z) {
-      const sx = Math.round(x / 2) * 2, sz = Math.round(z / step / 16) * step * 16;
-      aim(near, sx, 0, sz, W, 34, 20, 130, 260, 0.05);
+      // It moves in whole texels of its own, so the edges of a shadow do not crawl when you walk.
+      const a = Math.round((x * R.x + z * R.z) / step / 16) * step * 16, b = Math.round((x * T.x + z * T.z) / step / 16) * step * 16, d = -(a * R.y + b * T.y) / SUN_DIR.y;
+      aim(near, a * R.x + b * T.x + d * SUN_DIR.x, a * R.y + b * T.y + d * SUN_DIR.y, a * R.z + b * T.z + d * SUN_DIR.z, W, W, W, 90, 180, 0.02); near.shadow.bias = -0.00012; near.shadow.radius = .8;
     },
   };
 }
@@ -260,7 +278,7 @@ export function makeSun(scene, low) {
 // Camera finish: soft contact shadows, a clean bloom round the neon, cool blacks, warm whites, fine moving grain.
 export function makePost(renderer, scene, camera, low) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-  const composer = new EffectComposer(renderer, rt);
+  const composer = new EffectComposer(renderer, rt); { const flat = composer.renderTarget1; flat.samples = 0; flat.depthBuffer = false; flat.depthTexture?.dispose(); flat.depthTexture = null; } // the city is drawn into the second one; the first only ever holds a finished picture
   composer.addPass(new RenderPass(scene, camera));
   // Contact shade. 1/depth is linear across any flat surface, so wherever the average of two opposite neighbours is nearer
   // than the point between them, the point sits in a corner. No noise, so nothing can stick to the screen.
@@ -288,7 +306,7 @@ void main(){
   const shadeRender = shade.render.bind(shade);
   shade.render = (r, write, read, dt, mask) => { const e = camera.projectionMatrix.elements; shade.uniforms.uProj.value.set(e[0] * .5, e[5] * .5); shade.uniforms.tDepth.value = read.depthTexture; shadeRender(r, write, read, dt, mask); };
   composer.addPass(shade);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.36, 0.62, 0.92);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.17, 0.60, 0.95);
   [[1, .97, .95], [1, .93, .92], [1, .87, .90], [.96, .80, .92], [.90, .74, .95]].forEach((c, i) => bloom.bloomTintColors[i].set(...c));
   composer.addPass(bloom);
   const grade = new ShaderPass({
@@ -298,10 +316,10 @@ void main(){
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
   vec3 c=max(texture2D(tDiffuse,vUv).rgb,0.);
-  vec2 q=(vUv-.5)*vec2(1.,.82); c*=1.-dot(q,q)*.45;
-  c*=1.05; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  vec2 q=(vUv-.5)*vec2(1.,.82); c*=1.-dot(q,q)*.38;
+  c*=.98; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
   float l=dot(c,vec3(.2126,.7152,.0722));
-  c=mix(vec3(l),c,1.10);
+  c=mix(vec3(l),c,1.13);
   c+=vec3(-.004,.002,.012)*(1.-smoothstep(0.,.35,l))+vec3(.012,.004,-.010)*smoothstep(.35,.9,l);
   c=clamp(c,0.,1.);
   c=mix(c*12.92,1.055*pow(max(c,vec3(.0001)),vec3(1./2.4))-.055,step(vec3(.0031308),c));
@@ -311,8 +329,10 @@ void main(){
   });
   composer.addPass(grade);
   return {
-    composer,
-    size(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); grade.uniforms.uRes.value.set(w * pr, h * pr); },
+    composer, share: 1, w: 4, h: 4, pr: 1,
+    size(w, h, pr) { this.w = w; this.h = h; this.pr = pr; composer.setPixelRatio(pr * this.share); composer.setSize(w, h); grade.uniforms.uRes.value.set(w * pr, h * pr); },
+    /** The city itself in fewer dots (share of the width). The last step still fills every dot of the screen, so nothing jumps. */
+    ease(share) { if (share !== this.share) { this.share = share; this.size(this.w, this.h, this.pr); } },
     render(t, dt) { grade.uniforms.uT.value = Math.floor(Math.random() * 977); composer.render(dt); },
   };
 }

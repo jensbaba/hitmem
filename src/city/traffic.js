@@ -14,7 +14,7 @@
 // }
 import * as THREE from 'three';
 import { PAL, paint } from '../style.js';
-import { Builder, rng } from '../kit.js';
+import { Builder, coarse, fresh, rng } from '../kit.js';
 import { STREETS, FAR_Z, CYCLE, groundY, westLine, eastLine } from '../layout.js';
 import { PEOPLE } from '../people.js';
 import { SPEC, VEHICLES, glowPatch, steeringWheel, wheelUnit } from './coach.js';
@@ -73,6 +73,7 @@ export function build(ctx) {
   const join = (...L) => { const b = new Builder(); for (const q of L) { if (!q) continue; for (const k of ['P', 'N', 'C', 'F']) { const a = q[k].out(); b[k].need(a.length); b[k].a.set(a, b[k].n); b[k].n += a.length; } const I = q.I.out(), base = b.count; b.I.need(I.length); for (let i = 0; i < I.length; i++) b.I.a[b.I.n++] = I[i] + base; b.count += q.count; } return b; };
   const all = [], G = {}, clear = paint(); clear.transparent = true; clear.opacity = .40; clear.depthWrite = false;
   for (const key of ORDER) { const g = G[key] = { whole: [false, true].map((lo) => mesh(KINDS[key].make(lo).geometry(), lo ? 320 : 72)), p: null }; all.push(...g.whole); }
+  for (const key of ORDER) { const g = G[key]; for (const cell of [.1, .2]) { const m = mesh(coarse(g.whole[1].geometry, cell), 320, 'traffic-far', paintMat, false); g.whole.push(m); all.push(m); } } // their shadows would fall outside the map that is drawn every frame
   const part = (b, cap, mat, shadow) => { if (!b || !b.count) return null; const m = mesh(b.geometry(), cap, 'traffic-part', mat, shadow); all.push(m); return m; };
   for (const key of ORDER) try {
     const q = KINDS[key].split(), n = CLOSE_MAX, M = q.mirror || [null, null];
@@ -231,7 +232,7 @@ export function build(ctx) {
     const idle = (c.moves && !c.loose || c.claimed) && d < CLOSE ? .0011 * Math.sin(t * 29 + c.seed) + .0007 * Math.sin(t * 47 + c.seed * 2) : 0;
     B.makeRotationFromEuler(E.set(c.pitch, c.yaw, c.roll)); B.elements[12] = c.x; B.elements[13] = c.y + idle; B.elements[14] = c.z;
     if (d < 130 && (c.moves || c.claimed)) lamp(c, d >= NEAR, t);
-    if (!p || d >= CLOSE && !(c.claimed && d < NEAR) || close.length >= CLOSE_MAX) { put(g.whole[d < NEAR ? 0 : 1], B); return; }
+    if (!p || d >= CLOSE && !(c.claimed && d < NEAR) || close.length >= CLOSE_MAX) { put(g.whole[d < NEAR ? 0 : d < 58 ? 1 : d < 110 ? 2 : 3], B); return; }
     c.near = true; close.push(c); const D = c.doors;
     if (D[0] + D[1] + D[2] < .004 && c.win < .01 && c.fold < .01) { put(p.shut, B); put(p.shutGlass, B); }
     else {
@@ -391,7 +392,7 @@ export function build(ctx) {
     tend(t, cam);
     for (const c of cars) { if (c.moves || c.claimed || c.loose) live(c, t, dt); if (c.claimed) draw(c, t, cam); } // the ones people sit in come first: there is not room for every car in pieces
     for (const c of cars) { if (!c.claimed) draw(c, t, cam); if (c.moves && !c.claimed && !c.loose && c.dist < 80 && (Math.abs(c.v) > .3 || c.horn && c.angry)) { c.mine = true; hazards.push(c); } }
-    for (const m of all) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = true; } if (lamps.count) lamps.instanceColor.needsUpdate = true;
+    for (const m of all) { m.visible = m.count > 0; if (m.visible) fresh(m.instanceMatrix, m.count); } if (lamps.count) lamps.instanceColor.needsUpdate = true;
   });
   /** A car somebody left in the street goes home when nobody is looking. */
   function home(c, t, cam) {

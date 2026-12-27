@@ -343,12 +343,12 @@ export const HAILERS = [];
 
 const TALK = ['talkA', 'talkB', 'talkC', 'talkD', 'talkE', 'talkE'], HEAR = ['listen', 'listen', 'nodAlong', 'nodAlong', 'stand2', 'stand3', 'stand4', 'foldArms', 'waitShift'], SEE = ['look', 'look2', 'look3', 'lookUp', 'lookUp'];
 /** First thing done at a stop of this kind (it has a beginning and an end), then what fills the rest of the time. */
-const LEAD = { shoe: ['tieShoe'], bag: ['checkBag'], lost: ['checkBag', 'patPockets', 'patPockets'], found: ['shrug', 'scratch'], tick: ['yawn', 'stretch', 'scratch', 'sneeze', 'neckRoll', 'fixHair', 'fixCoat'], greet: ['waveHi', 'waveHi', 'waveBig'], map: ['readMap'], snack: ['eatSnack'], drink: ['drink'], limber: ['limber'], hail: ['hail', 'hail2'], signs: ['pointSign', 'stretch', 'scratch', null, null, null] };
+const LEAD = { shoe: ['tieShoe'], bag: ['checkBag'], lost: ['checkBag', 'patPockets', 'patPockets'], found: ['shrug', 'scratch', 'a_giggle'], tick: ['yawn', 'stretch', 'scratch', 'sneeze', 'neckRoll', 'fixHair', 'fixCoat', 'a_fumble', 'a_sole', 'a_swat', 'a_count'], greet: ['waveHi', 'waveHi', 'waveBig', 'a_softWave'], map: ['readMap'], snack: ['eatSnack'], drink: ['drink'], limber: ['limber'], hail: ['hail', 'hail2'], signs: ['pointSign', 'stretch', 'scratch', null, null, null] };
 const FILL = {
-  light: ['stand', 'stand2', 'stand3', 'stand4', 'waitShift', 'waitShift', 'waitWatch', 'waitLight', 'waitLight', 'waitLight', 'waitHands', 'look2', 'tapFoot', 'tapFoot', 'rub', 'foldArms', 'yawn', 'scratch', 'checkBag', 'phoneCall', 'patPockets', 'neckRoll', 'fixHair', 'fixCoat', 'stampCold', 'nodAlong', 'drink'],
-  signs: ['look', 'look', 'look2', 'look3', 'lookUp', 'lookUp', 'photo', 'photo', 'lowPhoto', 'film', 'selfie', 'stand2', 'waitShift', 'waitHands', 'readMap', 'drink'],
-  shop: ['window', 'window', 'window', 'look2', 'stand3', 'foldArms', 'waitShift', 'fixHair', 'fixCoat', 'eatSnack'], lean: ['wallLean'], shoe: ['stand', 'stand2', 'waitShift'], bag: ['stand3', 'waitWatch', 'look2'], lost: ['waitShift', 'stand3', 'look2'], found: ['look2', 'waitShift', 'stand'],
-  tick: ['stand', 'stand2', 'waitShift'], greet: ['laugh', 'talkA', 'listen', 'talkC', 'stand2'], hail: ['hail', 'hail2', 'waitLight', 'tapFoot', 'waitWatch'], phone: ['phoneCall', 'phoneCall', 'phone'],
+  light: ['stand', 'stand2', 'stand3', 'stand4', 'waitShift', 'waitShift', 'waitWatch', 'waitLight', 'waitLight', 'waitLight', 'waitHands', 'look2', 'tapFoot', 'tapFoot', 'rub', 'foldArms', 'yawn', 'scratch', 'checkBag', 'phoneCall', 'patPockets', 'neckRoll', 'fixHair', 'fixCoat', 'stampCold', 'nodAlong', 'drink', 'a_count', 'a_swat', 'a_sole', 'a_peek'],
+  signs: ['a_wow', 'a_peek', 'look', 'look', 'look2', 'look3', 'lookUp', 'lookUp', 'photo', 'photo', 'lowPhoto', 'film', 'selfie', 'stand2', 'waitShift', 'waitHands', 'readMap', 'drink'],
+  shop: ['window', 'window', 'window', 'look2', 'stand3', 'foldArms', 'waitShift', 'fixHair', 'fixCoat', 'eatSnack', 'a_measure', 'a_peek'], lean: ['wallLean'], shoe: ['stand', 'stand2', 'waitShift'], bag: ['stand3', 'waitWatch', 'look2'], lost: ['waitShift', 'stand3', 'look2', 'a_whoMe', 'a_fumble'], found: ['look2', 'waitShift', 'stand'],
+  tick: ['stand', 'stand2', 'waitShift'], greet: ['laugh', 'talkA', 'listen', 'talkC', 'stand2', 'a_giggle'], hail: ['hail', 'hail2', 'waitLight', 'tapFoot', 'waitWatch'], phone: ['phoneCall', 'phoneCall', 'phone'],
   map: ['look2', 'look3', 'lookUp', 'scratch', 'waitShift'], snack: ['crumbs', 'crumbs', 'look2', 'stand2', 'waitShift'], drink: ['stand2', 'look2', 'waitShift', 'neckRoll'], limber: ['drink', 'neckRoll', 'stand2', 'stampCold'],
 };
 // Somebody with a cup or a stick has one hand less. They get a table of their own: what others do -> what they do instead, and as().at the end puts the right name on it.
@@ -634,12 +634,12 @@ function stander(person, C, home, list, trips, size, seed) {
 
 // [corners, how many go one way round, how many the other]. Busiest round 45th-46th and One Times Square.
 const routes = () => [
-  [block(WEST, EAST, -87, -7), 3, 2], [block(WEST, EAST, -73, 7), 1, 2], [block(WEST, EAST, -7, 87), 1, 1], [block(WEST, EAST, 7, 73), 1, 0],
-  [block(WEST, EAST, -167, -73), 1, 1], [block(WEST, EAST, -233, -153), 1, 0], [block(WEST, EAST, 87, 167), 1, 1], [block(WEST, EAST, 153, 228), 1, 1],
-  [block(EAST, BE, 87, 153), 1, 1], [block(EAST, MIDS, 167, 228), 2, 1], [block(MIDS, BE, 167, 228), 0, 1], [block(MIDS, BE, 87, 153), 1, 0],
-  [block(BW, WEST, -153, -87), 1, 1], [block(MIDN, WEST, -153, -87), 1, 0], [block(BW, MIDN, -233, -167), 1, 0],
-  [side(45, WEST, -94.5), 1, 1], [side(46, WEST, -94.5), 1, 0], [side(47, WEST, -94.5), 0, 1], [side(44, WEST, -94.5), 1, 0],
-  [side(45, EAST, 100), 1, 0], [side(46, EAST, 100), 0, 1], [side(44, BE, 100), 1, 0], [side(43, BE, 100), 0, 1],
+  [block(WEST, EAST, -87, -7), 5, 4], [block(WEST, EAST, -73, 7), 3, 4], [block(WEST, EAST, -7, 87), 3, 3], [block(WEST, EAST, 7, 73), 3, 2],
+  [block(WEST, EAST, -167, -73), 2, 2], [block(WEST, EAST, -233, -153), 2, 1], [block(WEST, EAST, 87, 167), 2, 2], [block(WEST, EAST, 153, 228), 2, 2],
+  [block(EAST, BE, 87, 153), 2, 2], [block(EAST, MIDS, 167, 228), 3, 2], [block(MIDS, BE, 167, 228), 1, 2], [block(MIDS, BE, 87, 153), 2, 1],
+  [block(BW, WEST, -153, -87), 2, 2], [block(MIDN, WEST, -153, -87), 2, 1], [block(BW, MIDN, -233, -167), 2, 1],
+  [side(45, WEST, -94.5), 2, 2], [side(46, WEST, -94.5), 2, 1], [side(47, WEST, -94.5), 1, 2], [side(44, WEST, -94.5), 2, 1],
+  [side(45, EAST, 100), 2, 1], [side(46, EAST, 100), 1, 2], [side(44, BE, 100), 2, 1], [side(43, BE, 100), 1, 2],
 ];
 
 /** Where people go running: blocks with no crossing in them. */
@@ -747,7 +747,7 @@ export function buildWalkers({ low = false } = {}) {
 
   // Thin evenly down to the head count this machine should carry; who belongs together stays together.
   const thin = (U, n) => { let all = 0, owed = 0, had = 0; for (const u of U) all += u.list.length; if (all <= n) return U; return U.filter((u) => { const c = u.list.length; owed += c * n / all; if (owed < c * .5 || had + c > n) return false; owed -= c; had += c; return true; }); };
-  const flat = (U) => U.flatMap((u) => u.list), stay = flat(thin(still, low ? 32 : 76)), go = thin(units, (low ? 100 : 212) - stay.length);
+  const flat = (U) => U.flatMap((u) => u.list), stay = flat(thin(still, low ? 38 : 100)), go = thin(units, (low ? 130 : 380) - stay.length);
   if (!low || !HAILERS.length) { HAILERS.length = 0; for (const u of go) HAILERS.push(...u.hails); }
   return [...flat(go), ...stay];
 }

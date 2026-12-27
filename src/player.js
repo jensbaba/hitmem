@@ -3,7 +3,7 @@ import { groundY, BOUNDS } from './layout.js';
 
 const WALK = 2.0, RUN = 5.2, EYE = 1.66, R = 0.32;
 const MOVE = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
-const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press' };
+const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press', KeyT: 'mark', KeyM: 'sound' };
 const MORE = { KeyE: 'car', KeyF: 'car', KeyC: 'view', KeyV: 'view' }; // the same key may mean something else beside or inside a car
 
 export class Player {
@@ -11,7 +11,7 @@ export class Player {
     this.cam = camera; this.dom = dom; this.col = col; this.movers = movers; this.on = false;
     this.x = -17; this.z = -88.7; this.y = groundY(this.x, this.z); this.yaw = Math.PI; this.pitch = 0.08; this.vx = 0; this.vz = 0; this.bob = 0; this.speed = 0;
     this.keys = new Set(); this.stick = null; this.look = null; this.drag = false; this.p = { x: 0, z: 0 };
-    /** act(name, down): 'fire' | 'draw' | 'reload' | 'picture' | 'press' | 'car' | 'view' */
+    /** act(name, down): 'fire' | 'draw' | 'reload' | 'picture' | 'press' | 'car' | 'view' | 'mark' | 'sound' */
     this.act = null;
     this.fend = null;     // (p, y): keeps you out of other people
     this.still = false;   // feet are held
@@ -40,11 +40,11 @@ export class Player {
     // Mouse buttons: `mousedown` also reports the second button of two pressed together, `pointerdown` does not.
     dom.addEventListener('mousedown', (e) => {
       if (!this.on || performance.now() - this.touched < 900) return; const had = locked(); this.drag = true; this.moved = 0; if (!had) this.lock();
-      if (e.button === 2) this.press('draw', true); else if (e.button === 0 && had) this.press('fire', true);
+      if (e.button === 2) this.press('draw', true); else if (e.button === 1) { e.preventDefault(); this.press('mark', true); } else if (e.button === 0 && had) this.press('fire', true);
     });
     addEventListener('mouseup', (e) => {
       if (performance.now() - this.touched < 900) return;
-      if (e.button === 2) this.press('draw', false);
+      if (e.button === 2) this.press('draw', false); if (e.button === 1) this.press('mark', false);
       if (e.button === 0) { if (this.on && this.noLock && this.drag && this.moved < 5) this.press('fire', true); this.press('fire', false); } // without a caught pointer a drag looks around and a click fires
       if (!e.buttons) this.drag = false;
     });

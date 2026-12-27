@@ -35,6 +35,10 @@
 //      only avoid buildings. Draw everything actors() pushes with the crowd, after the walkers; crowd.draw must honour w.over and out.s.
 //      brain.target is itself a walker: `hit === brain.target` when it is shot. pickTarget(seed, round) gives its kind to the briefing.
 //      brain.dispose() at the end of the round (gives the borrowed walkers back)
+//      brain.ask(t, me) -> { seen, ago, x, z } | { killer:true } | null     you hold up the picture in front of somebody; they answer with their hands
+//
+// THE HUNT   the killer strikes on a rhythm (TUNE.hunt). One client plans each strike, the one with the lowest id that is awake in the street, and says so a moment
+//            ahead ('kil'); everybody plays it at the same time. brain.losses counts the victims, `limit` of them and the killer is gone.
 //
 // OUTPUT, intents:
 //      {type:'share', e:[type,...]}                   put on the net as the next event: [n, ...e]
@@ -49,7 +53,9 @@
 //      {type:'taken', kind:'cell'|'coffin'|'van', seed, ammo, vanSpot:[x,z,yaw], back:[x,z]}   abducted; back = where to return
 //      {type:'freed', how:'player'|'crowd', x, z}     the van is open
 //      {type:'cleared'}                               the police let you go
-//      {type:'target', what:'fled'|'down', by, x, z}  what happened to the target
+//      {type:'target', what:'fled'|'hurt'|'down'|'away', by, x, z}  what happened to the target
+//      {type:'strike', x, z}                          the killer shot somebody there
+//      {type:'lost', n, by}                           victims so far
 //      {type:'wrong', x, z}                           you shot someone who had nothing to do with it
 //      {type:'mood', stage}                           for the music
 //
@@ -64,6 +70,7 @@ import { LEAN } from '../style.js';
 import { PEOPLE } from '../people.js';
 import { buildWalkers, dice, fallen, holding, kin, Tour, walkGrid } from '../paths.js';
 import { LOOKS } from './looks.js';
+import { Bumps } from './bumps.js';
 import { HIDEOUTS, hideoutOf } from '../city/hideout.js';
 
 // ---------------------------------------------------------------------------------------------------------
@@ -98,7 +105,14 @@ export const TUNE = {
     slot: 48, habit: .62, hold: [4, 8],              // one possible habit per slot, seconds it lasts
     see: 14, cone: .25, drawn: .85, stare: .15, rush: .4, calm: .12, // noticing: range, front cone (cosine), suspicion per second, loss
     hear: 42, rate: 3.3, run: [5, 9], hide: [6, 14], catchUp: .4,    // fleeing: warp of the walking pace, then rejoin
-    armed: .38, dmg: .5, aim: .5, first: 1.7, gap: 1.1, shots: 2,
+    armed: 1, fight: .6, dmg: .5, aim: .5, first: 1.7, gap: 1.1, shots: 2, // fight: how often a cornered killer shoots before running
+  },
+  // THE HUNT. The killer takes people out of the crowd; at `limit` victims the round is lost. A passer-by shot by a player counts as well.
+  hunt: {
+    limit: 5, first: 42, gap: 58, quicker: .95, least: .7, // seconds to the first strike and between strikes; every round a little quicker, down to `least`
+    draw: .85, after: .95, reach: [1.3, 7], wide: 14, patience: 10, last: 26, // gun out, gun away; how far the victim may be; how far after `patience` seconds without one, and after three times that
+    hits: 2, slower: .82, head: 1.5,                      // shots that bring the killer down (one above `head` metres is enough), pace with a wound
+    sight: 30, remember: 75, near: 3.6,                   // witnesses: how far they see, how long they know it, how close you stand to ask
   },
   grab: { chase: 4.6, speed: 3.6, reach: .95, dur: 3.4, presses: [7, 9, 10, 11] }, // running (5.2) outpaces a grab, walking does not
   captive: { coffinAmmo: 5, luckAfter: 45, luckEvery: 12, luck: [.34, .16, .12, .1], refresh: 9 }, // van: the crowd may open it
@@ -172,7 +186,7 @@ export function pickTarget(seed, round = 0) {
 }
 
 function dress(role, rnd, not) {
-  const want = TAGGED[role] || [], special = Object.keys(PEOPLE).filter((k) => !ordinary(k) && !/^(stray|reaper|raccoon):/.test(k) && want.some((w) => k.toLowerCase().includes(w))).sort(); if (special.length) return special[Math.floor(rnd() * special.length) % special.length];
+  const want = TAGGED[role] || [], special = Object.keys(PEOPLE).filter((k) => !ordinary(k) && !/^(stray|reaper|raccoon|act):/.test(k) && want.some((w) => k.toLowerCase().includes(w))).sort(); if (special.length) return special[Math.floor(rnd() * special.length) % special.length];
   const all = kinds(role === 'police').filter((k) => k !== not); let best = [], top = 0;
   for (const k of all) { const g = tagsOf(k).join(' ').toLowerCase(); let s = 0; want.forEach((w, i) => { if (g.includes(w)) s += want.length - i; }); if (s > top) { top = s; best = [k]; } else if (s === top) best.push(k); }
   const from = best.length ? best : all.length ? all : kinds(); return from[Math.floor(rnd() * from.length) % from.length];
@@ -200,6 +214,7 @@ const routeBook = () => {
 
 const T_WALK = 0, T_RUN = 1, T_HIDE = 2, T_AIM = 3, T_WAIT = 4;
 
+const STRIKES = { first: TUNE.hunt.draw, gap: 9, shots: 1 };
 class Target {
   constructor(seed, kind) {
     const rnd = rng(hash(seed, 'route')), same = routeBook().filter((w) => baseOf(w.person) === baseOf(kind)), list = same.length ? same : routeBook();
@@ -207,7 +222,7 @@ class Target {
     const own = ['phone', 'look', 'film', 'waitWatch', 'waitHands', 'point', 'phoneCall', 'photo', 'selfie', 'lookUp', 'checkBag', 'tieShoe', 'foldArms', 'pointSign', 'stretch', 'yawn', 'rub', 'tapFoot'].filter((c) => PEOPLE[kind].clips[c]); this.habits = []; while (own.length && this.habits.length < 5) this.habits.push(own.splice(Math.floor(rnd() * own.length), 1)[0]);
     if (!this.habits.length) this.habits.push(clipFor(kind, 'look'));
     this.armed = rnd() < TUNE.target.armed; this.nerve = rnd(); // both only show in how they react
-    this.scares = []; this.dead = null; this.grid = null; this.eye = { x: 0, y: 0, z: 0 }; this.eyeK = 0; this.kind = kind; this.slot = null; this.px = 0; this.pz = 0; this.pyaw = 0; this.err = null;
+    this.scares = []; this.dead = null; this.hits = []; this.grid = null; this.eye = { x: 0, y: 0, z: 0 }; this.eyeK = 0; this.kind = kind; this.slot = null; this.px = 0; this.pz = 0; this.pyaw = 0; this.err = null;
     this.run = clipFor(kind, 'run'); this.stride = this.run === 'run' ? runStride(kind) : strideOf(kind, this.run); this.o = {}; this.h = {}; this.c = { n: '', p: 0 };
   }
   where(tau, o) { o.y = CURB; o.mix = 0; o.clip2 = null; this.base.at(clockAt(tau), o); return o; }
@@ -243,8 +258,8 @@ class Target {
 
   /** Works out, once, how a scare plays: aim, run along the own route, hide, find the way back into the rhythm of the city. */
   plan(s, n) {
-    const F = TUNE.target, r = rng(hash(this.seed, 'scare', s.from, r2(s.t0))), runT = span(r, F.run), hideT = span(r, F.hide) * (s.mode === 'freeze' ? .8 : 1), aimT = F.first + F.gap * (F.shots - 1) + .7;
-    const V = F.rate * 1.3, trial = s.from === '?', lag = [this.lagOf(s.t0, n)], code = [], from = [0], prev = [T_WALK], dist = [0], a = this.o, b = this.h; let stage = s.mode === 'shoot' ? T_AIM : s.mode === 'freeze' ? T_HIDE : T_RUN, u = 0, last = -1, brk = -1; s.settled = 0; s.brk = undefined;
+    const F = TUNE.target, r = rng(hash(this.seed, 'scare', s.from, r2(s.t0))), runT = span(r, F.run), hideT = span(r, F.hide) * (s.mode === 'freeze' ? .8 : 1), aimT = s.mode === 'strike' ? TUNE.hunt.draw + TUNE.hunt.after : F.first + F.gap * (F.shots - 1) + .7;
+    const V = F.rate * 1.3 * (this.hits.length ? TUNE.hunt.slower : 1), trial = s.from === '?', lag = [this.lagOf(s.t0, n)], code = [], from = [0], prev = [T_WALK], dist = [0], a = this.o, b = this.h; let stage = s.mode === 'shoot' || s.mode === 'strike' ? T_AIM : s.mode === 'freeze' ? T_HIDE : T_RUN, u = 0, last = -1, brk = -1; s.settled = 0; s.brk = undefined;
     for (let j = 0; j < 2400; j++) {
       if (trial && stage === T_WALK) break;
       const t = s.t0 + j * STEP, L = lag[j]; let N = L, c = stage, over = false;
@@ -260,16 +275,16 @@ class Target {
       }
       dist.push(dist[j] + (c === T_RUN ? Math.hypot(b.x - a.x, b.z - a.z) : 0));
       lag.push(N); code.push(c); if (c !== last) { from[j] = j; prev[j] = last < 0 ? T_WALK : last; } last = c; from.push(from[j]); prev.push(prev[j]); u += STEP;
-      if (over) { if (stage === T_AIM) stage = T_RUN; else if (stage === T_RUN) stage = T_HIDE; else { stage = T_WALK; } if (stage === T_HIDE) s.settled = (j + 1) * STEP; u = 0; }
+      if (over) { if (stage === T_AIM) { stage = s.mode === 'strike' ? T_WALK : T_RUN; if (stage === T_WALK) s.settled = (j + 1) * STEP; } else if (stage === T_RUN) stage = T_HIDE; else { stage = T_WALK; } if (stage === T_HIDE) s.settled = (j + 1) * STEP; u = 0; }
     }
     s.lag = lag; s.dist = dist; s.code = code; s.from0 = from; s.prev = prev; s.end = (lag.length - 1) * STEP; return s;
   }
-  /** A scare: mode 'run' | 'freeze' | 'shoot', dir +1 or -1 along the route. Any order of arrival gives the same result. */
+  /** A scare: mode 'run' | 'freeze' | 'shoot' | 'strike' (a shot at somebody in the crowd, then on as if nothing happened; anything else breaks it off), dir +1 or -1 along the route. Any order of arrival gives the same result. */
   scare(t0, mode, dir, x, z, from, now) {
     if (this.scares.some((s) => s.from === from && Math.abs(since(s.t0, t0)) < .02)) return false;
     const old = { x: 0, z: 0 }; if (now !== undefined) { this.at(now, this.o2 || (this.o2 = {})); old.x = this.o2.x; old.z = this.o2.z; }
     const raw = (this.raw || (this.raw = [])); raw.push({ t0, mode, dir, x, z, from }); raw.sort((a, b) => since(a.t0, b.t0) || (a.from < b.from ? -1 : 1)); if (raw.length > 40) raw.shift();
-    this.scares = []; for (const s of raw) { const p = this.scares[this.scares.length - 1]; if (p) { const u = since(s.t0, p.t0); if (u < p.settled + 1.5) continue; } s.lag = null; this.plan(s, this.scares.length); this.scares.push(s); }
+    this.scares = []; for (const s of raw) { const p = this.scares[this.scares.length - 1]; if (p) { const u = since(s.t0, p.t0); if (u < p.settled + 1.5 && !(p.mode === 'strike' && s.mode !== 'strike')) continue; } s.lag = null; this.plan(s, this.scares.length); this.scares.push(s); }
     if (now !== undefined && since(now, t0) > .3) { this.err = null; this.at(now, this.o2); const ex = old.x - this.o2.x, ez = old.z - this.o2.z; if (Math.hypot(ex, ez) < 7 && clear(old.x, old.z, this.o2.x, this.o2.z)) this.err = { x: ex, z: ez, t: now }; }
     return true;
   }
@@ -284,7 +299,7 @@ class Target {
   shape(code, t, u, out, run) { // clip and phase for one part of the plan. Both come from the metres covered, so feet stay on the ground.
     const c = this.c;
     if (code === T_WALK) { c.n = out.clip; c.p = out.phase; } else if (code === T_RUN) { const n = this.runner || this.run; c.n = n; c.p = run / ((PEOPLE[this.person].clips[n].stride || this.stride) * (out.s || 1)); }
-    else if (code === T_AIM) { const F = TUNE.target, k = u - F.first, i = Math.floor(k / F.gap), v = k - i * F.gap; c.n = clipFor(this.person, k >= 0 && i < F.shots && v < .55 ? 'fire' : 'aim'); c.p = c.n === 'fire' ? v / clipDur(this.person, c.n) : u / clipDur(this.person, c.n); }
+    else if (code === T_AIM) { const F = this.strikes ? STRIKES : TUNE.target, k = u - F.first, i = Math.floor(k / F.gap), v = k - i * F.gap; c.n = clipFor(this.person, k >= 0 && i < F.shots && v < .55 ? 'fire' : 'aim'); c.p = c.n === 'fire' ? v / clipDur(this.person, c.n) : u / clipDur(this.person, c.n); }
     else { c.n = code === T_HIDE ? kin(PEOPLE[this.person].clips, clipFor(this.person, 'cower'), this.luck || 0) : clipFor(this.person, 'look'); c.p = u / clipDur(this.person, c.n); }
     return c;
   }
@@ -300,7 +315,7 @@ class Target {
       const h = this.h; h.w = 0; const lag = this.habitLag(t, h); this.where(t - lag, out);
       if (h.w > 0) { const c = clipFor(this.person, h.clip); out.clip2 = c; out.phase2 = h.u / clipDur(this.person, c); out.mix = h.w; out.yaw += h.turn * h.w; out.gazeK *= 1 - h.w; if (h.w > .1) out.pin = false; }
     } else {
-      const u = since(t, s.t0), i = Math.min(s.code.length - 1, Math.floor(u / STEP)), f = Math.min(1, u / STEP - i), code = s.code[i], was = s.prev[i], w = smooth((u - s.from0[i] * STEP) / .32);
+      this.strikes = s.mode === 'strike'; const u = since(t, s.t0), i = Math.min(s.code.length - 1, Math.floor(u / STEP)), f = Math.min(1, u / STEP - i), code = s.code[i], was = s.prev[i], w = smooth((u - s.from0[i] * STEP) / .32);
       this.where(t - (s.lag[i] + (s.lag[i + 1] - s.lag[i]) * f), out); const back = s.dir < 0, off = (c) => (back && (c === T_RUN || c === T_HIDE) && s.mode !== 'freeze' ? Math.PI : 0), day = this.base.day;
       if (s.luck === undefined) { s.luck = dice(s.t0, s.x, s.z); s.runner = kin(PEOPLE[this.person].clips, 'runPanic', s.luck); if (!(s.runner in PEOPLE[this.person].clips)) s.runner = this.run; } this.luck = s.luck; this.runner = s.runner;
       if (code !== T_WALK) { out.pin = false; out.gazeK = 0; }
@@ -316,6 +331,7 @@ class Target {
       out.clip = n; out.phase = p; out.yaw = yaw;
     }
     if (this.err) { const k = 1 - smooth(since(t, this.err.t) / 1.2); if (k <= 0) this.err = null; else { out.x += this.err.x * k; out.z += this.err.z * k; } }
+    const h = this.hits.length ? since(t, this.hits[this.hits.length - 1].t) : -1; if (h >= 0 && h < .8) { out.clip2 = clipFor(this.person, 'hurt'); out.phase2 = h / clipDur(this.person, out.clip2); out.mix = smooth(h / .08) * smooth((.8 - h) / .4) * .85; }
     if (this.eyeK > .05) { out.gaze = this.eye; out.gazeK = this.eyeK; } // someone is watching: it shows before anything happens
   }
 }
@@ -648,9 +664,10 @@ export class Brain {
     if (collide) this.collide = collide; else { this.collide = new Collide(); for (const b of Object.values(BUILDINGS)) this.collide.poly(b.poly); }
     this.grid = walkGrid(this.collide); this.grid.reset(); this.shy = new Map(); this.pose = null; this.target = new Target(this.seed, pickTarget(seed, round)); this.target.grid = this.grid; this.id = null; this.n = 1; this.dt = 0; this.rnd = null;
     this.threats = []; this.intents = []; this.out = []; this.wait = []; this.over = new Set(); this.freedAt = new Map(); this.fails = 0; this.dealt = 0; this.players = []; this.queue = []; this.heard = new Map(); this.captives = new Map(); this.bends = new Map(); this.changed = []; this.recent = [];
-    this.stage = 'calm'; this.stageT = null; this.stageLen = 0; this.pressure = 0; this.tension = 0; this.heat = 0; this.hp = 1; this.begun = null; this.nextLife = 0; this.count = 0;
+    this.bumps = new Bumps(this, { Actor, clipFor, clipDur, clear, since, clockAt, ordinary, r2 }); this.bumpsOff = false;
+    this.stage = 'calm'; this.stageT = null; this.stageLen = 0; this.pressure = 0; this.tension = 0; this.heat = 0; this.hp = 1; this.begun = null; this.nextLife = 0; this.nextAct = null; this.lastActs = []; this.count = 0;
     this.lastHurt = null; this.lastStrike = null; this.vx = 0; this.vz = 0; this.ox = null; this.oz = null; this.wriggle = 0; this.crowd = 0; this.alone = false; this.stillFor = 0; this.toTarget = 99; this.suspicion = 0; this.noticed = false; this.cool = {}; this.senseT = 0; this.incidents = new Map(); this.told = new Map();
-    this.mood = { stage: 'calm', tension: 0, heat: 0, hp: 1 }; this.p = { x: 0, z: 0 }; this.o = {}; this.bag = []; this.wonT = 0;
+    this.round = round; this.strikes = []; this.losses = 0; this.away = false; this.trail = []; this.trailT = 0; this.tryT = null; this.idle = 0; this.mood = { stage: 'calm', tension: 0, heat: 0, hp: 1 }; this.p = { x: 0, z: 0 }; this.o = {}; this.bag = []; this.wonT = 0;
     this.clearOutfit(); if (happenings && happenings.reserve) happenings.reserve(this.target.person);
   }
   say(i) { this.out.push(i); } // also between ticks (shots, events from others): everything goes out with the next tick
@@ -666,7 +683,7 @@ export class Brain {
       if (w.person === kind && same.length) { this.changed.push([w, w.person]); w.person = same[i++ % same.length]; }
     }
   }
-  dispose() { for (const w of this.bends.keys()) w.over = null; this.bends.clear(); for (const [w, k] of this.changed) w.person = k; this.changed.length = 0; this.threats.length = 0; }
+  dispose() { this.bumps.dispose(); for (const w of this.bends.keys()) w.over = null; this.bends.clear(); for (const [w, k] of this.changed) w.person = k; this.changed.length = 0; this.threats.length = 0; }
 
   // ---- the crowd reacts -------------------------------------------------------------------------------
   bend(w, b) { this.bends.set(w, b); w.over = (t, out) => this.warp(w, b, t, out); }
@@ -679,16 +696,26 @@ export class Brain {
       out.x = b.x; out.z = b.z; out.y = groundY(b.x, b.z); const [f, e] = b.pair, d = clipDur(w.person, f); out.clip2 = null; out.mix = 0; out.hide = false; out.gazeK = 0; out.pin = u > d * .6; out.yaw += turnTo(out.yaw, b.lay) * smooth(u / d);
       if (u < d || e === f) { out.clip = f; out.phase = clamp(u / d, 0, 1); } else { out.clip = e; out.phase = (u - d) / clipDur(w.person, e); } return true;
     }
+    if (b.mode === 'row') return this.bumps.at(b.row, t, out); // steered by bumps.js for as long as it lasts
     if (u <= 0) return false;
     if (b.mode === 'dodge') { if (u > 5.5) { this.unbend(w); return false; } const k = smooth(u / .6) * (1 - smooth((u - 3) / 2.4)) * b.amp; out.x += b.nx * k; out.z += b.nz * k; out.pin = false; if ('jumpBack' in C && u < C.jumpBack.dur) { out.clip2 = 'jumpBack'; out.phase2 = u / C.jumpBack.dur; out.mix = smooth(u / .12) * smooth((C.jumpBack.dur - u) / .25); } return true; }
     if (b.mode === 'bump') { // a shoulder in the way: they sway, look after whoever that was, and some say what they think of it
       const c = b.clip in C ? b.clip : null, d = c ? C[c].dur : .3; if (u > d + b.stare) { if (b.cross) this.bend(w, { mode: 'startle', t0: clockAt(t), hold: 1.9, clip: 'angryArms' in C ? 'angryArms' : clipFor(w.person, 'argue'), turn: true, x: b.eye.x, z: b.eye.z, eye: b.eye }); else this.unbend(w); return false; }
       if (c && u < d) { out.clip2 = c; out.phase2 = u / d; out.mix = smooth(u / .1) * smooth((d - u) / .22); } out.gaze = b.eye; out.gazeK = .9 * smooth(u / .3) * smooth((d + b.stare - u) / .4); return true;
     }
+    if (b.mode === 'ask') { // they stop, look at the picture, and answer with their hands
+      if (b.under) { if (u > b.hold + .5) { this.bends.delete(w); w.over = null; if (b.was) this.bend(w, b.was); else w.over = b.under; return w.over(t, out); } b.under(t, out); if (this.bends.get(w) !== b) { this.bends.set(w, b); w.over = b.self; } } // somebody who was frightened looks up, answers, and is frightened again
+      else { const lag = ramp(u, .3) - 1.85 * ramp(u - b.hold, .5); if (lag <= 0) { if (u > b.hold) this.unbend(w); return false; } w.at(clockAt(t - lag), out); }
+      const k = smooth(u / .35) * (1 - smooth((u - b.hold) / .45)), q = smooth((u - b.turn) / .4); if (k <= 0) return true;
+      const a = clipFor(w.person, b.clip), l = 'listen' in C ? 'listen' : 'stand', pa = Math.max(0, u - b.turn) / clipDur(w.person, a), pl = u / clipDur(w.person, l), back = u > b.hold;
+      if (q <= 0) { out.clip2 = l; out.phase2 = pl; out.mix = k; } else { if (!back && u - b.turn < .45) { out.clip = l; out.phase = pl; } out.clip2 = a; out.phase2 = C[a].once ? Math.min(.999, pa) : pa; out.mix = back ? k : q; }
+      const me = Math.atan2(b.eye.x - out.x, b.eye.z - out.z), way = b.seen ? Math.atan2(b.x - out.x, b.z - out.z) : me; out.yaw += turnTo(out.yaw, me + turnTo(me, way) * q) * k; if (k > .1) out.pin = false; if (k > .3) w.holds = holding(out);
+      out.gaze = b.seen && q > .5 && (u - b.turn) % 1.7 < 1 ? b.far : b.eye; out.gazeK = k * .9; return true;
+    }
     if (b.mode === 'tour') { // off on their own feet, somewhere safer, and back into the rhythm of the city
       if (!b.tour) { const y = out.y; b.tour = this.excursion(w, b, out); out.y = y; if (!b.tour) { b.mode = 'startle'; b.clip = kin(C, clipFor(w.person, 'cower'), b.r); b.turn = false; } }
       if (b.tour) {
-        const T = b.tour.T, c = out.clip, p = out.phase, y = out.yaw; if (u >= T && !b.open) { this.unbend(w); return false; } if (b.open && u >= T) b.back = true; b.tour.at(u, out); w.holds = holding(out);
+        const T = b.tour.T, F = u < .3 && b.from, c = F ? F.clip : out.clip, p = F ? F.phase : out.phase, y = F ? F.yaw : out.yaw; if (u >= T && !b.open) { this.unbend(w); return false; } if (b.open && u >= T) b.back = true; b.tour.at(u, out); w.holds = holding(out);
         const k = u < .3 ? 1 - smooth(u / .3) : b.open ? 0 : 1 - smooth((T - u) / .45); if (k > 0) { out.clip2 = c; out.phase2 = p; out.mix = k; out.yaw += turnTo(out.yaw, y) * k; } return true;
       }
     }
@@ -714,6 +741,7 @@ export class Brain {
   /** A player's shot at T, with the rounded numbers everyone shares: the city runs first, whoever it leaves standing ducks here. */
   scatter(x, z, T, t) { if (this.happenings && this.happenings.onShot) this.happenings.onShot(x, z, T); this.startle(t, x, z); }
   startle(t, x, z, R = 24) {
+    this.bumps.shotAt(t, x, z);
     let i = 0, runs = 0;
     for (const w of this.walkers) {
       i++; if (w.x === undefined || this.bends.has(w) || w.over || !ordinary(w.person)) continue; const d = Math.hypot(w.x - x, w.z - z); if (d > R || inAve(w.x)) continue; const r = (Math.sin(w.x * 91.7 + w.z * 47.3 + t) + 1) / 2; if (r < d / R - .25) continue;
@@ -738,11 +766,12 @@ export class Brain {
       }
     }
   }
-  /** You walked into somebody. */
+  /** You walked into somebody: what they make of it is in bumps.js. */
   jostle(t, me) {
-    if (!(me.speed > 1.1) || me.state !== 'hunt') return; for (const w of this.walkers) {
-      if (w.x === undefined || Math.abs(w.x - me.x) > .62 || Math.abs(w.z - me.z) > .62 || this.bends.has(w) || w.over || !ordinary(w.person) || !w.body || w.body.pin) continue; const was = this.shy.get(w); if (was !== undefined && Math.abs(since(t, was)) < 9) continue; this.shy.set(w, t);
-      const o = this.o; o.hide = false; w.at(t, o, me); const side = Math.cos(o.yaw) * (me.x - w.x) - Math.sin(o.yaw) * (me.z - w.z), q = dice(t, w.x, w.z); this.bend(w, { mode: 'bump', t0: clockAt(t - .001), clip: side > 0 ? 'bumpL' : 'bumpR', stare: 1.2 + q * 1.8, cross: q > .68, eye: { x: me.x, y: 1.6, z: me.z } });
+    if (this.bumpsOff || !(me.speed > 1.1) || me.state !== 'hunt') return; for (const w of this.walkers) {
+      if (w.x === undefined || Math.abs(w.x - me.x) > .66 || Math.abs(w.z - me.z) > .66 || !ordinary(w.person)) continue; const b = this.bends.get(w); if (b && b.mode === 'row') { this.bumps.hit(t, w, me); continue; }
+      if (b && b.mode !== 'startle' && !(b.mode === 'tour' && b.from) || w.over && !b) continue; const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz) || 1; if (dx * (this.vx || 0) + dz * (this.vz || 0) < .35 * d * me.speed) continue; // they walked into you, or you only passed
+      const was = this.shy.get(w); if (was !== undefined && Math.abs(since(t, was)) < 3) continue; const o = this.o; o.hide = false; w.at(t, o, me); if (o.hide || /sit|lean|perch|cane|a_/i.test(o.clip) && w.body?.pin) continue; this.shy.set(w, t); if (b) { if (b.mode === 'tour') continue; this.unbend(w); } this.bumps.hit(t, w, me);
     }
   }
   /** Those standing on the line step aside. */
@@ -942,6 +971,12 @@ export class Brain {
     let best = null, top = 0, looked = 0; for (const id of this.bag) { const D = DECK[id]; if (!tones.includes(D.tone)) continue; const f = D.fit(this, me); if (f <= 0) continue; let same = false; for (const T of this.threats) if (T.id === id && T.phase < AFTER) same = true; if (same) continue; const s = f * (.7 + this.rnd() * .6) * (1 - looked * .07); if (s > top) { top = s; best = id; } if (++looked >= 5) break; }
     if (best) this.bag.splice(this.bag.indexOf(best), 1); return best;
   }
+  /** The street artists keep the player company: whenever none of them is at work or on the way nearby, somebody comes and starts. Shared like every other scene, so a party sees the same act. */
+  company(me, t) {
+    const H = this.happenings, A = H && H.acts; if (!A || !A.length || !H.trigger) return; if (this.nextAct === null) { this.nextAct = clockAt(t + 2); return; } if (since(t, this.nextAct) < 0) return; this.nextAct = clockAt(t + 12);
+    if (H.near(me.x, me.z, 38, t) > 0) return; const last = this.lastActs, L = A.filter((k) => !last.includes(k) && H.fits(k, me.x, me.z, 30)); if (!L.length) { last.length = Math.min(last.length, 2); return; } const type = L[Math.floor(this.rnd() * L.length)];
+    for (let i = 0; i < 14; i++) { const a = me.yaw + Math.PI + (this.rnd() - .5) * 3.2, d = 13 + this.rnd() * 14, x = r2(me.x + Math.sin(a) * d), z = r2(me.z + Math.cos(a) * d); if (!this.standable(x, z)) continue; const seed = hash(this.seed, this.id, 'act', ++this.count), when = r2(clockAt(t + 1)), s = H.trigger(type, x, z, when, seed, 26); if (!s) { this.nextAct = clockAt(t + 2); return; } this.share('hp', type, x, z, when, seed); last.push(type); if (last.length > 6) last.shift(); this.nextAct = clockAt(t + 40); return; }
+  }
   life(me, t) { // something small nearby: by turns the city's own events and people from the crowd
     const H = this.happenings, list = H && (H.types || H.TYPES || H.constructor.TYPES), types = list ? (Array.isArray(list) ? list : Object.keys(list)) : [];
     if (types.length && H.trigger && this.rnd() < .5) { const type = types[Math.floor(this.rnd() * types.length)]; for (let i = 0; i < 16; i++) { const a = me.yaw + Math.PI + (this.rnd() - .5) * 2.6, d = 16 + this.rnd() * 16, x = me.x + Math.sin(a) * d, z = me.z + Math.cos(a) * d; if (!this.standable(x, z) || !clear(me.x, me.z, x, z)) continue; const seed = hash(this.seed, this.id, 'city', ++this.count), when = r2(clockAt(t + 1)); H.trigger(type, r2(x), r2(z), when, seed); this.share('hp', type, r2(x), r2(z), when, seed); return; } }
@@ -951,7 +986,7 @@ export class Brain {
   busy(all = false) { let n = 0; for (const T of this.threats) if (T.phase < AFTER && deadly(T) && (all || T.own)) n++; return n; }
 
   direct(t, dt, me) {
-    const M = TUNE.mood, mins = since(t, this.begun) / 60, u = since(t, this.stageT), F = TUNE.fair; if (since(t, this.begun) < M.grace) return;
+    const M = TUNE.mood, mins = since(t, this.begun) / 60, u = since(t, this.stageT), F = TUNE.fair; this.company(me, t); if (since(t, this.begun) < M.grace) return;
     let room = this.busy(true) < F.lethal[this.n - 1] && this.hp > 0;
     // Reactions to what you do, whatever the mood
     if (me.drawn && this.crowd >= 3 && this.cooled('witness', t, TUNE.react.witness) && this.cooled('police', t, 30)) { this.cool.witness = t; this.deal('witness', t); }
@@ -974,9 +1009,56 @@ export class Brain {
     if ((this.stage === 'calm' || this.stage === 'build') && since(t, this.nextLife) > 0) { this.nextLife = clockAt(t + span(this.rnd, this.stage === 'calm' ? M.ambientCalm : M.ambientBuild)); if (!this.threats.some((T) => T.own && T.phase < AFTER)) this.life(me, t); }
   }
 
+  // ---- the hunt ---------------------------------------------------------------------------------------------
+  /** One more victim. The others' counts come with every message (play.js), so a missed event does no harm. */
+  lose(by, n = this.losses + 1) { if (n <= this.losses || this.target.dead || this.away) return; this.losses = Math.min(TUNE.hunt.limit, n); this.say({ type: 'lost', n: this.losses, by }); if (this.losses >= TUNE.hunt.limit) { this.away = true; this.say({ type: 'target', what: 'away', by, x: this.target.px, z: this.target.pz }); this.standDown(this.now); } }
+  /** The next strike is planned by one player only: of those awake in the street, the one with the lowest id. */
+  leads() { for (const P of this.players) if (P !== this.me && !P.brief && P.key < this.id) return false; return true; }
+  gap() { const H = TUNE.hunt; return Math.max(H.least, H.quicker ** this.round); }
+  plot(t) {
+    const Q = this.target, H = TUNE.hunt, last = this.strikes[this.strikes.length - 1], due = last ? clockAt(last.hit + H.gap * this.gap()) : clockAt(this.begun + H.first), late = since(t, due) - this.idle; if (late < 0 || !this.leads() || (this.tryT !== null && since(t, this.tryT) < .4)) return; this.tryT = t;
+    const s = Q.active(t); if (s && (since(t, s.t0) < s.settled + 1.6 || s.code[Math.min(s.code.length - 1, Math.floor(since(t, s.t0) / STEP))] !== T_WALK) || isRoad(Q.px, Q.pz)) return; const h = {}; if (late < H.patience * 3 && (Q.habitLag(t, h) > 0 && h.w > 0 || Q.habitLag(t + 1.2, h) > 0 && h.w > 0)) return;
+    const t0 = r2(clockAt(t + .9)), hit = clockAt(t0 + H.draw), o = this.o; o.hide = false; Q.at(t0, o); const qx = o.x, qz = o.z, qy = o.yaw, far = late > H.patience * 3 ? H.last : late > H.patience ? H.wide : H.reach[1]; if (isRoad(qx, qz)) return; let best = null, top = -1e9, bx = 0, bz = 0;
+    for (const w of this.walkers) {
+      if (w.x === undefined || this.bends.has(w) || w.over || !ordinary(w.person) || Math.abs(w.x - qx) > far + 3 || Math.abs(w.z - qz) > far + 3) continue; o.hide = false; w.at(hit, o); if (o.hide || isRoad(o.x, o.z)) continue;
+      const dx = o.x - qx, dz = o.z - qz, d = Math.hypot(dx, dz); if (d < H.reach[0] || d > far || !clear(qx, qz, o.x, o.z)) continue; const k = (Math.sin(qy) * dx + Math.cos(qy) * dz) / d - d * .12; if (k > top) { top = k; best = w; bx = r2(o.x); bz = r2(o.z); }
+    }
+    if (best && this.strike(t0, bx, bz, this.id, t)) this.share('kil', t0, bx, bz);
+  }
+  strike(t0, x, z, from, t) {
+    if (this.strikes.some((s) => Math.abs(since(s.t0, t0)) < 4)) return false; this.idle = 0; const Q = this.target; if (Q.dead || this.away) return false; Q.scare(t0, 'strike', 1, x, z, from, t);
+    const hit = clockAt(t0 + TUNE.hunt.draw); this.strikes.push({ t0, hit, x, z, w: this.whoWas(hit, x, z), done: false, told: 0 }); return true;
+  }
+  /** Strikes that are due, and the people who saw where the killer went. */
+  carryOut(t) {
+    const Q = this.target; for (const s of this.strikes) {
+      const u = since(t, s.hit); if (u < 0) continue;
+      if (!s.done) { s.done = true; const a = Q.active(s.hit); if (Q.dead || a && a.mode !== 'strike' || u > 8) { s.told = 9; continue; } // stopped in time
+        if (s.w && this.bends.get(s.w)?.mode !== 'fell') this.bend(s.w, { mode: 'fell', t0: s.hit, x: s.x, z: s.z }); this.say({ type: 'shot', x: Q.px + Math.sin(Q.pyaw) * .6, y: CURB + 1.36, z: Q.pz + Math.cos(Q.pyaw) * .6, tx: s.x, ty: CURB + 1.25, tz: s.z, at: null, mine: false, hit: true, by: 'target' });
+        this.scatter(s.x, s.z, s.hit, t); this.say({ type: 'strike', x: s.x, z: s.z }); this.lose(this.id); }
+      if (s.told < 3 && u > 4 + s.told * 3.5) { s.told++; if (!Q.dead) this.point(t, s); }
+    }
+  }
+  /** A bystander who still sees the killer points after them. */
+  point(t, s) {
+    const Q = this.target; let best = null, m = 30; for (const w of this.walkers) { if (w.x === undefined || this.bends.has(w) || w.over || !ordinary(w.person) || isRoad(w.x, w.z)) continue; const d = Math.hypot(w.x - s.x, w.z - s.z), e = Math.hypot(w.x - Q.px, w.z - Q.pz); if (d < m && e > 4 && e < 32 && clear(w.x, w.z, Q.px, Q.pz)) { m = d; best = w; } }
+    if (best) this.bend(best, { mode: 'ask', t0: clockAt(t), turn: .05, hold: 3.6, clip: 'point', seen: true, x: Q.px, z: Q.pz, eye: { x: s.x, y: .8, z: s.z }, far: { x: Q.px, y: 1.5, z: Q.pz } });
+  }
+  /** Able to answer: on their feet and not running. Fear is no reason to say nothing. */
+  calm(w, t) { if (!w.over) return true; const b = this.bends.get(w); if (b && b.mode !== 'startle' && b.mode !== 'tour') return false; const o = this.o, p = this.p; o.hide = false; w.at(t, o); w.over(t, o); if (o.hide) return false; p.x = o.x; p.z = o.z; const c = o.clip2 && o.mix > .5 ? o.clip2 : o.clip; if (/^(run|jog|fall|dead|hurt|trip|sit)/.test(c)) return false; w.at(clockAt(t + .4), o); if (!w.over) return true; w.over(clockAt(t + .4), o); return Math.hypot(o.x - p.x, o.z - p.z) < .15; }
+  /** You hold up the picture. Whoever stands before you looks at it and tells what they know: where they last saw the killer, if they did. */
+  ask(t, me) {
+    const H = TUNE.hunt, Q = this.target, o = this.o; if (Q.dead || this.away) return null; let best = null, top = .80; const look = (x, z) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d > H.near || d < .2 ? -1 : (-Math.sin(me.yaw) * dx - Math.cos(me.yaw) * dz) / d - d * .02; };
+    for (const w of this.walkers) { if (w.x === undefined || !ordinary(w.person) || isRoad(w.x, w.z)) continue; const k = look(w.x, w.z); if (k > top && this.calm(w, t) && clear(me.x, me.z, w.x, w.z)) { top = k; best = w; } }
+    if (look(Q.px, Q.pz) > top) { this.suspicion = 1; this.scareTarget(t, me); return { killer: true, x: Q.px, z: Q.pz }; } if (!best) return null;
+    let seen = null; for (let i = this.trail.length - 1; i >= 0 && !seen; i--) { const p = this.trail[i], ago = since(t, p.t); if (ago > H.remember) break; o.hide = false; best.at(p.t, o); if (!o.hide && Math.hypot(o.x - p.x, o.z - p.z) < H.sight && clear(o.x, o.z, p.x, p.z)) seen = { x: p.x, z: p.z, ago }; }
+    const C = PEOPLE[best.person].clips, no = dice(best.x, best.z, t) < .5 && 'a_noThanks' in C ? 'a_noThanks' : 'shrug', clip = seen ? 'point' : no; this.shy.set(best, t); const under = best.over || null, was = this.bends.get(best) || null, b = { mode: 'ask', under, was, t0: clockAt(t), turn: 1.1, hold: 1.1 + (seen ? 2.6 : Math.min(2.4, clipDur(best.person, clipFor(best.person, clip)))), clip, seen: !!seen, x: seen ? seen.x : me.x, z: seen ? seen.z : me.z, eye: { x: me.x, y: 1.45, z: me.z }, far: seen ? { x: seen.x, y: 1.5, z: seen.z } : null }; this.bend(best, b); b.self = best.over;
+    return { seen: !!seen, ago: seen ? seen.ago : 0, x: seen ? seen.x : 0, z: seen ? seen.z : 0, w: best };
+  }
+
   /** Does the target notice you? The one who scares it decides how, and tells the rest. */
   provoke(t, dt, me) {
-    const Q = this.target, F = TUNE.target, dx = me.x - Q.px, dz = me.z - Q.pz, d = this.toTarget = Math.hypot(dx, dz) || .01; if (Q.dead) return; const s = Q.active(t), busy = s && since(t, s.t0) < s.settled + 1.5; let up = 0;
+    const Q = this.target, F = TUNE.target, dx = me.x - Q.px, dz = me.z - Q.pz, d = this.toTarget = Math.hypot(dx, dz) || .01; if (Q.dead) return; const s = Q.active(t), busy = s && s.mode !== 'strike' && since(t, s.t0) < s.settled + 1.5; let up = 0;
     if (!busy && d < F.see && clear(me.x, me.z, Q.px, Q.pz)) { const front = (Math.sin(Q.pyaw) * dx + Math.cos(Q.pyaw) * dz) / d, mine = -(-Math.sin(me.yaw) * dx - Math.cos(me.yaw) * dz) / d; if (front > F.cone || d < 2.2) { if (me.drawn) up += F.drawn * (1.2 - d / F.see); if (mine > .995 && d < 9) up += F.stare; if (me.speed > 3.6 && mine > .8 && d < 8) up += F.rush; } }
     this.suspicion = clamp(this.suspicion + (up ? up * (.7 + Q.nerve * .6) : -F.calm) * dt, 0, 1); if (this.suspicion > .5 && !this.noticed) { this.noticed = true; this.say({ type: 'warn', kind: 'noticed', level: .4, x: Q.px, y: CURB + 1.6, z: Q.pz, key: 'target' }); } else if (this.suspicion < .2) this.noticed = false;
     if (this.suspicion >= 1) this.scareTarget(t, me);
@@ -984,7 +1066,7 @@ export class Brain {
   }
   targetFires(s, P, t) { const Q = this.target, F = TUNE.target; if (Q.dead) return; Q.holds = 'pistol'; const T = this.fakeT || (this.fakeT = { own: false, who: null }); T.own = s.from === this.id; T.who = s.from; this.fireFrom(T, Q.px + Math.sin(Q.pyaw) * .6, CURB + 1.36, Q.pz + Math.cos(Q.pyaw) * .6, P, t, { dmg: F.dmg, aim: F.aim }, 'target'); }
   scareTarget(t, me, shot = false) {
-    const Q = this.target; if (Q.dead) return; const s = Q.active(t); if (s && since(t, s.t0) < s.settled + 1.5) return; this.suspicion = 0; const [dir, gain] = Q.escape(t, me.x, me.z); let mode = gain < 6 ? 'freeze' : 'run'; if (Q.armed && this.toTarget > 4 && this.toTarget < 22 && (me.drawn || shot) && since(t, this.begun) > TUNE.mood.grace && this.mayStrike(t)) mode = 'shoot';
+    const Q = this.target; if (Q.dead) return; const s = Q.active(t); if (s && s.mode !== 'strike' && since(t, s.t0) < s.settled + 1.5) return; this.suspicion = 0; const [dir, gain] = Q.escape(t, me.x, me.z); let mode = gain < 6 ? 'freeze' : 'run'; if (Q.armed && this.rnd() < TUNE.target.fight && this.toTarget > 4 && this.toTarget < 22 && (me.drawn || shot) && since(t, this.begun) > TUNE.mood.grace && this.mayStrike(t)) mode = 'shoot';
     const t0 = r2(clockAt(t + (shot ? .45 : .2))); if (Q.scare(t0, mode, dir, r2(me.x), r2(me.z), this.id, t)) { this.share('tgt', t0, mode, dir, r2(me.x), r2(me.z)); this.say({ type: 'target', what: 'fled', by: this.id, x: Q.px, z: Q.pz }); if (mode === 'shoot') { this.lastStrike = clockAt(t0 + 1.5); this.say({ type: 'warn', kind: 'aim', level: .9, x: Q.px, y: CURB + 1.5, z: Q.pz, key: 'target' }); } }
   }
 
@@ -993,13 +1075,15 @@ export class Brain {
   shot(t, me, ray, hit = null, dist = 80) {
     this.me = me; this.now = t; if (this.id === null) this.id = String(me.id ?? 'me'); if (!this.rnd) this.rnd = rng(hash(this.seed, this.id, 'director')); if (this.begun === null) this.begun = t; const H = TUNE.heat; this.heat = Math.min(1, this.heat + H.shot); this.share('bang', r2(t), r2(me.x), r2(me.z)); this.scatter(r2(me.x), r2(me.z), r2(t), t);
     const van = this.vanHit(ray, hit ? dist : 80); if (van) { const c = this.captives.get(van); this.captives.delete(van); this.freedAt.set(van, r2(t)); this.share('free', van, r2(t), 'player'); this.vanOpen(van, c, t); return 'van'; }
-    if (hit && hit === this.target) { const Q = this.target; if (Q.dead) return 'miss'; Q.at(t, this.o); const x = r2(this.o.x), z = r2(this.o.z), yaw = r2(this.o.yaw); Q.die(r2(t), this.id, x, z, yaw); this.share('won', r2(t), x, z, yaw); this.wonT = t; this.say({ type: 'target', what: 'down', by: this.id, x, z }); this.standDown(t); return 'target'; }
+    if (hit && hit === this.target) { const Q = this.target; if (Q.dead || this.away) return 'miss'; Q.at(t, this.o); const head = ray && ray.y + ray.dy * dist - groundY(this.o.x, this.o.z) > TUNE.hunt.head; Q.hits.push({ t: r2(t), by: this.id }); if (head || Q.hits.length >= TUNE.hunt.hits) { this.bringDown(t, this.id); return 'target'; } this.share('wnd', r2(t)); this.scareTarget(t, me, true); this.say({ type: 'target', what: 'hurt', by: this.id, x: Q.px, z: Q.pz }); return 'hurt'; }
     if (this.toTarget < TUNE.target.hear) this.scareTarget(t, me, true);
     if (hit && hit.brain === 'actor') { const T = hit.threat; if (hit.down !== null) return 'miss'; this.drop(hit, t); this.share('neu', T.who, T.n, hit.i, r2(t)); if (hit.role === 'police') { this.heat = Math.min(1, this.heat + H.cop); return 'threat'; } if (deadly(T) && !T.bluff) return 'threat'; return this.wrong(hit.px, hit.pz); }
     if (hit && !hit.brain && this.walkers.includes(hit) && !(this.bends.get(hit)?.mode === 'fell')) { const o = this.o; o.hide = false; hit.at(t, o); if (hit.over) hit.over(t, o); const x = o.x, z = o.z; this.bend(hit, { mode: 'fell', t0: t, x, z }); this.share('fell', r2(t), r2(x), r2(z)); return this.wrong(x, z); }
     return 'miss';
   }
-  wrong(x, z) { this.heat = Math.min(1, this.heat + TUNE.heat.wrong); this.say({ type: 'wrong', x, z }); return 'wrong'; }
+  /** The killer falls, for everybody. */
+  bringDown(t, by) { const Q = this.target, o = this.o; if (Q.dead) return; Q.at(t, o); const x = r2(o.x), z = r2(o.z), yaw = r2(o.yaw); Q.die(r2(t), by, x, z, yaw); if (by === this.id) { this.share('won', r2(t), x, z, yaw); this.wonT = t; } this.say({ type: 'target', what: 'down', by, x, z }); this.standDown(t); }
+  wrong(x, z) { this.share('ino', r2(this.now ?? 0)); this.lose(this.id); this.heat = Math.min(1, this.heat + TUNE.heat.wrong); this.say({ type: 'wrong', x, z }); return 'wrong'; }
   vanHit(ray, dist) {
     if (!ray) return null; for (const [id, c] of this.captives) { if (c.kind !== 'van' || id === this.id) continue; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), rx = ray.x - c.x, rz = ray.z - c.z, px = rx * k - rz * s, pz = rx * s + rz * k, dx = ray.dx * k - ray.dz * s, dz = ray.dx * s + ray.dz * k; let a = 0, b = dist; for (const [p, d, h] of [[px, dx, 1.1], [pz, dz, 2.75], [ray.y - 1.25, ray.dy, 1.25]]) { if (Math.abs(d) < 1e-7) { if (Math.abs(p) > h) a = 1e9; continue; } const u = (-h * Math.sign(d) - p) / d, v = (h * Math.sign(d) - p) / d; a = Math.max(a, u); b = Math.min(b, v); } if (a < b && clear(ray.x, ray.z, c.x, c.z)) return id; } return null;
   }
@@ -1013,8 +1097,12 @@ export class Brain {
     else if (type === 'neu') { const T = this.threats.find((q) => q.key === a[0] + ':' + a[1]), m = T && T.actors[a[2]]; if (m) this.drop(m, a[3]); }
     else if (type === 'tgt') { if (['run', 'freeze', 'shoot'].includes(a[1]) && Number.isFinite(a[0] + a[3] + a[4])) { if (this.target.scare(a[0], a[1], a[2] < 0 ? -1 : 1, a[3], a[4], from, t)) this.say({ type: 'target', what: 'fled', by: from, x: this.target.px, z: this.target.pz }); } }
     else if (type === 'won') { const first = !this.target.dead; if (Number.isFinite(a[0] + a[1] + a[2] + a[3]) && this.target.die(a[0], from, a[1], a[2], a[3])) { this.standDown(t); if (first) this.say({ type: 'target', what: 'down', by: from, x: a[1], z: a[2] }); } }
+    else if (type === 'kil') { if (Number.isFinite(a[0] + a[1] + a[2]) && Math.abs(since(t, a[0])) < 30) this.strike(a[0], a[1], a[2], from, t); }
+    else if (type === 'wnd') { const Q = this.target; if (Number.isFinite(a[0]) && !Q.dead) { Q.hits.push({ t: a[0], by: from }); this.say({ type: 'target', what: 'hurt', by: from, x: Q.px, z: Q.pz }); if (Q.hits.length >= TUNE.hunt.hits) this.bringDown(t, from); } }
+    else if (type === 'ino') this.lose(from);
     else if (type === 'bang') { if (Number.isFinite(a[1] + a[2]) && Math.abs(since(t, a[0])) < 3) this.scatter(a[1], a[2], a[0], t); }
     else if (type === 'fell') { const w = this.whoWas(a[0], a[1], a[2]); if (w) this.bend(w, { mode: 'fell', t0: a[0], x: a[1], z: a[2] }); }
+    else if (type === 'bmp') { if (!this.bumpsOff) this.bumps.hear(a, from, t); }
     else if (type === 'held') { const f = this.freedAt.get(from); if (Number.isFinite(a[1] + a[2] + a[3] + a[4]) && !this.captives.has(from) && (f === undefined || since(a[1], f) > 0)) this.captives.set(from, { kind: a[0], t: a[1], x: a[2], z: a[3], yaw: a[4] }); }
     else if (type === 'free') { const id = String(a[0]), c = this.captives.get(id); this.freedAt.set(id, a[1]); if (c && since(a[1], c.t) >= 0) { this.captives.delete(id); this.vanOpen(id, c, t, a[2]); } }
     else if (type === 'hp') { if (this.happenings && this.happenings.trigger && Math.abs(since(t, a[3])) < 60) this.happenings.trigger(a[0], a[1], a[2], a[3], a[4]); }
@@ -1049,7 +1137,8 @@ export class Brain {
     if (this.ox !== null && dt > 0) { const vx = (me.x - this.ox) / dt, vz = (me.z - this.oz) / dt, k = 1 - Math.exp(-dt * 8), far2 = Math.hypot(vx, vz) > 12; this.vx += ((far2 ? 0 : vx) - this.vx) * k; this.vz += ((far2 ? 0 : vz) - this.vz) * k; } this.ox = me.x; this.oz = me.z;
     this.wriggle = me.wriggle !== undefined ? me.wriggle : this.wriggle + (me.speed > .3 ? dt * 3 : 0); this.stillFor = me.speed < .3 ? this.stillFor + dt : 0;
 
-    const Q = this.target, o = this.o; o.hide = false; Q.at(t, o); Q.px = o.x; Q.pz = o.z; Q.pyaw = o.yaw; { const s = Q.active(t), u = s ? since(t, s.t0) : 0, tel = holding(o); Q.holds = Q.dead ? null : s && s.mode === 'shoot' && u > .3 && u < 6 ? 'pistol' : tel; }
+    const Q = this.target, o = this.o; o.hide = false; Q.at(t, o); Q.px = o.x; Q.pz = o.z; Q.pyaw = o.yaw; { const s = Q.active(t), u = s ? since(t, s.t0) : 0, tel = holding(o); Q.holds = Q.dead ? null : s && (s.mode === 'shoot' && u > .3 && u < 6 || s.mode === 'strike' && u > .3 && u < TUNE.hunt.draw + TUNE.hunt.after) ? 'pistol' : tel; }
+    if (!Q.dead && Math.abs(since(t, this.trailT)) > .5) { this.trailT = t; this.trail.push({ t: clockAt(t), x: Q.px, z: Q.pz }); if (this.trail.length > 160) this.trail.shift(); } { let free = false; for (const P of L) if (P.state === 'hunt') free = true; if (!free) this.idle += dt; } if (!Q.dead && !this.away) this.plot(t); this.carryOut(t); // while nobody is free to search, the killer waits
     const pose = this.pose || (this.pose = { x: 0, y: 0, z: 0, yaw: 0, kind: '', clip: '', phase: 0, dead: false }); pose.x = o.x; pose.y = o.y ?? CURB; pose.z = o.z; pose.yaw = o.yaw; pose.kind = Q.person; pose.clip = o.clip; pose.phase = o.phase; pose.dead = !!Q.dead;
     { const s = Q.active(t), k = !Q.dead && !s && this.toTarget < TUNE.target.see ? clamp(this.suspicion * 2 - .15, 0, 1) : 0; Q.eye.x = me.x; Q.eye.y = (me.y ?? CURB) + 1.6; Q.eye.z = me.z; Q.eyeK += (k - Q.eyeK) * (1 - Math.exp(-dt * 5)); }
 
@@ -1060,9 +1149,9 @@ export class Brain {
       this.gunshy(t); if (hunting) this.dangers(t, me); if (me.state === 'held') this.locked(t, me); else if (this.captives.has(this.id) && since(t, this.captives.get(this.id).t) > 3) { const c = this.captives.get(this.id); this.captives.delete(this.id); this.share('free', this.id, r2(t), 'self'); if (c && this.stage !== 'release') this.enterStage('release', t); }
       if (Q.dead && Q.dead.by === this.id && since(t, this.wonT) > 5) { this.wonT = t; this.share('won', Q.dead.t, Q.dead.x, Q.dead.z, Q.dead.yaw); }
     }
-    this.jostle(t, me);
+    this.jostle(t, me); try { this.bumps.update(t, dt, me); } catch (e) { if (!this.bumpsOff) console.error('Switched off: rows in the street.', e); this.bumpsOff = true; for (const r of this.bumps.rows) this.unbend(r.w); this.bumps.dispose(); }
     const H = TUNE.heat; this.heat = clamp(this.heat + (hunting && me.drawn && this.crowd > 1 ? H.drawn : -H.decay) * dt, 0, 1); if (this.hp > 0 && this.hp < 1 && since(t, this.lastHurt ?? t) > TUNE.fair.regenAfter) this.hp = Math.min(1, this.hp + TUNE.fair.regen * dt);
-    if (!Q.dead) { if (hunting) { this.provoke(t, dt, me); this.direct(t, dt, me); } else if (this.threats.some((T) => T.own && T.phase < AFTER)) this.standDown(t); }
+    if (!Q.dead && !this.away) { if (hunting) { this.provoke(t, dt, me); this.direct(t, dt, me); } else if (this.threats.some((T) => T.own && T.phase < AFTER)) this.standDown(t); }
 
     for (let i = 0; i < this.threats.length; i++) {
       const T = this.threats[i], P = T.own ? me : this.find(T.who); let u = Math.max(0, since(t, T.tp)); const D = DECK[T.id]; for (const a of T.actors) a.pin = a.down !== null && since(t, a.down) > .8; for (const a of T.actors) if (a.ex || a.ez) { const k = 1 - Math.exp(-dt * 6); a.px += a.ex * k; a.pz += a.ez * k; a.ex *= 1 - k; a.ez *= 1 - k; if (Math.abs(a.ex) + Math.abs(a.ez) < .01) a.ex = a.ez = 0; }

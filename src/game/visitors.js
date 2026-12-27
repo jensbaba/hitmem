@@ -2,7 +2,7 @@
 //
 // WIRING (play.js or main.js)
 //   import { Visitors, registerVisitors } from './game/visitors.js';
-//   1  registerVisitors(PEOPLE);                                before new Crowd(...). Adds raccoon:A..D and reaper:A..D; the crowd's cap may stay.
+//   1  registerVisitors(PEOPLE);                                before new Crowd(...). Adds raccoon:A..L and reaper:A..D; the crowd's cap may stay.
 //   2  const visitors = new Visitors({ ctx, seed });            after every city part is built (it reads TRASH and ctx.collide). The same seed for a whole party.
 //   3  visitors.update(t, dt, player, all);                     each frame before crowd.draw. t = shared clock, player = { x, z, yaw } (yaw 0 looks to -z),
 //                                                               all = last frame's list for crowd.draw, so they make way for people. May be left out.
@@ -23,30 +23,41 @@ import { GROUPS } from '../paths.js';
 import { RACCOONS } from '../raccoon.js';
 import { REAPERS } from '../reaper.js';
 
-const PI = Math.PI, TAU = PI * 2, DAY = 172800, LETTERS = 'ABCD';
+const PI = Math.PI, TAU = PI * 2, DAY = 172800, LETTERS = 'ABCD', COATS = 'ABCDEFGHIJKL'; // COATS: the raccoons' looks, LETTERS: the Reaper's
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), lerp = (a, b, k) => a + (b - a) * k, mod = (a, n) => ((a % n) + n) % n;
 const ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 const footY = (x, z) => (groundY(x, z) * 2 + groundY(x + .2, z) + groundY(x - .2, z) + groundY(x, z + .22) + groundY(x, z - .22)) / 6; // eases over kerbs
 
 export function registerVisitors(PEOPLE) {
-  for (const L of LETTERS) { PEOPLE['raccoon:' + L] ??= RACCOONS['raccoon' + L]; PEOPLE['reaper:' + L] ??= REAPERS['reaper' + L]; }
+  for (const L of COATS) PEOPLE['raccoon:' + L] ??= RACCOONS['raccoon' + L];
+  for (const L of LETTERS) PEOPLE['reaper:' + L] ??= REAPERS['reaper' + L];
 }
+// How often each look turns up. Fur alone is common, the pale one (H) is rare.
+const OFTEN = { A: 1.2, B: 1.2, C: 1.2, D: 1.2, E: 3, F: 2, G: 1.8, H: .3, I: .9, J: 1, K: 1, L: .8 };
+/** n looks, all different as long as there are enough of them. */
+function dress(r, n) {
+  const out = []; let L = [];
+  for (let i = 0; i < n; i++) { if (!L.length) L = [...COATS]; let sum = 0; for (const c of L) sum += OFTEN[c]; let u = r() * sum, k = 0; while (k < L.length - 1 && (u -= OFTEN[L[k]]) > 0) k++; out.push(L[k]); L.splice(k, 1); }
+  return out;
+}
+/** A family wears one coat, and no clothes. */
+const kin = (r) => (r() < .07 ? 'H' : 'EEFG'[Math.floor(r() * 4)]);
 
 // ═════════════════════════════════════════════ MOVING ═════════════════════════════════════════════
 const RC = RACCOONS.raccoonA.clips, RP = REAPERS.reaperA.clips;
 const gait = (C, clip, pose) => ({ clip, pose, stride: C[clip].travel, v: C[clip].travel / C[clip].dur });
 const GAIT = { rc: { walk: gait(RC, 'walk', 'up'), sneak: gait(RC, 'sneak', 'up'), prowl: gait(RC, 'prowl', 'four'), scurry: gait(RC, 'scurry', 'four'), carry: gait(RC, 'carry', 'loot') }, rp: { walk: gait(RP, 'walk', 'up'), march: gait(RP, 'march', 'sho') } };
 // Attitude each loop belongs to. up: standing; four: on all fours; rim: hanging in a bin; bin: looking out of it; hid: down inside; loot: hugging a bag; sho: scythe on the shoulder.
-const POSE = { rc: { stand4: 'four', hiss: 'four', chaseTail: 'four', sit: 'sit', sleep: 'sleep', peek: 'bin', rummage: 'rim', rummageB: 'rim', carry: 'loot' }, rp: { carry: 'sho' } };
+const POSE = { rc: { stand4: 'four', hiss: 'four', chaseTail: 'four', sit: 'sit', flop: 'sit', sitEat: 'sit', drum: 'sit', comb: 'sit', sleep: 'sleep', peek: 'bin', rummage: 'rim', rummageB: 'rim', carry: 'loot' }, rp: { carry: 'sho' } };
 const IDLE = { rc: { up: 'stand', four: 'stand4', sit: 'sit', sleep: 'sleep', bin: 'peek', rim: 'rummage', loot: 'carry' }, rp: { up: 'stand', sho: 'carry' } };
 const PACE = { rc: { up: 'walk', four: 'prowl', loot: 'carry' }, rp: { up: 'walk', sho: 'march' } };
 // Other takes of the same thing. A pen never writes the same one twice in a row.
-const TAKES = { rc: { rummage: ['rummage', 'rummageB'], scratchEar: ['scratchEar', 'scratchBelly'] }, rp: { turnHead: ['turnHead', 'turnHeadL'] } };
+const TAKES = { rc: { rummage: ['rummage', 'rummageB'], scratchEar: ['scratchEar', 'scratchBelly'], sit: ['sit', 'comb', 'sitEat'] }, rp: { turnHead: ['turnHead', 'turnHeadL'] } };
 // Two raccoons side by side never do the same thing: whoever starts second does something else of the same attitude, or the same half a round later.
-const ELSE = { up: ['look', 'eat', 'washHands', 'scratchEar', 'stand', 'scratchBelly', 'alert', 'laugh'], rim: ['rummage', 'rummageB'] }, SWAP = new Set([...ELSE.up, 'dance', ...ELSE.rim]);
+const ELSE = { up: ['look', 'eat', 'washHands', 'scratchEar', 'stand', 'scratchBelly', 'alert', 'laugh'], rim: ['rummage', 'rummageB'], sit: ['sit', 'comb', 'sitEat'] }, SWAP = new Set([...ELSE.up, 'dance', ...ELSE.rim, ...ELSE.sit]);
 // Room a raccoon takes up: a rod along his body this far before and behind his feet, .24 thick all round. FIRM: tied to a bin or a sack, so the others give way.
-const LONG = { up: .06, four: .21, loot: .06, sit: .02, sleep: .08, bin: .10, hid: .10, rim: .28 }, FIRM = new Set(['digBag', 'climbOut', 'climbIn', 'popUp', 'steal', 'rummage', 'rummageB', 'peek']), GIRTH = .24, TAIL = .16;
+const LONG = { up: .06, four: .21, loot: .06, sit: .02, sleep: .08, bin: .10, hid: .10, rim: .28 }, FIRM = new Set(['digBag', 'climbOut', 'climbIn', 'popUp', 'steal', 'rummage', 'rummageB', 'peek']), GIRTH = .24, TAIL = .16, FLAT = .52; // FLAT: behind the feet of one who lies on his back
 const HELD = new Set(['beckon', 'tapStaff', 'loom', 'wave', 'pose', 'dance', 'laugh', 'shiver', 'leanStaff', 'doze']); // the Reaper's loops in a pose of their own: slow fades in and out
 const SINK = .28; // hidden raccoons sit this much lower than the clip has them, so no ear shows above the rubbish
 
@@ -116,13 +127,13 @@ class Pen {
   step(clip) { return this.add(clip, this.C[clip].dur / this.k, { fade: this.soft(.2) }); }
   /** One of the things he does down on all fours, and stays there. */
   fours(clip) { if (!this.C[clip]) return this; this.be('four'); return this.step(clip); }
-  soft(f) { const p = this.last || this.tr.pre; return this.kind === 'rp' && p && HELD.has(p.clip) ? Math.max(f, .42) : f; }
+  soft(f) { const p = this.last || this.tr.pre; if (p && p.clip === 'flop') return Math.max(f, .7); return this.kind === 'rp' && p && HELD.has(p.clip) ? Math.max(f, .42) : f; }
   take(clip) { const F = TAKES[this.kind][clip]; if (!F) return clip; const L = F.filter((c) => this.C[c] && c !== this.was[clip]), c = L.length ? L[Math.floor(this.r() * L.length)] : clip; return (this.was[clip] = c); }
   loop(clip, T) {
     if (!this.C[clip]) clip = IDLE[this.kind][this.pose] || 'stand';
     if (TAKES[this.kind][clip]) { if (this.kind === 'rc') while (T > 7.5) { const a = 3.4 + this.r() * 2.6; this.loop(clip, a); T -= a; } clip = this.take(clip); }
     this.be(POSE[this.kind][clip] || 'up'); if (clip === 'chaseTail') { const d = this.C[clip].dur / this.k; T = Math.max(1, Math.round(T / d)) * d; }
-    return this.add(clip, T, { safe: true, fade: this.kind === 'rp' ? .45 : .32 });
+    return this.add(clip, T, { safe: true, fade: this.kind === 'rp' ? .45 : clip === 'flop' ? .7 : .32 });
   }
   hid(T) { return this.add('popUp', T, { fix: true, fade: 0, y1: this.binY - SINK, mv: .5 }); }
   /** Into another attitude, by the clips made for it. */
@@ -155,10 +166,11 @@ class Pen {
     return this.add(PACE[K][this.pose], a / (rp ? 1.1 : 2.9) + .3, { dw: d, turn: a * (rp ? .6 : .55) });
   }
   face(x, z) { return this.turnTo(Math.atan2(x - this.x, z - this.z)); }
-  go(line, how) {
+  /** Along a line. v: metres a second, if not the gait's own. */
+  go(line, how, v0 = 0) {
     const G = GAIT[this.kind][how]; this.be(G.pose); const w = new Way([[this.x, this.z], ...line]); if (w.len < .1) return this;
     const d = w.dir(0); if (Math.abs(wrap(d - this.yaw)) > .7) this.turnTo(d);
-    let v = G.v * this.k, A = .35, T = w.len / v + A; if (w.len < v * A) { v = w.len / A; T = 2 * A; } const e = w.P[w.P.length - 1];
+    let v = v0 || G.v * this.k, A = .35, T = w.len / v + A; if (w.len < v * A) { v = w.len / A; T = 2 * A; } const e = w.P[w.P.length - 1];
     return this.add(G.clip, T, { way: w, stride: G.stride * this.size, v, A, D: w.len, x1: e[0], z1: e[1], y1: footY(e[0], e[1]), dw: wrap(w.dir(w.len) - this.yaw), safe: true, fade: .28 });
   }
   wait(T) {
@@ -166,7 +178,7 @@ class Pen {
     while (T > .05) {
       let a = Math.min(T, 2.6 + r() * 2.8); if (T - a < 1.2) a = T; const was = this.last && this.last.clip, u = r();
       let c = IDLE[this.kind][this.pose]; const y = up && u > .90 ? (this.kind === 'rc' ? 'yawn' : 'nod') : null, q = y && this.C[y] ? this.C[y].dur / this.k : 0; if (q && was !== y && T > q + 1.2) { this.once(y); T -= q; continue; }
-      if (up && this.kind === 'rc') c = u < .45 ? 'look' : u < .58 && a > 2 ? 'scratchEar' : 'stand'; else if (up) c = u < .3 && a > 4 ? 'turnHead' : u < .42 && a > 3 && this.C.leanStaff ? 'leanStaff' : 'stand'; if (up && c === was) c = c === 'stand' ? (this.kind === 'rc' ? 'look' : 'turnHead') : 'stand';
+      if (up && this.kind === 'rc') c = u < .40 ? 'look' : u < .52 && a > 2 ? 'scratchEar' : u < .60 && a > 3 ? 'sulk' : 'stand'; else if (up) c = u < .3 && a > 4 ? 'turnHead' : u < .42 && a > 3 && this.C.leanStaff ? 'leanStaff' : 'stand'; if (up && c === was) c = c === 'stand' ? (this.kind === 'rc' ? 'look' : 'turnHead') : 'stand';
       this.loop(c, a); T -= a;
     } return this;
   }
@@ -269,15 +281,15 @@ function openSite(nav, site) {
 
 /** One little scene: who is in it and the words of the stage directions below. */
 class Scene {
-  constructor(nav, site, seed, n) { this.nav = nav; this.site = site; this.r = rng(seed); this.count = n; this.P = []; this.d = Math.floor(this.r() * 8); this.inside = null; this.off = Math.floor(this.r() * 4); this.held = []; }
+  constructor(nav, site, seed, n) { this.nav = nav; this.site = site; this.r = rng(seed); this.count = n; this.P = []; this.d = Math.floor(this.r() * 8); this.inside = null; this.off = Math.floor(this.r() * 4); this.held = []; this.w = rng(seed + 9); this.looks = dress(this.w, n + 2); }
   /** Who stands where until when. The parts are written one after another but played at the same time, so a place counts as taken until its owner has left it. */
   keep(p, c) { if (p.at0) p.at0.b = p.t; p.at0 = c ? { p, x: c.x, z: c.z, b: Infinity } : null; if (c) this.held.push(p.at0); }
   n(a, b) { return a + this.r() * (b - a); }
   odds(p) { return this.r() < p; }
   one(...a) { return a[Math.floor(this.r() * a.length)]; }
   /** Someone arrives, t seconds into the scene: out of the bin ('bin') or from behind it or round a corner. */
-  in(how, t = 0) {
-    const s = this.site.s, r = this.r, k = this.n(.9, 1.13), size = this.n(.96, 1.04); let p;
+  in(how, t = 0, big = 0) {
+    const s = this.site.s, r = this.r, k = this.n(.9, 1.13), size = big || this.n(.94, 1.06); let p;
     if (how === 'bin' && s.climb && !this.inside) { const e = s.spots.peek[0]; p = new Pen('rc', { x: e.x, y: e.y - SINK, z: e.z, yaw: e.yaw, pose: 'hid', binY: e.y }, r, k, size); p.t = t; p.hid(.6); this.inside = p; }
     else {
       const D = this.site.doors, d = D[this.d++ % D.length], a = d.pts[0], b = d.pts[1]; p = new Pen('rc', { x: a[0], z: a[1], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]), pose: 'four' }, r, k, size); p.t = t; p.door = d;
@@ -315,6 +327,15 @@ class Scene {
   }
   hideIn(p) { const S = this.site.s.spots; if (this.inside || !S.climbIn.length) return false; const c = S.climbIn[0]; p.be('up'); this.keep(p, null); p.sp = null; p.go(round(this.nav, this.site, p.x, p.z, c.x, c.z), 'sneak').turnTo(c.yaw).dive(S.peek[0]); this.inside = p; return true; }
   meet(...L) { const T = Math.max(...L.map((p) => p.t)); for (const p of L) p.until(T); return T; }
+  /** The first steps up to the second, d metres off, and they turn to each other. */
+  near(a, b, d) {
+    this.meet(a, b); a.be('up'); b.be('up'); const l = dist(a.x, a.z, b.x, b.z) || 1, x = b.x + (a.x - b.x) / l * d, z = b.z + (a.z - b.z) / l * d, ok = this.nav.clear(x, z, .2) && this.P.every((q) => q === a || q === b || q.done || dist(q.x, q.z, x, z) > .5);
+    if (ok) { a.go(round(this.nav, this.site, a.x, a.z, x, z), 'walk'); this.keep(a, { x, z }); } a.face(b.x, b.z); b.face(a.x, a.z); this.meet(a, b); return ok;
+  }
+  /** What someone does who has nothing to do, t seconds of it, with an eye on another. */
+  idle(p, t, o) {
+    const T = p.t + t; if (o) p.be('up').face(o.x, o.z); while (p.t < T - 1.5) { const a = Math.min(T - p.t, this.n(2.5, 5)); if (p.pose === 'sit') p.loop(this.one('sitEat', 'comb', 'sit', 'drum'), a); else if (this.odds(.2) && T - p.t > 6) p.loop(this.one('sit', 'sitEat'), a); else p.loop(this.one('look', 'eat', 'scratchEar', 'sulk', 'washHands', 'look'), a); }
+  }
   /** Everyone comes in one after another and finds a place. */
   troop(n = this.count, gap = 1.4) { const L = []; let t = 0; for (let i = 0; i < n; i++) { const p = this.in(null, t); this.to(p); L.push(p); t += this.n(gap * .6, gap * 1.6); } return L; }
   /** All away at slightly different moments. dash: every which way. */
@@ -384,9 +405,49 @@ const SCRIPTS = [
     for (const q of L) { q.until(a.t - S.n(.8, 1.2)).face(a.x, a.z).loop('alert', 1.4).once('shake'); if (S.odds(.5)) q.loop('hiss', 1.6); else q.once('shrug'); q.loop('eat', S.n(4, 8)); } if (S.odds(.6) && S.hideIn(a)) { a.hid(S.n(4, 7)).be('bin').loop('peek', S.n(3, 6)); } else a.fours('stretch').be('up').loop('scratchEar', 3); S.away();
   } },
   { id: 'early shift', min: 1, max: 2, need: 'climb', play(S) { const p = S.in(); S.to(p); p.wait(S.n(2, 4)); if (S.count > 1) { const q = S.in(null, 5); S.to(q); q.until(p.t).face(p.x, p.z).loop('look', S.n(3, 5)).once('wave').until(p.t + S.n(12, 18)).loop('sit', S.n(5, 9)); } S.hideIn(p); p.hid(S.n(4, 8)).be('bin').loop('peek', S.n(4, 9)).be('hid').hid(S.n(3, 6)).be('bin').loop('peek', 3); S.away(); } },
+  { id: 'the family', min: 3, max: 6, need: '', play(S) { // one big one, the rest small, all in the same coat
+    const coat = kin(S.w), m = S.in(null, 0, 1.06), L = []; S.looks.fill(coat); S.to(m, 'stand', 'prowl'); for (let i = 1; i < S.count; i++) { const k = S.in(null, .9 + i * S.n(.5, 1.1), S.w() * .12 + .54); S.to(k, 'stand', S.one('scurry', 'scurry', 'prowl')); L.push(k); }
+    m.loop('look', S.n(3, 5)).loop('stand4', S.n(3, 5)); L.forEach((k) => { for (let j = 0, n = 2 + Math.floor(S.r() * 2); j < n; j++) { const u = S.r(); if (u < .25) k.loop('chaseTail', S.n(3, 6)); else if (u < .45) k.loop('sit', S.n(2, 5)); else if (u < .6) k.loop('dance', S.n(3, 6)); else if (u < .75) { S.to(k, 'stand', 'scurry'); k.loop('alert', S.n(1, 2.4)); } else if (u < .88) k.fours('stretch'); else k.loop('cheer', S.n(2, 4)); } });
+    if (S.odds(.6)) S.forage(m, S.n(8, 14)); else S.idle(m, S.n(8, 14)); m.be('up').loop('alert', 1.6); const T = S.meet(...S.P); m.until(T + .5).once('wave'); if (L.length > 1 && S.odds(.6)) { const [a, b] = L; if (S.near(a, b, .62)) { a.loop('spar', S.n(3, 6)); b.loop('spar', S.n(3, 6)); } m.until(a.t).face(a.x, a.z).once('point'); }
+    const E = S.meet(...S.P); S.out(m, 'prowl'); L.forEach((k, i) => { k.until(E + .5 + i * S.n(.4, .8)); k.door = m.door; S.out(k, S.one('scurry', 'prowl')); });
+  } },
+  { id: 'round one', min: 2, max: 5, need: '', play(S) { // two square up; the rest sit and watch
+    const L = S.troop(), [a, b] = L, R = L.slice(2); for (const q of R) q.face(a.x, a.z).loop(S.one('sitEat', 'sit'), S.n(3, 5)); S.near(a, b, .74); a.once('bow'); b.until(a.t - 1.4).once('bow'); S.meet(a, b);
+    for (let i = 0, n = 2 + Math.floor(S.r() * 2); i < n; i++) { a.loop('spar', S.n(3, 6)); b.until(a.last.t + S.n(.1, .4)).loop('spar', S.n(3, 6)); S.meet(a, b); if (i < n - 1) { a.loop(S.one('scratchEar', 'look'), S.n(1.6, 3)); b.loop('stand', S.n(1.6, 3)); S.meet(a, b); } }
+    const [w, l] = S.odds(.5) ? [a, b] : [b, a]; w.loop('cheer', S.n(2.2, 4.4)); if (S.odds(.5)) l.loop('sulk', S.n(4, 7)); else l.loop('clap', S.n(3, 5)); for (const q of R) { q.until(w.t - 3).be('up'); q.loop(S.one('clap', 'cheer', 'laugh'), S.n(3, 5)); } S.meet(a, b); if (S.odds(.6)) { S.near(l, w, .54); a.once('highFive'); b.once('highFive'); } S.meet(...L); S.away();
+  } },
+  { id: 'copycat', min: 2, max: 3, need: '', play(S) { // whatever one does, the other does too
+    const L = S.troop(), [a, ...R] = L; S.meet(...L); a.loop('look', 3); for (const q of R) q.face(a.x, a.z); let D = ['bow', 'point', 'cheer', 'shrug', 'wave', 'conduct', 'yawn', 'sulk', 'plead'], n = 3 + Math.floor(S.r() * 3);
+    while (n--) { const c = D.splice(Math.floor(S.r() * D.length), 1)[0], go = (p, T) => (RC[c].once ? p.once(c) : p.loop(c, T)), T = S.n(2.4, 4); go(a, T); a.loop('look', S.n(1.6, 2.6)); R.forEach((q, i) => { q.until(a.last.t - S.n(.6, 1.2) + i * .5); go(q, T); }); S.meet(...L); }
+    a.turnTo(a.yaw + S.one(1.4, -1.4)).loop('alert', 1.6).face(R[0].x, R[0].z).loop('sulk', S.n(2.6, 4)); R.forEach((q) => { q.until(a.t - 3).loop('laugh', S.n(3, 5)); }); S.away();
+  } },
+  { id: 'the band', min: 3, max: 6, need: '', play(S) { // one beats time, the rest drum on their own bellies
+    const L = S.troop(), [a, ...R] = L, dance = S.count > 3 ? R.pop() : null; a.loop('look', 2.5); for (const q of R) q.face(a.x, a.z).loop('sit', S.n(1.5, 3)); if (dance) dance.face(a.x, a.z); const T = S.meet(...L);
+    for (let i = 0, n = 2 + Math.floor(S.r() * 2); i < n; i++) { a.face(R[i % R.length].x, R[i % R.length].z).loop('conduct', S.n(5, 9)); R.forEach((q, k) => { q.until(T + (i ? 0 : 1 + k * 1.3)).loop('drum', Math.max(2, a.t - q.t - S.n(0, .8))); q.loop('sit', 1.5); }); if (dance) { dance.until(T + 4).loop('dance', Math.max(2, a.t - dance.t)); } a.loop('stand', 1.8); S.meet(...L); }
+    a.once('bow'); for (const q of [...R, ...(dance ? [dance] : [])]) { q.be('up').loop(S.one('clap', 'cheer', 'clap'), S.n(3, 5)); } S.away();
+  } },
+  { id: 'the sulk', min: 2, max: 4, need: '', play(S) { // one has turned his back; the others talk him round
+    const L = S.troop(), [a, ...R] = L; a.turnTo(a.yaw + S.one(PI, 2.4, -2.4)).loop('sulk', S.n(5, 8)); for (const q of R) S.idle(q, S.n(2, 4), a); const b = R[0]; S.near(b, a, .8); a.turnTo(a.yaw + S.one(2, -2)).loop('sulk', 4); b.loop('plead', S.n(3, 5)); if (S.odds(.5)) b.once('shrug').loop('plead', S.n(2.4, 4)); a.until(b.t - .6);
+    if (S.odds(.7)) { a.face(b.x, b.z).loop('stand', 1); S.near(b, a, .54); a.once('highFive'); b.once('highFive'); a.loop(S.one('laugh', 'cheer', 'dance'), S.n(3, 5)); b.loop('laugh', S.n(2.5, 4)); for (const q of R.slice(1)) q.until(a.t - 4).loop('clap', S.n(3, 5)); } else { b.once('shrug'); a.loop('sulk', S.n(5, 9)); } S.away();
+  } },
+  { id: 'a slow day', min: 1, max: 4, need: '', play(S) { // on their backs, or as good as
+    const L = []; let t = 0; for (let i = 0; i < S.count; i++) { const p = S.in(null, t); S.to(p, 'sleep', S.one('walk', 'prowl')); if (S.odds(.5)) p.once('yawn'); p.loop('sit', S.n(2, 4)).loop(i % 2 ? 'comb' : 'flop', S.n(8, 16)); if (S.odds(.4)) p.loop('sitEat', S.n(4, 7)); if (S.odds(.5)) p.loop(i % 2 ? 'flop' : 'comb', S.n(6, 12)); p.loop('sit', 2); L.push(p); t += S.n(1.2, 3); }
+    for (const p of L) { if (S.odds(.6)) p.fours('stretch'); } S.away();
+  } },
+  { id: 'up there', min: 2, max: 5, need: '', play(S) { // one has seen something; soon they all have
+    const L = S.troop(), [a, ...R] = L; for (const q of L) S.idle(q, S.n(2, 5)); const y = a.yaw + S.n(-.5, .5); a.turnTo(y).loop('alert', 1.4).once('point'); const T = a.t; a.loop('look', S.n(2, 4)).once('point'); R.forEach((q, i) => { q.until(T - .4 + i * .5).turnTo(y).loop('alert', S.n(1.5, 3)); if (S.odds(.5)) q.once('point'); q.loop('look', S.n(2, 4)); });
+    const E = S.meet(...L); L.forEach((q, i) => { q.until(E + i * .3); if (S.odds(.5)) q.once('shrug'); else q.loop('scratchEar', S.n(2, 3)); }); if (S.odds(.4)) a.loop('laugh', 3); S.away();
+  } },
+  { id: 'picnic', min: 2, max: 6, need: 'food', play(S) { // one fetches, they all sit down to it
+    const L = S.troop(), [a, ...R] = L; S.forage(a, S.n(6, 10)); for (const q of R) S.idle(q, Math.max(2, a.t - q.t - 2)); a.be('up').loop('cheer', S.n(2.2, 3.3)); S.to(a); for (const q of R) q.until(a.last.t); const T = S.meet(...L);
+    L.forEach((q, i) => { const o = L[(i + 1) % L.length]; q.until(T + i * .4).face(o.x, o.z).loop('sitEat', S.n(6, 12)).loop(S.one('comb', 'sit', 'drum', 'flop'), S.n(4, 8)); if (S.odds(.4)) q.loop('sitEat', S.n(3, 6)); q.be('up').loop(S.one('laugh', 'washHands', 'clap', 'stand'), S.n(2.5, 5)); }); S.away();
+  } },
+  { id: 'a find', min: 1, max: 4, need: 'food', play(S) { // luck at last, and everybody has to hear of it
+    const L = S.troop(), [a, ...R] = L; for (const q of R) S.idle(q, S.n(6, 10)); S.forage(a, S.n(4, 7)); a.be('up').once('shrug'); S.forage(a, S.n(4, 7)); a.be('up').loop('cheer', S.n(2.2, 4.4)); for (const q of R) q.until(a.t - 2).face(a.x, a.z).loop(S.one('cheer', 'clap', 'laugh'), S.n(2, 4)); if (R.length) { S.near(R[0], a, .54); a.once('highFive'); R[0].once('highFive'); } S.to(a); a.loop(S.one('eat', 'sitEat'), S.n(5, 9)); if (R.length) R[0].loop('plead', S.n(3, 5)); S.away();
+  } },
 ];
 
-// ═════════════════════════════════════════════ ONE GOES FOR A WALK ═════════════════════════════════════════════
+// ═════════════════════════════════════════════ OFF FOR A WALK ═════════════════════════════════════════════
 const STROLLS = {
   window(p, W) { p.loop('look', W.n(3, 5.6)).loop('scratchEar', W.n(1.5, 3)); if (W.r() < .4) p.once('shrug'); },
   nosy(p, W) { p.loop('stand4', W.n(3, 7)); if (W.r() < .35) p.fours('stretch'); if (W.r() < .5) p.be('up').loop('look', W.n(3, 5)); },
@@ -397,11 +458,13 @@ const STROLLS = {
   lost(p, W) { p.loop('look', 5.6).once('shrug').turnTo(p.yaw + PI * .7).loop('look', W.n(3, 5)).loop('scratchEar', W.n(2, 3)); },
   courier(p) { p.turnTo(p.yaw + .02); },
   hungry(p, W) { p.loop('eat', W.n(4, 9)).loop('washHands', W.n(3, 5)); },
-};
+  showoff(p, W) { p.turnTo(p.yaw + PI * .85); if (W.r() < .5) p.once('bow'); p.loop(W.r() < .5 ? 'conduct' : 'spar', W.n(3, 6)); if (W.r() < .5) p.once('bow'); else p.loop('cheer', W.n(2, 3.3)); },
+  lazy(p, W) { p.turnTo(p.yaw + PI).loop('sit', W.n(2, 4)).loop(W.r() < .5 ? 'comb' : 'sitEat', W.n(5, 9)); if (W.r() < .4) p.once('yawn'); },
+}; // eleven moods: the round of them goes through all, whatever step it is taken in
 const MOODS = Object.keys(STROLLS), STEP = { nosy: 'prowl', nervous: 'scurry', courier: 'carry' };
 
 /** Through one block or two, from corner to corner, keeping to the shop fronts and crossing only with the light. */
-function stroll(nav, seed, T0, half, moodAt) {
+function stroll(nav, seed, T0, half, moodAt, late = 0) {
   const r = rng(seed), W = { r, n: (a, b) => a + r() * (b - a) }, mood = MOODS[moodAt % MOODS.length], N = nav.nooks.filter((n) => n.block >= half * 3 && n.block < half * 3 + 3); if (!N.length) return null;
   const G = STEP[mood] || 'walk', at = N[Math.floor(r() * N.length)], p = new Pen('rc', { x: at.x, z: at.z, yaw: at.side * -PI / 2, pose: GAIT.rc[G].pose }, r, W.n(.92, 1.1), W.n(.96, 1.04)); p.tr.t0 = 0;
   const walk = (x, z, how = G) => {
@@ -410,7 +473,7 @@ function stroll(nav, seed, T0, half, moodAt) {
   };
   /** Waits for the light, then hurries over on all fours. */
   const cross = (a, b, ave) => {
-    if (!walk(a[0], a[1])) return false; p.be('up').face(b[0], b[1]); const need = dist(a[0], a[1], b[0], b[1]) / (GAIT.rc.scurry.v * p.k) + .8, lo = ave ? WALK[0] + 1.2 : AVE_GO[0] + 1.2, hi = (ave ? WALK[1] : AVE_GO[1]) - need, c = mod(T0 + p.t + 1.8, CYCLE); let w = c >= lo && c <= hi ? 1 : 1 + mod(lo + r() - c, CYCLE);
+    if (!walk(a[0], a[1])) return false; p.be('up').face(b[0], b[1]); const need = dist(a[0], a[1], b[0], b[1]) / (GAIT.rc.scurry.v * p.k) + .8 + late, lo = ave ? WALK[0] + 1.2 : AVE_GO[0] + 1.2, hi = (ave ? WALK[1] : AVE_GO[1]) - need, c = mod(T0 + p.t + 1.8, CYCLE); let w = c >= lo && c <= hi ? 1 : 1 + mod(lo + r() - c, CYCLE);
     p.wait(w); p.last.hold = true; p.be('four').go([b], 'scurry'); p.last.cross = true; if (G !== 'prowl' && G !== 'scurry') p.be('up'); return true;
   };
   let side = at.side, b = at.block, dir = at.sd, legs = mood === 'courier' ? 1 : 1 + (r() < .65 ? 1 : 0) + (r() < .2 ? 1 : 0);
@@ -424,6 +487,50 @@ function stroll(nav, seed, T0, half, moodAt) {
     else { const z = crossZ(S)[dir > 0 ? 0 : 1] + W.n(1.2, 1.6) * (r() < .5 ? -1 : 1), L = AVE.x0 - 1.4, Rr = AVE.x1 + 1.4; if (!nav.clear(L, z, .3) || !nav.clear(Rr, z, .3) || !cross(side < 0 ? [L, z] : [Rr, z], side < 0 ? [Rr, z] : [L, z], true)) break; side = -side; dir = -dir; }
   }
   const E = nav.nooks.filter((n) => n.side === side && n.block === b && n !== at).sort((m, n) => Math.abs(m.z - p.z) - Math.abs(n.z - p.z)); for (const n of [...E, ...nav.nooks.filter((q) => q.side === side && q.block === b)]) if (walk(n.x, n.z)) { p.loop(p.pose === 'four' ? 'stand4' : p.pose === 'loot' ? 'eat' : 'look', 1); return p; } return null;
+}
+
+// How they go about: alone, two by two, in threes, a mother with her young, or a whole string of them.
+const PARTY = [[.42, 1], [.26, 2], [.13, 3], [.13, 0], [.06, 4]], FILE = .74, HOW = { walk: 'walk', sneak: 'sneak', prowl: 'prowl', scurry: 'scurry', carry: 'walk' };
+// What a companion does at a stop. o: whoever he is with. Everything here may be cut short.
+const COMPANY = {
+  window(p, W) { p.loop(W.one('look', 'scratchEar', 'stand', 'sulk'), W.n(2.4, 5)); if (W.r() < .4) p.once('point'); },
+  talk(p, W, o) { p.face(o.x, o.z).loop(W.one('laugh', 'look', 'stand'), W.n(2, 4)); p.once(W.one('shrug', 'wave', 'point')); if (W.r() < .5) p.loop(W.one('laugh', 'clap', 'sulk'), W.n(2, 4)); },
+  play(p, W, o) { p.face(o.x, o.z).loop(W.one('spar', 'dance', 'cheer', 'spar'), W.n(3, 6)); },
+  rest(p, W) { p.loop(W.one('sit', 'sitEat', 'comb', 'drum'), W.n(4, 8)); },
+  away(p, W) { p.turnTo(p.yaw + W.one(1.6, -1.6, 2.6)).loop(W.one('look', 'alert', 'washHands', 'eat'), W.n(2.4, 5)); },
+}, YOUNG = {
+  a(p, W) { p.loop('chaseTail', W.n(3, 5)); }, b(p, W) { p.loop(W.one('sit', 'comb'), W.n(2, 5)); }, c(p, W, o) { p.be('up').face(o.x, o.z).loop(W.one('plead', 'cheer', 'dance'), W.n(2, 4)); }, d(p, W) { p.loop('stand4', W.n(1.5, 3)); }, e(p, W) { p.fours('stretch'); },
+};
+/** Those who come along with a walker (a finished Pen), one behind the other. Young ones do not walk: they wait, run after her, and wait again. */
+function company(nav, lead, seed, n, young) {
+  const r = rng(seed), out = [], first = lead.tr.q.find((g) => g.way); if (!first) return out; const W = { r, n: (a, b) => a + r() * (b - a), one: (...L) => L[Math.floor(r() * L.length)] }, legs = lead.tr.q.filter((g) => g.way), style = legs.map(() => Object.keys(COMPANY)[Math.floor(r() * 5)]);
+  const x0 = first.way.P[0], side = Math.sign(x0[0]), taken = legs.map((g) => [[g.x1, g.z1]]), room = young ? .54 : .66, runs = legs.map((g) => { const L = []; for (let c = W.n(2, 3); c < g.D - 1.6; c += W.n(2, 3.4)) L.push(c); L.push(g.D + 9); return L; }), pass = legs.map((g) => g.t + 1.6 / g.v); let ahead = lead;
+  for (let i = 1; i <= n; i++) {
+    const gap = young ? .66 + (i - 1) * .56 : FILE * i, x = x0[0] + side * gap, z = x0[1]; if (!nav.clear(x, z, .24)) break;
+    const p = new Pen('rc', { x, z, yaw: lead.tr.q[0].w0, pose: lead.tr.q[0].pose === 'loot' ? 'up' : lead.tr.q[0].pose }, r, lead.k, young ? W.n(.54, .66) : W.n(.94, 1.06)); p.tr.t0 = 0;
+    legs.forEach((g, l) => {
+      const how = HOW[g.clip] || 'walk', o = _o, open = (x, z) => taken[l].every((q) => dist(q[0], q[1], x, z) >= room), free = (s) => { g.way.at(s, o); return open(o.x, o.z); }; let D = g.D - gap; while (D > .3 && !free(D)) D -= .12; // his own place at the stop, wherever the line bends
+       if (D < .3) { // hardly a step: he stays, or makes room
+        if (!open(p.x, p.z)) { let best = null, bd = 9; for (let a = 0; a < 24; a++) { const w = a * TAU / 12, m = a < 12 ? .8 : 1.35, x = g.x1 + Math.sin(w) * m, z = g.z1 + Math.cos(w) * m, d = dist(x, z, p.x, p.z); if (d < bd && open(x, z) && nav.clear(x, z, .26) && nav.sight(p.x, p.z, x, z, .16)) { bd = d; best = [x, z]; } } if (best) p.go([best], p.pose === 'four' ? 'prowl' : 'walk'); }
+        taken[l].push([p.x, p.z]); return;
+      } g.way.at(D, o); taken[l].push([o.x, o.z]);
+      const line = (a, b) => { const L = []; for (let s = a + .5; s < b - .3; s += .5) { g.way.at(s, o); L.push([o.x, o.z]); } g.way.at(b, o); L.push([o.x, o.z]); return L; };
+      // He falls in behind the one before him, whichever way they set off. pass: when that one is by a point near the start of the line.
+      const m = Math.min(D, 1.6), w0 = new Way([[p.x, p.z], ...line(0, m)]), turn = Math.abs(wrap(w0.dir(0) - p.yaw)), need = (turn > .7 ? turn / 2.9 + .3 : 0) + w0.len / g.v, go = young && !g.cross ? g.t : clamp(pass[l] + (m - 1.6 + FILE) / g.v - need, g.t, g.t + 4); p.until(go); pass[l] = Math.max(p.t, go) + need - (m - 1.6) / g.v;
+      if (g.cross) { if (p.last) p.last.hold = true; p.be('four').go(line(0, D), 'scurry'); p.last.cross = true; }
+      else if (young && g.clip !== 'scurry') { // in short runs
+        let s = 0; for (const c of runs[l]) { const e = Math.min(D, c - gap); if (e < s + .3) continue; const L = line(s, e), len = new Way([[p.x, p.z], ...L]).len, v = W.n(1.4, 1.8), T = g.t + .3 + Math.min(c, g.D) / g.v + i * .16 - len / v - .4; if (p.pose !== 'four') p.be('four'); if (T - p.t > .5) p.loop('stand4', T - p.t); p.go(L, 'scurry', v); s = e; }
+      } else p.go(line(0, D), how, g.v);
+      // Till they move on: something of his own.
+      const next = legs[l + 1], T = (next ? next.t : lead.t) - .1, stop = next ? T - p.t : 0; if (stop < 2.5 || p.last.cross && stop < 6) { if (next && stop > .1) p.loop(p.pose === 'four' ? 'stand4' : 'look', stop); return; }
+      const o2 = i > 1 && r() < .5 ? ahead : lead, mate = { x: g.x1, z: g.z1 }; if (o2 !== lead && o2.spots && o2.spots[l]) { mate.x = o2.spots[l][0]; mate.z = o2.spots[l][1]; }
+      (p.spots = p.spots || [])[l] = [p.x, p.z];
+      const S = young ? YOUNG : COMPANY, K = Object.keys(S); let tries = 0; while (T - p.t > 4 && tries++ < 6) { const q = new Pen('rc', p, r, p.k, p.size); q.pose = p.pose; q.tr.pre = p.last; q.t = p.t; q.was = p.was; q.foot = null; S[young ? K[Math.floor(r() * K.length)] : tries === 1 ? style[l] : K[Math.floor(r() * K.length)]](q, W, mate); const back = q.pose === 'sit' ? 1.1 : q.pose === 'four' ? .8 : 0; if (q.t + back > T) break; for (const e of q.tr.q) p.tr.q.push(e); p.t = p.tr.T = q.t; p.yaw = q.yaw; p.pose = q.pose; }
+      if (p.pose === 'sit' && !(next && T - p.t < 1)) p.be('up'); if (T - p.t > .1) p.wait(T - p.t);
+    });
+    p.loop(p.pose === 'four' ? 'stand4' : p.pose === 'sit' ? 'sit' : 'look', 1); out.push(p); ahead = p;
+  }
+  return out;
 }
 
 // ═════════════════════════════════════════════ THE REAPER ═════════════════════════════════════════════
@@ -487,7 +594,7 @@ const headcount = (u) => (u < .46 ? 1 : u < .72 ? 2 : u < .87 ? 3 : u < .945 ? 4
 const since = (t, t0) => { const d = t - t0; return d < -DAY / 2 ? d + DAY : d > DAY / 2 ? d - DAY : d; };
 
 function actor(re) {
-  const a = { person: re ? 'reaper:A' : 'raccoon:A', visitor: true, re, on: false, shown: false, x: undefined, y: 0, z: undefined, yaw: 0, clip: 'stand', phase: 0, clip2: null, phase2: 0, mix: 0, size: 1, tempo: 1, site: null, tr: null, t0: 0, local: 0, ov: null, ou: 0, kind: '', jump: -1, away: false, fl: null, tail: { clip: 'stand', phase: 0, x: 0, y: 0, z: 0, yaw: 0 }, tk: 9, side: 0, ox: 0, oz: 0, way: false, firm: false, long: 0, vg: null, vc: null, vp: 0, wg: null, wc: null, wp: 0, cool: 0, shy: 0, calm: 0, fright: -1, nerve: 1, stuck: 0, deaf: 0, eye: { x: 0, y: 1.6, z: 0 },
+  const a = { person: re ? 'reaper:A' : 'raccoon:A', visitor: true, re, on: false, shown: false, x: undefined, y: 0, z: undefined, yaw: 0, clip: 'stand', phase: 0, clip2: null, phase2: 0, mix: 0, size: 1, tempo: 1, back: TAIL, party: null, site: null, tr: null, t0: 0, local: 0, ov: null, ou: 0, kind: '', jump: -1, away: false, fl: null, tail: { clip: 'stand', phase: 0, x: 0, y: 0, z: 0, yaw: 0 }, tk: 9, side: 0, ox: 0, oz: 0, way: false, firm: false, long: 0, vg: null, vc: null, vp: 0, wg: null, wc: null, wp: 0, cool: 0, shy: 0, calm: 0, fright: -1, nerve: 1, stuck: 0, deaf: 0, eye: { x: 0, y: 1.6, z: 0 },
     at(t, o) { if (!a.shown) { o.hide = true; return; } o.x = a.x; o.y = a.y; o.z = a.z; o.yaw = a.yaw; o.clip = a.clip; o.phase = a.phase; o.clip2 = a.clip2; o.phase2 = a.phase2; o.mix = a.mix; o.s = a.size; o.pin = true; if (a.re && a.ov && a.kind === 'notice' && !/^turnHead/.test(a.clip)) { o.gaze = a.eye; o.gazeK = .7; } } }; // his way is his own: he steers round people himself
   return a;
 }
@@ -498,7 +605,7 @@ export class Visitors {
     this.seed = Math.floor(seed) % 1000003; this.nav = MAPS.get(ctx.collide); if (!this.nav) MAPS.set(ctx.collide, this.nav = new Nav(ctx.collide)); this.list = []; for (let i = 0; i < POOL; i++) this.list.push(actor(false)); this.reaper = actor(true); this.list.push(this.reaper);
     this.sites = TRASH.slice().sort((a, b) => a.z - b.z || a.x - b.x).map((s, i) => ({ s, i, doors: null, ring: [], mids: [], nb: [], far: [], climb: s.climb, food: s.spots.rummage.length + s.spots.digBag.length > 0 }));
     for (const a of this.sites) for (const b of this.sites) if (a !== b) { const d = dist(a.s.x, a.s.z, b.s.x, b.s.z); if (d < 34) a.nb.push(b.i); if (d < 95) a.far.push(b.i); }
-    this.me = { x: 0, z: 0, yaw: 0, v: 0, on: false }; this.pt = -1; this.chain = -1; this.dealt = []; this.built = new Set(); this.next = 0; this.quiet = 0; this.hit = { kind: '', person: '', x: 0, y: 0, z: 0, d: 0 }; this.day = this.reaperDay(); this.strollOff = Math.floor(rng(this.seed + 77)() * 9); this.mail = []; this.post = 0;
+    this.me = { x: 0, z: 0, yaw: 0, v: 0, on: false }; this.pt = -1; this.chain = -1; this.dealt = []; this.built = new Set(); this.next = 0; this.quiet = 0; this.hit = { kind: '', person: '', x: 0, y: 0, z: 0, d: 0 }; this.day = this.reaperDay(); this.strollOff = Math.floor(rng(this.seed + 77)() * MOODS.length); this.mail = []; this.post = 0;
   }
 
   // ---------------------------------------------------------------- the shared plan
@@ -528,7 +635,7 @@ export class Visitors {
   }
   free() { for (let i = 0; i < POOL; i++) if (!this.list[i].on) return this.list[i]; return null; }
   cast(a, p, t0, t, person, site) {
-    a.person = person; a.on = true; a.shown = false; a.x = undefined; a.tr = p.tr; a.t0 = t0; a.local = since(t, t0); a.ov = null; a.away = false; a.jump = -1; a.tk = 9; a.side = a.ox = a.oz = 0; a.vg = a.wg = null; a.cool = 0; a.shy = 0; a.calm = 0; a.fright = -1; a.stuck = 0; a.deaf = 0; a.site = site; a.size = p.size; a.tempo = p.k; a.nerve = .8 + Math.random() * .45;
+    a.person = person; a.party = null; a.on = true; a.shown = false; a.x = undefined; a.tr = p.tr; a.t0 = t0; a.local = since(t, t0); a.ov = null; a.away = false; a.jump = -1; a.tk = 9; a.side = a.ox = a.oz = 0; a.vg = a.wg = null; a.cool = 0; a.shy = 0; a.calm = 0; a.fright = -1; a.stuck = 0; a.deaf = 0; a.site = site; a.size = p.size; a.tempo = p.k; a.nerve = .8 + Math.random() * .45;
   }
   /** Prepares at most one scene per call, only those a player could come across. */
   direct(t) {
@@ -536,11 +643,13 @@ export class Visitors {
     for (const e of this.deal(w)) {
       const key = w * 64 + e.i, s = this.sites[e.i]; if (this.built.has(key) || dist(me.x, me.z, s.s.x, s.s.z) > 120) continue; this.built.add(key); if (!s.doors) openSite(this.nav, s); if (!s.doors.length && (e.n > 1 || SCRIPTS[e.k].id !== 'peekaboo')) return;
       const S = new Scene(this.nav, s, e.seed, e.n); SCRIPTS[e.k].play(S); for (const p of S.P) if (!p.done) S.out(p);
-      const t0 = w * SITE_WINDOW + e.at; S.P.forEach((p, i) => { if (since(t, t0) > p.tr.T) return; const a = this.free(); if (a) this.cast(a, p, t0, t, 'raccoon:' + LETTERS[(S.off + i) % 4], s); }); return;
+      const t0 = w * SITE_WINDOW + e.at; S.P.forEach((p, i) => { if (since(t, t0) > p.tr.T) return; const a = this.free(); if (a) this.cast(a, p, t0, t, 'raccoon:' + S.looks[i % S.looks.length], s); }); return;
     }
     for (let half = 0; half < 2; half++) { // north and south of 45th Street, by turns
-      const v = Math.floor(mod(t - half * SITE_WINDOW, DAY) / WALK_WINDOW), key = -10 - v * 2 - half; if (this.built.has(key)) continue; this.built.add(key); const seed = this.seed * 53 + v * 1931 + half * 71, r = rng(seed); if (r() > .5) continue;
-      const t0 = mod(v * WALK_WINDOW + half * SITE_WINDOW + 5 + r() * 90, DAY), p = stroll(this.nav, seed + 1, t0, half, this.strollOff + v * 4 + half * 2), a = p && since(t, t0) < p.tr.T && this.free(); if (a) this.cast(a, p, t0, t, 'raccoon:' + LETTERS[Math.floor(r() * 4)], null); return;
+      const v = Math.floor(mod(t - half * SITE_WINDOW, DAY) / WALK_WINDOW), key = -10 - v * 2 - half; if (this.built.has(key)) continue; this.built.add(key); const seed = this.seed * 53 + v * 1931 + half * 71, r = rng(seed); if (r() > .62) continue;
+      const w2 = rng(seed + 7); let u = w2(), n = 1; for (const [k, m] of PARTY) if ((u -= k) < 0) { n = m; break; } const young = !n; if (young) n = 3 + Math.floor(w2() * 3); else if (n === 4) n += Math.floor(w2() * 2);
+      const t0 = mod(v * WALK_WINDOW + half * SITE_WINDOW + 5 + r() * 90, DAY), p = stroll(this.nav, seed + 1, t0, half, this.strollOff + v * 4 + half * 2, n > 1 ? .5 + n * .35 : 0); if (!p) return; const looks = young ? Array(n).fill(kin(w2)) : dress(w2, n), P = [p, ...(n > 1 ? company(this.nav, p, seed + 3, n - 1, young) : [])], party = P.length > 1 ? P : null;
+      P.forEach((q, i) => { const a = since(t, t0) < q.tr.T && this.free(); if (a) { this.cast(a, q, t0, t, 'raccoon:' + looks[i], null); a.party = party; } }); return;
     }
     const v = Math.floor(t / REAPER_WINDOW), key = -5000 - v, e = this.day[v]; if (e && !this.built.has(key) && !this.reaper.on) { this.built.add(key); const p = haunt(this.nav, e); if (p && since(t, e.T0) < p.tr.T) this.cast(this.reaper, p, e.T0, t, 'reaper:' + LETTERS[e.coat], null); }
     if (this.built.size > 240) { const keep = [...this.built].slice(-90); this.built.clear(); for (const k of keep) this.built.add(k); }
@@ -558,7 +667,7 @@ export class Visitors {
   /** Stops and stares, then goes on with what he was doing. */
   stare(a, g) {
     const me = this.me, R = Math.random, p = this.pen(a, g), y = a.yaw, d = dist(a.x, a.z, me.x, me.z), to = wrap(Math.atan2(me.x - a.x, me.z - a.z) - y);
-    p.turnTo(y + clamp(to, -1.1, 1.1)); if (g.pose === 'four') p.loop(d < 3.4 ? 'hiss' : 'stand4', 1.6 + R() * 1.6); else { p.loop('alert', 1.2 + R() * 1.6); const u = R(); if (u < .3) p.loop('look', 1.5 + R() * 2); else if (u < .42) p.once('shrug'); else if (u < .5) p.once('wave'); } p.turnTo(y); this.play(a, p, 'stare'); a.cool = 9 + R() * 9;
+    p.turnTo(y + clamp(to, -1.1, 1.1)); if (g.pose === 'four') p.loop(d < 3.4 ? 'hiss' : 'stand4', 1.6 + R() * 1.6); else { p.loop('alert', 1.2 + R() * 1.6); const u = R(); if (u < .3) p.loop('look', 1.5 + R() * 2); else if (u < .38) p.once('shrug'); else if (u < .47) p.once('wave'); else if (u < .56) p.loop('plead', 2 + R() * 2.4); else if (u < .62) p.once('bow'); else if (u < .69) p.once('point'); else if (u < .74) p.loop('sulk', 2 + R() * 2); else if (u < .78) p.loop('spar', 2 + R() * 1.6); } p.turnTo(y); this.play(a, p, 'stare'); a.cool = 9 + R() * 9;
   }
   duck(a, g, long) { const R = Math.random, p = this.pen(a, g); p.be('hid').hid(long ? 9 + R() * 10 : 1.6 + R() * 3).be('bin').loop('peek', 1.2); this.play(a, p, 'duck'); a.cool = 1 + R() * 3; }
   /** Everything dropped, away on all fours. */
@@ -568,6 +677,7 @@ export class Visitors {
       a.fl = [[p.x, p.z], ...best]; p.go(best, 'scurry').loop('stand4', 1); this.play(a, p, 'flee'); a.shy = Math.max(a.shy, 8 + Math.random() * 8); a.calm = 0;
       for (const b of this.list) if (b !== a && b.on && b.shown && b.site === a.site && b.fright < 0 && b.kind !== 'flee') b.fright = .15 + Math.random() * .8; return; // one runs, all run
     }
+    if (a.party) for (const b of this.list) if (b !== a && b.on && b.shown && b.party === a.party && b.fright < 0 && !b.ov) b.fright = .1 + Math.random() * .6;
     // On a stroll: ahead along his own way if that leads off, otherwise back a little and wait.
     const tr = a.tr, keep = tr.i, L = []; let x = a.x, z = a.z, run = 0, jump = -1, n = 0; for (let u = a.local + .4; u < tr.T && run < 9; u += .4) { const q = tr.at(u, _o); if (q.cross || q.hold) break; const d = dist(_o.x, _o.z, x, z); if (d > .3) { L.push([_o.x, _o.z]); run += d; x = _o.x; z = _o.z; } if (q.safe && u - q.t > q.fade + .1 && run > 3 && (q.pose === 'up' || q.pose === 'four')) { jump = u; n = L.length; } } tr.i = keep;
     const now = this.sh(a); L.length = Math.min(L.length, n); if (jump > 0 && L.length && dist(L[Math.min(L.length - 1, 5)][0], L[Math.min(L.length - 1, 5)][1], me.x, me.z) > dist(a.x, a.z, me.x, me.z)) {
@@ -617,13 +727,13 @@ export class Visitors {
         const b = L[j]; if (b.re || !b.shown || b.x === undefined) continue; const ax = a.x - a.ox + a.nx, az = a.z - a.oz + a.nz, dx = b.x - b.ox + b.nx - ax, dz = b.z - b.oz + b.nz - az; if (dx * dx + dz * dz > 2 || Math.abs(a.y - b.y) > 1) continue;
         // Closest points of the two rods, by trying each one's ends and middle against the other
         const bs = Math.sin(b.yaw), bc = Math.cos(b.yaw); let q = 1e9, ux = 0, uz = 0;
-        for (let k = 0; k < 6; k++) { const own = k < 3, m = k % 3 / 2, u = lerp(-TAIL, own ? a.long : b.long, m); let px, pz; if (own) { px = as * u; pz = ac * u; const v = clamp((px - dx) * bs + (pz - dz) * bc, -TAIL, b.long); px = dx + bs * v - px; pz = dz + bc * v - pz; } else { px = dx + bs * u; pz = dz + bc * u; const v = clamp(px * as + pz * ac, -TAIL, a.long); px -= as * v; pz -= ac * v; } const d = px * px + pz * pz; if (d < q) { q = d; ux = px; uz = pz; } }
+        for (let k = 0; k < 6; k++) { const own = k < 3, m = k % 3 / 2, u = lerp(own ? -a.back : -b.back, own ? a.long : b.long, m); let px, pz; if (own) { px = as * u; pz = ac * u; const v = clamp((px - dx) * bs + (pz - dz) * bc, -b.back, b.long); px = dx + bs * v - px; pz = dz + bc * v - pz; } else { px = dx + bs * u; pz = dz + bc * u; const v = clamp(px * as + pz * ac, -a.back, a.long); px -= as * v; pz -= ac * v; } const d = px * px + pz * pz; if (d < q) { q = d; ux = px; uz = pz; } }
         const d = Math.sqrt(q), need = GIRTH * 2 + .02; if (d > need + .16) continue; if (d < .02) { ux = Math.cos(a.yaw + i); uz = -Math.sin(a.yaw + i); } else { ux /= d; uz /= d; }
         const wa = a.firm ? 0 : a.way ? 1 : .2, wb = b.firm ? 0 : b.way ? 1 : .2, w = wa + wb; if (!w) continue; const g = d < need ? need - d + most * .1 : (need + .16 - d) * Math.min(1, h * 5);
         a.nx -= ux * g * wa / w; a.nz -= uz * g * wa / w; b.nx += ux * g * wb / w; b.nz += uz * g * wb / w;
       }
       if (a.firm || dist(a.x, a.z, me.x, me.z) > 45) continue;
-      for (let j = -1; j < others.length; j++) { const o = j < 0 ? me.on ? me : null : others[j]; if (!o || o.visitor || o.x === undefined || o.x === null || (o.o && o.o.hide)) continue; const dx = a.x - a.ox + a.nx - o.x, dz = a.z - a.oz + a.nz - o.z; if (dx > .9 || dx < -.9 || dz > .9 || dz < -.9) continue; const v = clamp(-(dx * as + dz * ac), -TAIL, a.long), px = dx + as * v, pz = dz + ac * v, d = Math.hypot(px, pz) || .01, need = GIRTH + .27; if (d < need) { a.nx += px / d * (need - d); a.nz += pz / d * (need - d); } }
+      for (let j = -1; j < others.length; j++) { const o = j < 0 ? me.on ? me : null : others[j]; if (!o || o.visitor || o.x === undefined || o.x === null || (o.o && o.o.hide)) continue; const dx = a.x - a.ox + a.nx - o.x, dz = a.z - a.oz + a.nz - o.z; if (dx > .9 || dx < -.9 || dz > .9 || dz < -.9) continue; const v = clamp(-(dx * as + dz * ac), -a.back, a.long), px = dx + as * v, pz = dz + ac * v, d = Math.hypot(px, pz) || .01, need = GIRTH + .27; if (d < need) { a.nx += px / d * (need - d); a.nz += pz / d * (need - d); } }
     }
     for (const a of L) if (!a.re && a.shown && a.x !== undefined) {
       let x = a.nx - a.ox, z = a.nz - a.oz; const d = Math.hypot(x, z); if (d < 1e-5) continue; if (d > most) { x *= most / d; z *= most / d; } let X = a.x + x, Z = a.z + z; if (Math.abs(a.nx) + Math.abs(a.nz) > .03 && Math.abs(a.nx) + Math.abs(a.nz) > Math.abs(a.ox) + Math.abs(a.oz) && !this.nav.clear(X, Z, .2)) { const p = this.nav.p; if (Math.hypot(p.x - a.x, p.z - a.z) > most * 1.5) continue; X = p.x; Z = p.z; } a.ox += X - a.x; a.oz += Z - a.z; a.x = X; a.z = Z; // along a wall, never into it
@@ -659,7 +769,7 @@ export class Visitors {
       if (g.way && near && a.x !== undefined) { const stop = this.mind(a, g, k, others); if (!stop) a.stuck = Math.max(0, a.stuck - h * .3); a.stop = stop; } else { this.want = 0; a.stop = 0; }
       a.side += clamp(this.want - a.side, -h * .55, h * .55); x += Math.cos(yaw) * a.side; z -= Math.sin(yaw) * a.side;
     }
-    x += a.ox; z += a.oz; a.way = !!g.way; a.firm = FIRM.has(g.clip) || g.mv > 0; a.long = g.clip === 'digBag' ? .28 : LONG[g.pose] ?? .06;
+    x += a.ox; z += a.oz; a.way = !!g.way; a.firm = FIRM.has(g.clip) || g.mv > 0; a.long = g.clip === 'digBag' ? .28 : LONG[g.pose] ?? .06; a.back = g.clip === 'flop' ? FLAT : TAIL;
     if (a.tk < .45) { a.tk += h; const m = ss(0, .45, a.tk), q = a.tail; x = lerp(q.x, x, m); y = lerp(q.y, y, m); z = lerp(q.z, z, m); yaw = q.yaw + wrap(yaw - q.yaw) * m; clip2 = q.clip; ph2 = q.phase; mix = 1 - m; }
     a.x = x; a.y = y; a.z = z; a.yaw = yaw; a.clip = _o.clip; a.phase = _o.phase; a.clip2 = clip2; a.phase2 = ph2; a.mix = mix;
     if (end) { const q = a.tail; q.clip = a.clip; q.phase = a.phase; q.x = x; q.y = y; q.z = z; q.yaw = yaw; if (a.jump >= 0) { a.local = a.jump; a.side = 0; } a.ov = null; a.kind = ''; a.tk = 0; a.jump = -1; a.ox = a.oz = 0; return; }

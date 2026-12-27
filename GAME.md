@@ -7,7 +7,17 @@
 - **Danger can be anyone or anything**, very dynamic, a combination of everything.
 - **Abduction** has several outcomes: (a) a cell like the bunker but slightly smaller, behind one of six real doors in the side streets (city/hideout.js): one door per game, dealt again for the next; when the lock breaks you walk straight out onto that pavement; (b) a coffin underground: shoot the wood; with luck there is enough ammo to break it, dirt pours in, then crawl out or suffocate; (c) locked in a van watching camera feeds of where it is parked, out only if another hitman finds and shoots the van, or a random event in the crowd does it.
 - **A full-on city**: many different things can happen at any time; new things every time. But easy on the eyes: calm between moments, never a wall of noise.
+- **Multiplayer in a full city, searching together for the killer** (his words). The wanted person is the killer.
 - Only the UI words needed to play (short, plain). No gore: a hit is a stagger and a fall. No sexual content.
+
+## The hunt (built from that; numbers in `TUNE.hunt` and `TUNE.target`, brain.js)
+- **The killer kills.** The first time after about 42 s, then every 60 s, quicker each time: draws, fires once, walks on. Five victims and the killer is gone. Who is hit follows from (t, seed), so it is the same person on every screen; event `kil` says it again for a late joiner, and `g.v` is the count.
+- **Asking.** Tab (touch: Picture) in front of somebody shows them the picture (`Brain.ask`). Who saw the killer in the last 75 s, within 30 m and with nothing in between, points; the others shrug. Frightened people answer too. Event `ino`: somebody innocent was hit, and that counts as a victim.
+- **Two hits, or one in the head.** After the first (`wnd`) the killer runs, slower. A red mark shows everybody where for 7 s.
+- **Together.** Friends have a colour, clothes of their own and an arrow over the head. T (touch: Point) points at a person or a place for everybody (`mrk`). The party gathers in the street and anybody can start.
+- **The end** is one shot for all: the killer on the ground, or walking off.
+- **Sound** (sound.js) is made in code: no files, no music. City, steps, shots by distance and side, a heartbeat within 28 m of the killer. M turns it off.
+- On screen: five figures (victims), arrows, marks and one line of text. Lines are a few words, without adverbs.
 
 ## Principles
 - `t` = shared clock `(Date.now()/1000)%172800`. Happenings and crowd are pure functions of (t, seed). Things players cause travel as events.
@@ -57,6 +67,14 @@ Files: `game/strays-a.js` (`STRAYS_A = { looming:[...], twitch:[...] }`), `game/
 Each look = `{ bones, build(lod), stride, clips, cap }`; looks of one character share the same `bones` and `clips` objects.
 Clip names all five must have: stand, idle2, idle3, walk, hurry, spot (once: notices you), approach (walking towards you with intent), beg, beg2, beg3 (loops, rising insistence), block (loop), follow (walk beside or behind, looking at you), reject (once), rage (once, no hit), giveUp (once), leave (walk off), thanks (once), flinch (once), cower (loop), flee (run), fall (once), dead (loop, still). Plus at least 8 signature clips per character, listed in `SIGNATURE = { character: [{ clip, role:'idle'|'pester'|'startle'|'exit', once, dur, reach }] }` exported from the same file. Travelling clips carry `stride`; every clip `dur`; once-clips begin and end in 'stand' unless `ends` says otherwise.
 `game/strays.js`: `class Strays { constructor({ scene:ctx, seed, solo }); list -> walker-like actors for crowd.draw; update(t, dt, me, others, player); state() / hear(id, state); onShot(x,z,t); near(x,z,r) }`, `registerStrays(PEOPLE)` adds the kinds `stray:<character>:<n>`.
+
+## People you run into, and people among themselves (from the director)
+- `src/game/bumps.js`: every passer-by has a temper (hot, shy, odd). Run into somebody and one of 35 cards is picked by temper, speed and how often it happened: a sorry, a sore shoulder, a row, a shove, a slap, a punch, a chase, a grudge, but also a laugh or a dance. The same card does not come back within seven. A hand can be avoided by stepping away, and people alone never bring anybody down (`ROW.floor`).
+- `src/game/moments.js`: every few seconds something happens between the people themselves: friends meet, strangers collide, something is dropped and handed back, somebody falls and is helped up. Now and then one of them turns to you. Weights and pace in `STREET`.
+- `src/clash.js` holds the moves. Both files share one event, `bmp`, so a party sees the same. Nobody speaks.
+
+## Animals (from the director)
+Ordinary street animals only, many movements, some rarer than others, never twice the same. More kinds of pigeons and raccoons, some alone, some in twos or threes, some in crowds.
 
 ## Trash, raccoons, Reaper (from the director)
 Trash cans and trash, big and small. Some big and some small ones have a chance of raccoons round them: always a different number, or none. Now and then a raccoon just walks through the city. A man in a Grim Reaper costume can appear. "Super dynamic", many animations, never the same thing twice; easy on the eyes.

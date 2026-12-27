@@ -146,16 +146,16 @@ export class Drive {
   hear(id, v, person) {
     let m = this.mates.get(id); if (!v) { if (m) this.drop(id); return; } if (this.on && this.car.id === v[0]) { if (m && m.key !== v[0]) { this.drop(id); m = null; } if (!(id < this.id)) return; this.leave(true); } // two hands on one door: both screens let the same one have it
     if (m && m.key !== v[0]) { this.drop(id); m = null; }
-    if (!m) { let car = null; try { car = this.T?.claim(v[0]) || null; } catch (e) { console.error(e); } m = { key: v[0], car, x: v[1], z: v[2], yaw: v[3], y: groundY(v[1], v[2]), steer: 0, u: 0, to: v, age: 0, tries: 0, roll: 0, who: this.sitter(), haz: { x: v[1], z: v[2], yaw: v[3], v: 0, hl: (car?.len || 4.8) / 2, hw: car?.hw || .95 }, pose: { ...this.pose } }; m.who.seat = m; this.mates.set(id, m); }
-    if (m.to !== v) { m.to = v; m.age = 0; if (!m.car && m.tries++ < 20) try { m.car = this.T?.claim(v[0]) || null; if (m.car) { m.haz.hl = m.car.len / 2; m.haz.hw = m.car.hw; m.x = v[1]; m.z = v[2]; m.yaw = v[3]; } } catch (e) { console.error(e); } } if (person) m.who.person = person;
+    if (!m) { let car = null; try { car = this.T?.claim(v[0]) || null; } catch (e) { console.error(e); } m = { key: v[0], car, x: v[1], z: v[2], yaw: v[3], y: groundY(v[1], v[2]), steer: 0, u: 0, to: v, tries: 1, roll: 0, who: this.sitter(), haz: { x: v[1], z: v[2], yaw: v[3], v: 0, hl: (car?.len || 4.8) / 2, hw: car?.hw || .95 }, pose: { ...this.pose } }; m.who.seat = m; this.mates.set(id, m); }
+    m.to = v; if (!m.car && m.tries < 80 && m.tries++ % 4 === 0) try { m.car = this.T?.claim(v[0]) || null; if (m.car) { m.haz.hl = m.car.len / 2; m.haz.hw = m.car.hw; m.x = v[1]; m.z = v[2]; m.yaw = v[3]; } } catch (e) { console.error(e); } if (person) m.who.person = person;
   }
   drop(id) { const m = this.mates.get(id); if (!m) return; this.mates.delete(id); if (m.car) try { this.T.release(m.key); } catch (e) { console.error(e); } }
-  /** Friends' cars: carried on along their last known course, then drawn gently to the next word. */
+  /** Friends' cars: play.js knows where they were a moment ago (together.js); a last bit of smoothing, and the car leans and brakes. */
   carry(dt) {
     for (const m of this.mates.values()) {
-      const v = m.to; m.age += dt; if (!m.car) continue; const a = Math.min(m.age, .4), tx = v[1] + Math.sin(v[3]) * v[5] * a, tz = v[2] + Math.cos(v[3]) * v[5] * a, k = Math.hypot(tx - m.x, tz - m.z) > 9 ? 1 : 1 - Math.exp(-dt * 9), y0 = m.yaw;
+      const v = m.to; if (!m.car) continue; const tx = v[1], tz = v[2], k = Math.hypot(tx - m.x, tz - m.z) > 9 ? 1 : 1 - Math.exp(-dt * 22), y0 = m.yaw;
       m.x += (tx - m.x) * k; m.z += (tz - m.z) * k; m.yaw = wrap(m.yaw + wrap(v[3] - m.yaw) * k); m.y += (groundY(m.x, m.z) - m.y) * (1 - Math.exp(-dt * 12)); m.steer += (v[4] - m.steer) * k; m.u += (v[5] - m.u) * k; m.roll += (clamp(m.u * wrap(m.yaw - y0) / Math.max(dt, .004) * .0065, -.06, .06) - m.roll) * (1 - Math.exp(-dt * 6));
-      const o = m.pose, h = m.haz; h.x = o.x = m.x; h.z = o.z = m.z; h.yaw = o.yaw = m.yaw; o.y = m.y; h.v = o.v = m.u; o.steer = m.steer; o.roll = m.roll; o.pitch = 0; o.brake = Math.abs(v[5]) < Math.abs(m.u) - .8 ? 1 : 0; o.door = 0; o.horn = false; try { this.T.pose(m.key, o); } catch (e) { console.error(e); }
+      const o = m.pose, h = m.haz; h.x = o.x = m.x; h.z = o.z = m.z; h.yaw = o.yaw = m.yaw; o.y = m.y; h.v = o.v = m.u; o.steer = m.steer; o.roll = m.roll; o.pitch = 0; o.brake = Math.abs(v[5]) < Math.abs(m.u) - .25 ? 1 : 0; o.door = 0; o.horn = false; try { this.T.pose(m.key, o); } catch (e) { console.error(e); }
     }
   }
   /** Everything back where it belongs. */

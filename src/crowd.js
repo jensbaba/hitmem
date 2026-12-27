@@ -2,14 +2,15 @@
 // a handful of instanced draw calls with smooth blending between animations.
 import * as THREE from 'three';
 import { paint, skinDepth } from './style.js';
-import { rigOf } from './body.js';
+import { measured, rigOf } from './body.js';
 import { groundY } from './layout.js';
+import { coarse, fresh } from './kit.js';
 
 const baked = new Map(); // characters sharing one `clips` object and one `bones` array share one baked texture
-const LIVE = 56, WALK_LIVE = 32; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
-const NEAR = 24; // metres: closer people use the detailed model
+const LIVE = 184, WALK_LIVE = 160; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
+const REACHES = [13, 24, 48]; // metres: the detailed model, the same with fewer triangles, the simple model, and that one with fewer triangles for everybody beyond
 
-function bake(person) {
+function bake(person, geometry = null) {
   const known = baked.get(person.clips); if (known && known.bones === person.bones) return known;
   const B = person.bones, nB = B.length, index = Object.fromEntries(B.map((b, i) => [b.name, i]));
   const clips = {}; let rows = 0;
@@ -31,7 +32,7 @@ function bake(person) {
       for (let r = 0; r < 3; r++) for (let col = 0; col < 4; col++) data[at + r * 4 + col] = m[col * 4 + r];
     }
   }
-  const rig = rigOf(person); try { rig.settle(data, clips); } catch (e) { console.error('bodies left as they were posed:', e); }
+  const rig = rigOf(person, geometry); try { rig.settle(data, clips); } catch (e) { console.error('bodies left as they were posed:', e); }
   const t = new THREE.DataTexture(data, nB * 12, total / 4, THREE.RGBAFormat, THREE.FloatType), n = nB * 12; t.needsUpdate = true;
   const out = { tex: t, clips, bones: person.bones, rig, data, first, dirty: new Uint8Array(LIVE), up: false, spare: Array.from({ length: LIVE - WALK_LIVE }, (_, i) => LIVE - 1 - i),
     /** P into live row `slot`. Gives the row number for aA. Only that strip of the texture is sent again. */
@@ -51,22 +52,25 @@ let serial = 0;
 export class Crowd {
   /** world: { collide, traffic, hazards, player } (ctx will do; it is read live). Without it nobody bumps into anything. */
   constructor(scene, people, cap, world = {}) {
-    this.world = world; this.t = 0; this.grid = new Map(); this.next = []; this.near = []; this.cars = []; this.folk = [];
+    this.world = world; this.t = 0; this.turn = 0; this.grid = new Map(); this.next = []; this.near = []; this.cars = []; this.folk = [];
     this.kinds = {}; this.frames = 0; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere(new THREE.Vector3(), 1.3); this.v = {};
+    this.later = []; // work that can wait until the street is there: on the start screen, or else a piece now and then
     for (const [name, person] of Object.entries(people)) {
-      const B = bake(person), { tex, clips } = B, mat = paint({ skin: tex }), depth = skinDepth(tex);
-      const lods = [0, 1].map((lod) => {
-        const max = Math.min(cap, person.cap || cap), g = person.build(lod).geometry(), mesh = new THREE.InstancedMesh(g, mat, max);
+      const full = person.build(0).geometry(), plain = person.build(1).geometry(), B = bake(person, full), { tex, clips } = B, mat = paint({ skin: tex }), depth = skinDepth(tex);
+      const lod = (g, shadow) => {
+        const max = Math.min(cap, person.cap || cap), mesh = new THREE.InstancedMesh(g, mat, max);
         const A = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
         A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('aA', A); g.setAttribute('aB', B);
-        mesh.frustumCulled = false; mesh.count = 0; mesh.receiveShadow = true; mesh.castShadow = lod === 0; mesh.customDepthMaterial = depth; scene.add(mesh);
+        mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = shadow; mesh.customDepthMaterial = depth; scene.add(mesh);
         return { mesh, A: A.array, B: B.array, aA: A, aB: B, n: 0 };
-      });
-      B.used = 0;
-      this.kinds[name] = { clips, lods, bake: B, rig: rigOf(person, lods[0].mesh.geometry), // the clips are shared, the clothes are not
-         radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
+      };
+      B.used = 0; const near = lod(full, true), far = lod(plain, false), lods = [near, near, far, far]; // until their turn comes, the ones in between borrow from the one before
+      this.kinds[name] = { clips, lods, all: [near, far], bake: B, rig: measured(person), // the clips are shared, the clothes are not
+         gait: person.gait?.walk || 'walk', temper: !!person.temper, radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
+      const K = this.kinds[name], add = (i, g, shadow) => { K.all.push(lods[i] = lod(g, shadow)); }; if (!K.rig) this.later.push(() => { K.rig = rigOf(person, full); }); this.later.push(() => add(1, coarse(full, .018), true), () => add(3, coarse(plain, .05), false));
     }
+    this.later.reverse();
   }
   /** list: walkers with at(t, out) filling {x,y,z,yaw,clip,phase,clip2,phase2,mix}. phase is 0..1 through the clip.
    *  Optional: out.hide = true skips it this frame, out.s = size, out.lean = sideways tilt over the feet in radians (+ = to their right).
@@ -78,9 +82,9 @@ export class Crowd {
    *  w.over(t, out), when set, runs after at() and may rewrite `out` (clip2 and mix included); it returns true when it did. The lean is then dropped. */
   draw(list, t, camera) {
     // The city's shadow map is drawn once, on the first frame. Stay out of it, or people would leave shadows behind.
-    if (this.frames < 2) { this.frames++; return; }
+    if (this.frames < 2) { this.frames++; return; } this.catchUp();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
-    for (const k in this.kinds) { this.kinds[k].bake.used = 0; for (const l of this.kinds[k].lods) l.n = 0; }
+    for (const k in this.kinds) { this.kinds[k].bake.used = 0; for (const l of this.kinds[k].all) l.n = 0; }
     const c = camera.position, o = this.v, dt = clamp(t - this.t, 0, .1); if (t !== this.t) { this.t = t; this.gather(list, c); }
     for (const w of list) {
       o.y = 0.15; o.mix = 0; o.clip2 = null; o.hide = false; o.s = 1; o.lean = 0; o.pin = false; o.gaze = null; o.gazeK = 0; w.at(t, o, c);
@@ -89,15 +93,19 @@ export class Crowd {
       const K = this.kinds[w.person], b = w.body || (w.body = this.born(o)); if (K) this.move(w, b, o, K, t, dt, c); w.x = o.x; w.z = o.z; b.face = o.yaw;
       const d = Math.hypot(o.x - c.x, o.z - c.z); b.row = -1; if (!K || !K.clips[o.clip]) continue;
       this.sp.radius = K.radius * o.s; this.sp.center.set(o.x, o.y + .9, o.z); if (d > 14 && !this.fr.intersectsSphere(this.sp)) continue;
-      const L = K.lods[d < NEAR ? 0 : 1], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;
+      const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;
       const m = L.mesh.instanceMatrix.array, j = i * 16, s = Math.sin(o.yaw) * o.s, q = Math.cos(o.yaw) * o.s, lc = Math.cos(o.lean), ls = Math.sin(o.lean);
       m[j] = q * lc; m[j + 1] = o.s * ls; m[j + 2] = -s * lc; m[j + 3] = 0; m[j + 4] = -q * ls; m[j + 5] = o.s * lc; m[j + 6] = s * ls; m[j + 7] = 0; m[j + 8] = s; m[j + 9] = 0; m[j + 10] = q; m[j + 11] = 0; m[j + 12] = o.x; m[j + 13] = o.y; m[j + 14] = o.z; m[j + 15] = 1;
       const two = o.clip2 && K.clips[o.clip2] || null; this.rows(A4, 0, K.clips[o.clip], o.phase, two ? o.mix : 0); if (two) this.rows(B4, 0, two, o.phase2, 0);
-      if (d < 12 && K.rig.ok && K.bake.used < WALK_LIVE && this.alive(w, b, o, K, two, t, dt, m, j)) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
+      if (K.bake.used < WALK_LIVE && (d < 12 && K.rig?.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : two && o.mix > .01 && d < 60 && this.turned(b, K))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
       for (let k = 0; k < 4; k++) { b.a[k] = L.A[i * 4 + k] = A4[k]; b.b[k] = L.B[i * 4 + k] = B4[k]; } b.row = 0; for (let k = 0; k < 16; k++) b.m[k] = m[j + k];
     }
-    for (const k in this.kinds) for (const l of this.kinds[k].lods) { l.mesh.count = l.n; l.mesh.visible = l.n > 0; l.mesh.instanceMatrix.needsUpdate = true; l.aA.needsUpdate = true; l.aB.needsUpdate = true; }
+    for (const k in this.kinds) for (const l of this.kinds[k].all) { l.mesh.count = l.n; l.mesh.visible = l.n > 0; if (l.n) { fresh(l.mesh.instanceMatrix, l.n); fresh(l.aA, l.n); fresh(l.aB, l.n); } }
   }
+  /** Further off: only the blend, joint by joint. The graphics card would take the straight line between two poses, and arms would shrink on the way. */
+  turned(b, K) { const P = b.P ||= new Float32Array(K.bake.bones.length * 12); K.bake.rig.pose(P, K.bake.data, A4, 0, B4, 0, null); return true; }
+  /** Also called while the briefing plays. */
+  catchUp() { if (!this.later.length) return; const P = this.world.player, from = performance.now(); if (P && P.on && ++this.turn % 5) return; do { const job = this.later.pop(); try { job(); } catch (e) { console.error(e); } } while (this.later.length && P && !P.on && performance.now() - from < 7); }
   rows(a, i, c, ph, mix) {
     if (c.once) { const f = Math.max(0, Math.min(1, ph)) * (c.frames - 1), k = Math.min(c.frames - 2, Math.floor(f)); a[i] = c.start + k; a[i + 1] = c.start + k + 1; a[i + 2] = f - k; a[i + 3] = mix; return; }
     const f = (ph - Math.floor(ph)) * c.frames, k = Math.floor(f) % c.frames; a[i] = c.start + k; a[i + 1] = c.start + (k + 1) % c.frames; a[i + 2] = f - Math.floor(f); a[i + 3] = mix; }
@@ -113,7 +121,7 @@ export class Crowd {
   shift(w, o) { const b = w.body; if (b) { o.x += b.dx; o.z += b.dz; o.yaw += b.yaw; } return o; }
 
   // ───────────────────────── bodies ─────────────────────────
-  born(o) { return { face: o.yaw, far: 0, sx: o.x, sz: o.z, dx: 0, dz: 0, yaw: 0, seen: -9, stuck: 0, hold: 0, dir: 0, v: 0, go: 0, halt: 0, ph: 0, sq: 0, sqs: 1, act: null, at: 0, ax: 0, az: 0, gy: 0, gp: 0, gk: 0, id: ++serial, a: new Float32Array(4), b: new Float32Array(4), m: new Float32Array(16), row: -1, pin: false, P: null, J: null, posed: -9, low: false, lie: new Float32Array(6), fix: new Float32Array(12) }; }
+  born(o) { return { face: o.yaw, far: 0, sx: o.x, sz: o.z, dx: 0, dz: 0, yaw: 0, seen: -9, stuck: 0, hold: 0, dir: 0, v: 0, go: 0, halt: 0, ph: 0, sq: 0, sqs: 1, act: null, at: 0, ax: 0, az: 0, gy: 0, gp: 0, gk: 0, id: ++serial, a: new Float32Array(4), b: new Float32Array(4), m: new Float32Array(16), row: -1, pin: false, P: null, J: null, posed: -9, low: false, lie: new Float32Array(6), fix: new Float32Array(24), shy: -99, stare: 0, Q: null, off: null, slip: -9, at0: new Float32Array(12), v0: new Float32Array(12) }; }
   /** Who stands where, in cells of 1.5 m, from the last frame; and the cars worth looking at. */
   gather(list, c) {
     const g = this.grid; g.clear(); this.next.length = list.length; this.list = list;
@@ -202,19 +210,26 @@ export class Crowd {
     const free = b.hold > 0 || lost && b.v > .5, off = free && got > .002 ? wrap(Math.atan2(_q.x - px, _q.z - pz) - o.yaw) : 0; b.yaw = wrap(b.yaw + wrap(off - b.yaw) * (1 - Math.exp(-dt * (free ? 8 : 5))));
     b.sq += ((side ? 1 : 0) - b.sq) * (1 - Math.exp(-dt * 5)); if (side && b.sq < .2) b.sqs = side;
     if (lag > .02 || left > .02) o.y += groundY(_q.x, _q.z) - groundY(o.x, o.z);
-    o.x = _q.x; o.z = _q.z; o.yaw += b.yaw; this.overlay(b, o, K, t);
+    o.x = _q.x; o.z = _q.z; o.yaw += b.yaw; if (P && P.on && !P.inside && far < 9 && !K.temper && !w.person.includes(':')) this.mind(b, o, K, P, sv, t, dt); this.overlay(b, o, K, t);
+  }
+  /** What passers-by think of the player: they start when somebody comes running at them, and wonder about somebody who stands there and stares. Only a gesture, and only on this screen. */
+  mind(b, o, K, P, sv, t, dt) {
+    const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz) || 1, v = P.speed || 0, C = K.clips; if (b.act || o.pin || (P.y ?? 0) > 1.2 || C[o.clip]?.touch === true) { b.stare = 0; return; }
+    if (v > 3.4 && d < 1.7 && t - b.shy > 6 && (P.vx * -dx + P.vz * -dz) / d > 1.6) { const r = dice(b.id, Math.floor(t)); b.shy = t; if (r < .75) { b.act = r < .3 && C.jumpBack ? 'jumpBack' : r < .55 ? 'startle' : 'startle2'; if (!C[b.act]) b.act = null; b.at = t; b.ax = -dx / d; b.az = -dz / d; } return; }
+    const eyes = v < .4 && d < 2.6 && sv < .1 && C[o.clip] && !(C[o.clip].stride > 0) && (Math.sin(P.yaw) * dx + Math.cos(P.yaw) * dz) / d > .82 && Math.cos(Math.atan2(dx, dz) - o.yaw) > .2 && /^(stand|look|wait|listen|foldArms|tapFoot|rub)/.test(o.clip); b.stare = eyes ? b.stare + dt : 0;
+    if (b.stare > 2.6 && t - b.shy > 9) { const c = MIND[Math.floor(dice(b.id, Math.floor(t * 3)) * MIND.length)]; b.shy = t; b.stare = 0; if (C[c] && C[c].once) { b.act = c; b.at = t; b.ax = b.az = 0; } }
   }
   /** Lays the body's own business over the script's clip: a leap back, a few steps, a turned shoulder. */
   overlay(b, o, K, t) {
-    if (b.act) { const c = K.clips[b.act], u = c ? (t - b.at) / c.dur : 2; if (u < 0 || u > 1) b.act = null; else { this.lay(o, b.act, u, Math.min(1, (t - b.at) / .10, (1 - u) * c.dur / .22)); return; } }
-    if (b.go > .03) this.lay(o, 'walk', b.ph, b.go); else if (b.halt > .03) this.lay(o, 'stand', t / (K.clips.stand.dur || 4) + b.id * .37, b.halt);
+    if (b.act) { const c = K.clips[b.act], u = c ? (t - b.at) / c.dur : 2; if (u < 0 || u > 1) b.act = null; else { const q = /^(jump|start)/.test(b.act) ? .10 : .30, e = Math.min(1, (t - b.at) / q, (1 - u) * c.dur / .30); this.lay(o, b.act, u, e * e * (3 - 2 * e)); return; } }
+    if (b.go > .03) this.lay(o, K.gait, b.ph, b.go); else if (b.halt > .03) this.lay(o, 'stand', t / (K.clips.stand.dur || 4) + b.id * .37, b.halt);
     else if (b.sq > .03 && K.clips[o.clip]?.stride > 0) { const n = b.sqs > 0 ? 'walkSqueezeL' : 'walkSqueezeR'; if (K.clips[n] && !/run|jog/i.test(o.clip)) this.lay(o, n, o.phase, b.sq * .85); }
   }
   lay(o, clip, phase, k) { if (o.clip2 && o.mix > .5) { o.clip = o.clip2; o.phase = o.phase2; } o.clip2 = clip; o.phase2 = phase; o.mix = clamp(k); }
 
   /** Near enough to see eyes: the head follows something, the arms keep out of walls, cars, other people and the own coat. Leaves the pose in b.P. M, j = the matrix it will be drawn with. */
   alive(w, b, o, K, two, t, dt, M, j) {
-    const B = K.bake, rig = K.rig, P = b.P ||= new Float32Array(B.bones.length * 12); rig.pose(P, B.data, A4, 0, two ? B4 : null, 0, null);
+    const B = K.bake, rig = K.rig, P = b.P ||= new Float32Array(B.bones.length * 12); const Q = b.Q ||= new Float32Array(P.length); rig.pose(P, B.data, A4, 0, two ? B4 : null, 0, null); this.ease(b, rig, P, t, dt);
     // Where to look. The script knows best; otherwise people glance at whoever is near, or at a car that comes too close.
     let gx = 0, gy = 1.6, gz = 0, k = 0; const W = this.world, me = W.player, n = Math.floor(t / 3.1 + b.id * .618), r = dice(b.id, n);
     if (o.gaze) { gx = o.gaze.x; gy = o.gaze.y; gz = o.gaze.z; k = o.gazeK || 0; }
@@ -227,6 +242,7 @@ export class Crowd {
     if (k > 0 && b.gk < .03) { b.gy = ty; b.gp = tp; } const e = 1 - Math.exp(-dt * 6); b.gy += wrap(ty - b.gy) * e; b.gp += (tp - b.gp) * e; b.gk += (k - b.gk) * (1 - Math.exp(-dt * (k > b.gk ? 4.5 : 3)));
     if (b.gk > .02 && K.clips[o.clip].touch !== true) rig.look(P, b.gy, b.gp, b.gk, .10);
     if (t - b.posed > .3) b.fix.fill(0);
+    Q.set(P); // as they mean to move; what follows is what the surroundings make of it
     // What the hands could run into: everybody within an arm's length, as they really stand there.
     const me2 = me && me.on && !me.inside && !w.inCar && (me.y ?? 0) < 1.2 && Math.hypot(me.x - o.x, me.z - o.z) < 1.5 ? me : null, C = o.pin || w.inCar ? null : W.collide, F = this.folk; F.length = 0; H.length = 0;
     if (!w.inCar) for (const v of this.neighbours(o.x, o.z, w)) { const e = v.body; if (e.P && t - e.posed < .3 && !v.inCar && Math.hypot(v.x - o.x, v.z - o.z) < 1.9) F.push(v); }
@@ -246,10 +262,20 @@ export class Crowd {
     } : null, b.fix, dt);
     rig.stand(P, b.J ||= new Float64Array(rig.J.length)); b.posed = t; this.lying(b, rig, P, M, j); return true;
   }
+  /** No jumps: when a movement is cut off by another, hands, feet and head would leap from one frame to the next. Whatever such a leap measures is carried on as an offset and let go within a third of a second. */
+  ease(b, rig, P, t, dt) {
+    const I = rig.index, A = b.at0, V = b.v0, near = t - b.posed; if (!(near > 0)) { if (near === 0) this.carry(b, rig, P, t); return; } let leap = 0;
+    for (let q = 0; q < 4; q++) { const i = I[ENDS[q]]; if (i === undefined) continue; const p = rig.bones[i].pos, k = i * 12, j = q * 3; let e = 0; for (let r = 0; r < 3; r++) { const x = P[k + r * 4] * p[0] + P[k + r * 4 + 1] * p[1] + P[k + r * 4 + 2] * p[2] + P[k + r * 4 + 3], v = x - A[j + r], w = v - V[j + r]; e += w * w; A[j + r] = x; V[j + r] = v; } if (e > leap) leap = e; }
+    const most = .045 + 130 * dt * dt; if (near < .12 && leap > most * most) { const D = b.off ||= new Float32Array(rig.n * 7), Q = b.Q; rig.leap(Q, P, D); b.slip = t; V.fill(0); } // Q: the pose of the frame before, with whatever was left of an earlier leap
+    this.carry(b, rig, P, t);
+  }
+  carry(b, rig, P, t) { const u = (t - b.slip) / .34; if (u < 0 || u >= 1 || !b.off) return; const k = (1 - u) ** 3 * (1 + 3 * u); rig.rest(P, b.off, k); }
   /** Somebody on the ground takes up a stretch of it, not a spot: head, hips and feet, for whoever has to walk round them. */
   lying(b, rig, P, M, j) {
     const I = rig.index, up = (n) => { const i = I[n], p = rig.bones[i].pos, k = i * 12; for (let r = 0; r < 3; r++) _l[r] = P[k + r * 4] * p[0] + P[k + r * 4 + 1] * p[1] + P[k + r * 4 + 2] * p[2] + P[k + r * 4 + 3]; return _l[1]; };
     if (!(b.low = up('head') < rig.bones[I.head].pos[1] * .62)) return; let k = 0; for (const n of ['head', 'root', I.lFoot != null ? 'lFoot' : 'root']) { up(n); b.lie[k++] = M[j] * _l[0] + M[j + 4] * _l[1] + M[j + 8] * _l[2] + M[j + 12]; b.lie[k++] = M[j + 2] * _l[0] + M[j + 6] * _l[1] + M[j + 10] * _l[2] + M[j + 14]; }
   }
 }
+const ENDS = ['lHand', 'rHand', 'head', 'lFoot'];
+const MIND = ['a_whoMe', 'waveHi', 'shrug', 'a_softWave', 'a_shrink', 'fixCoat', 'fixHair', 'a_huff', 'a_whoMe', 'a_noThanks', 'laugh', 'tipHat'];
 const H = [], _v = new THREE.Vector3(), _n = { x: 0, z: 0 }, _p = { x: 0, z: 0 }, _l = [0, 0, 0];

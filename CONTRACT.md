@@ -31,11 +31,13 @@ The director played v1. Verdict: "I like it but it has to be more stylized, also
 - Colour: neighbours along a street front must alternate clearly (e.g. oxblood brick, cream terracotta, bottle-green iron, ochre, slate-blue glass). No long runs of beige or grey.
 - LEAN: after building, main.js shears all static building geometry x' = x*(1-0.0013*y), so towers loom in over the avenue. Model everything straight and ignore it. It applies to ground, landmarks, west, east, backdrop, signs, storefronts, ctx.casters and ctx.wallDecals; NOT to props, traffic, streetlife or ctx.decals. So: printed things fixed to buildings use `ctx.wallDecals` (same API as ctx.decals), things in the street use `ctx.decals`.
 - layout.js has 20-odd new signs appended to BUILDINGS[*].signs (existing indexes unchanged). signSkip already covers them.
-- New modules: src/city/storefronts.js (everything fixed to buildings at street level) and src/city/streetlife.js (steam, birds, rubbish, etc.).
+- New modules: src/city/storefronts.js (everything fixed to buildings at street level) and src/city/streetlife.js (steam, rubbish, etc.; the animals are in src/city/animals.js).
 - Words: real New York place/transit/traffic wording and plain generic trade words (PIZZA, HOTEL, DINER, COFFEE, DELI, PARKING, SHOES, OPEN 24 HOURS, ON BROADWAY) are now allowed. Still no real brands, no invented brand names, no real people.
 - Artists still do not run, test or syntax-check anything (the lead may, see V4.md). The game currently works for the director, so do not break it: keep exports and signatures, be conservative with plumbing, bold with form.
 
 ## VERSION 3 LOOK (overrides anything above that disagrees)
+**Light, latest:** late morning, not dusk. The sun stands along the avenue, thin clouds pass, shade is clear blue. By day no sign is as bright as a lamp: every self-lit colour goes through `daySign` in style.js. This replaces what is said about dusk below.
+
 The director found v2 too comic-book. The game is now modern cinematic New York at dusk: stylised shapes and colours, but soft smooth shading, deep blue shade, a last warm glow down the cross streets, and neon billboards as the real light source (their colour falls on walls, people and damp asphalt).
 - No ink outlines, hatching, hard shade steps, halftone dots, drawn reflection strokes, or anything fixed to the screen.
 - Lighting lives in style.js only. Models: clean smooth forms, real proportions and materials, no exaggerated cartoon shapes. Same PAL.
