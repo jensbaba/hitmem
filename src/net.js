@@ -1,5 +1,5 @@
 // Co-op for up to 4. The city runs off a shared clock, so only the players themselves are sent.
-// Two carriers, same behaviour: the live room when opened as a claude.ai link, or server.mjs when self-hosted.
+// Multiplayer uses the self-hosted WebSocket server.
 //
 // One message says everything about one player, so a lost or late one does no harm:  { p, g, s }
 //   p = [x, y, z, yaw, speed]
@@ -44,47 +44,9 @@ export const cleanCode = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, ''
  * onLost()  the party is gone for good            onGap(true | false)  the line is down for a moment, and back again
  */
 export async function join(code, onPlayers, onLost, onGap = () => {}) {
-  const hosted = !!window.claude?.use;
-  return hosted ? viaRoom(code, onPlayers, onLost, onGap) : viaSocket(code, onPlayers, onLost, onGap);
+  return viaSocket(code, onPlayers, onLost, onGap);
 }
-const FINAL = new Set(['not_permitted', 'not_granted', 'revoked']); // no use asking again
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), PATIENCE = 30000; // ms that a broken line gets to come back
-
-async function viaRoom(code, onPlayers, onLost, onGap) {
-  const room = await Promise.race([window.claude.use('room'), nap(15000).then(() => null)]);
-  if (!room) throw new Error('Playing together is not available in this view.');
-  const name = 'ts-' + code; let R; try { R = await room.join(name); } catch { throw new Error('Could not reach that party. Try again.'); }
-  const sync = new Sync(), order = (ps) => ps.filter((q) => q.kind === 'viewer' && Number.isFinite(q.presence.t0)).sort((a, b) => a.presence.t0 - b.presence.t0 || (a.peer < b.peer ? -1 : 1));
-  let own = null, over = false, ready = false, known = new Map(), t0 = 0;
-  // This is called whenever anybody changes, yourself included. Whoever said nothing new keeps the very same message, so nobody takes it for news.
-  const show = (peers) => {
-    const m = new Map(), ids = [], seen = new Map(), at = Date.now(), all = order(peers).slice(0, MAX), me = peers.find((q) => q.sameTab); if (me) own = me.peer;
-    for (const q of all) {
-      const id = String(q.peer); ids.push(id); if (q.sameTab) continue;
-      const k = known.get(id), v = k && k.src === q.presence ? k : { src: q.presence, msg: cleanMsg(q.presence) }; seen.set(id, v); if (v.msg) m.set(id, v.msg); if (v !== k) sync.hear(id, cleanStamp(q.presence.s), String(own), at);
-    }
-    known = seen; sync.settle(ids, String(own)); if (ready) onPlayers(m, ids);
-  };
-  const say = (o) => { R.presence({ t0, s: sync.stamp(), ...o }).catch(() => {}); };
-  /** The room itself ended. Most of the time it can be entered again under the same name. */
-  const again = async (e) => {
-    if (over) return; onGap(true); const from = Date.now(); let wait = 500;
-    while (!over && !FINAL.has(e?.code) && Date.now() - from < PATIENCE) { await nap(wait); wait = Math.min(4000, wait * 1.7); if (over) return; try { R = await room.join(name); listen(); say({}); onGap(false); return; } catch (x) { e = x; } }
-    if (!over) { over = true; onLost(); }
-  };
-  let down = 0; const listen = () => {
-    const mine = R; mine.onPeers(({ peers }) => { if (mine === R) show(peers); }, (e) => { if (mine === R) again(e); });
-    mine.onConnection?.((c) => { const up = typeof c === 'boolean' ? c : c?.connected !== false; clearTimeout(down); if (mine !== R || over) return; if (up) { onGap(false); say({}); } else down = setTimeout(() => { if (!over) onGap(true); }, 2000); }); // short breaks are normal and mend themselves
-  };
-  // Whoever comes later must stand behind those who are here, also when his clock is slow.
-  for (let i = 0; i < 6 && !order(R.peers()).some((q) => !q.sameTab); i++) await nap(60);
-  t0 = Math.max(Date.now(), ...order(R.peers()).filter((q) => !q.sameTab).map((q) => q.presence.t0 + 1)); listen(); await R.presence({ t0, s: sync.stamp() });
-  // Alone, wait until everybody had the time to answer; with others, until the clocks are the same.
-  for (const from = Date.now(); Date.now() - from < 1800;) { await nap(90); show(R.peers()); say({}); if (Date.now() - from > 500 && order(R.peers()).length > 1 && sync.ok) break; }
-  if (order(R.peers()).findIndex((q) => q.sameTab) >= MAX) { over = true; await R.leave(); throw new Error('That party already has 4 players.'); }
-  ready = true; show(R.peers());
-  return { get id() { return own === null ? 'me' : String(own); }, get eager() { return sync.eager; }, send: (m) => say({ p: m.p, g: m.g }), leave: () => { over = true; clearTimeout(down); return R.leave(); } };
-}
 
 function viaSocket(code, onPlayers, onLost, onGap) {
   // The key brings you back to your own place after a broken line. Only the server ever sees it.
