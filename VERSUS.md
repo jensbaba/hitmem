@@ -6,11 +6,13 @@ The line-up decides which one it is. Everybody may ask for a side; `deal()` in r
 
 | Who | Round | The hitman | The runner |
 |---|---|---|---|
-| as many runners as hitmen, or more (1 v 1, 1 v 2, 1 v 3, 2 v 2) | **Find** | has a picture, and 3 wrong people void the contract | looks like at least 11 others, does errands among the crowd, then gets out |
+| as many runners as hitmen, or more (1 v 1, 1 v 2, 1 v 3, 2 v 2) | **Find** | has a picture, and 3 wrong people void the contract | has at least 11 others who look nearly the same, does errands among the crowd, then gets out |
 | more hitmen than runners (2 v 1, 3 v 1) | **Hunt** | sees now and then where the runner is | runs, drives, hides, until a cab comes |
 | only hitmen | **Ring** | has the picture of the next one, while somebody has theirs | |
 
 Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is back in the line-up with half the money left and 5 for every point, to spend on clothes. In the line-up an arrow can be held, the arrow keys work, gloves and pistols are looked at in your own hands, and what was only tried on goes back when you start.
+
+A lookalike is never a copy (`alike.js`): body, face and cut stay, and one thing to see from across the street is different (legs, bag, shade of the top, hat colour) and one up close (shoes, hair a shade on, glasses, scarf). Four are made per runner and round, hats and faces vary them further, and it all follows from the look and the deal, so nothing extra is sent. Only the runner matches the picture exactly.
 
 ## In the street
 - **Street sale**: magazines, firecrackers, vest, new clothes, new picture. Also hats, glasses, gloves and pistol colours; those stay yours (`wear.js`, kept in the browser).
@@ -28,7 +30,7 @@ Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is b
 ## Modules
 - `rules.js` all numbers, the deal, event codes. No three.js.
 - `rival.js` the round: phases line, play, over; what the hand can do (`seek`, `use`); shots; what is said and heard; marks on the glass.
-- `foe.js` `Body`: a player as somebody in the crowd. `folk.js` the crowd takes part. `spots.js` things in the street, dealt by the seed. `screens.js` the camera on the billboards. `shop.js`, `wear.js`, `lineup.js` (also where friends gather for a round together), `board.js` the glass.
+- `foe.js` `Body`: a player as somebody in the crowd. `folk.js` the crowd takes part, `alike.js` the lookalikes. `spots.js` things in the street, dealt by the seed. `screens.js` the camera on the billboards. `shop.js`, `wear.js`, `lineup.js` (also where friends gather for a round together), `board.js` the glass.
 - `../menu.js` the start screen. `../mesh.js` playing without a server of our own.
 
 ## Over the line

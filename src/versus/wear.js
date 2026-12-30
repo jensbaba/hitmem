@@ -99,6 +99,8 @@ const clothes = (kind) => LOOKS[kind]?.look || PEOPLE[kind]?.look || {};
 /** Something of their own on the head already: a hat has no room there. */
 export const own = (kind) => { const L = clothes(kind); return !!L.hat || L.hoodUp != null || L.headscarf != null; };
 export const fits = (kind, hat) => !hat || !own(kind);
+/** Sits where glasses sit: no second pair on somebody who has their own. */
+export const eyewear = (face) => ['shades', 'round', 'hearts', 'stars', 'monocle', 'goggles'].includes(FACES[face]?.key);
 const BIG = { cloud: 1.27, locs: 1.12, long: 1.08, bob: 1.08, rows: 1.06, high: 1.03 };
 const size = new Map();
 /** How the model has to be stretched for this head. */

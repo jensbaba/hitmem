@@ -86,11 +86,11 @@ export class Crowd {
     if (own) this.later.push(far); else far();
   }
   /** What w is drawn as: with a hat on, somebody's hair may lie flatter (versus/own.js). */
-  as(w) { return this.kinds[w.hat && this.people?.[w.person]?.hatted || w.person]; }
+  as(w) { return this.kinds[w.hat && this.people?.[w.person]?.hatted || w.person] || this.kinds[w.worn]; }
   /** Somebody who was not there yet, or a design somebody has just thought up (versus/own.js): built when first seen, a moment apart. Designs nobody has worn for a while make room. */
   want(name) {
     const person = this.people?.[name]; if (!person || Math.abs(this.t - (this.lately ?? -9)) < .12 || this.never?.has(name)) return null; this.lately = this.t;
-    if (person.own) { const L = Object.entries(this.kinds).filter(([, K]) => K.own).sort((a, b) => a[1].seen - b[1].seen); while (L.length > 7) this.drop(L.shift()[0]); }
+    if (person.own) { const L = Object.entries(this.kinds).filter(([, K]) => K.own).sort((a, b) => a[1].seen - b[1].seen); while (L.length > 7 && L[0][1].seen < this.t - (L.length > 24 ? .5 : 8)) this.drop(L.shift()[0]); } // never one that is still in the street: it would be built again at once
     try { this.add(name, person); } catch (e) { (this.never ||= new Set()).add(name); console.error(`Left out: ${name}.`, e); } return this.kinds[name] || null;
   }
   drop(name) { const K = this.kinds[name]; if (!K) return; delete this.kinds[name]; for (const { mesh } of K.all) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); } K.all[0].mesh.material.dispose(); K.all[0].mesh.customDepthMaterial.dispose(); }
@@ -112,7 +112,8 @@ export class Crowd {
       o.y = 0.15; o.mix = 0; o.clip2 = null; o.hide = false; o.s = 1; o.lean = 0; o.pin = false; o.gaze = null; o.gazeK = 0; w.at(t, o, c);
       if (w.over && w.over(t, o)) o.lean = 0;
       if (o.hide) { w.x = undefined; if (w.body) w.body.seen = -9; continue; }
-      const name = w.hat && this.people?.[w.person]?.hatted || w.person, K = this.kinds[name] || this.want(name), b = w.body || (w.body = this.born(o)); if (K) { K.seen = t; this.move(w, b, o, K, t, dt, c); } w.x = o.x; w.z = o.z; b.face = o.yaw;
+      // Who has just changed clothes stays as before until the new ones are made.
+      const name = w.hat && this.people?.[w.person]?.hatted || w.person, K = this.kinds[name] || this.want(name) || this.kinds[w.worn], b = w.body || (w.body = this.born(o)); if (K) { K.seen = t; this.move(w, b, o, K, t, dt, c); } w.x = o.x; w.z = o.z; b.face = o.yaw;
       const d = Math.hypot(o.x - c.x, o.z - c.z); b.row = -1; if (!K || !K.clips[o.clip]) continue;
       this.sp.radius = K.radius * o.s; this.sp.center.set(o.x, o.y + .9, o.z); if (d > 14 && !this.fr.intersectsSphere(this.sp)) continue;
       const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;

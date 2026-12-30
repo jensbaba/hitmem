@@ -338,16 +338,27 @@ function moustache(b, H, lod, col) {
   const face = frontOf(H.form); b.paint(col);
   for (const s of [1, -1]) b.at({ sx: s }, () => patch(b, face, [[.0004, .0735], [.012, .0755], [.025, .0705], [.0350, .0580], [.0335, .0510], [.0265, .0545], [.013, .0575], [.0004, .0580]], { off: .0070, th: .013, bevel: .0025, inner: [.6], puff: .0030, flat: true, c: [.018, .0650] }));
 }
-function headphones(b, H, lod, col, pad) {
-  const w = H.form(0, .107)[0] / .0712, arc = [[.086, .118, -.012], [.090, .170, -.014], [.070, .228, -.015], [.036, .258, -.016], [0, .267, -.016], [-.036, .258, -.016], [-.070, .228, -.015], [-.090, .170, -.014], [-.086, .118, -.012]].map(([x, y, z]) => [x * w, y, z]);
-  b.paint(col, { gloss: .2 }).tube(lod ? thin(arc) : arc.flatMap((p, i) => { const r = arc[i + 1]; if (!r) return [p]; const o = arc[Math.max(0, i - 1)], s = arc[Math.min(arc.length - 1, i + 2)]; return [p, ...[1 / 3, 2 / 3].map((u) => p.map((B, c) => { const A = o[c], C = r[c], E = s[c]; return B + .5 * u * (C - A + u * (2 * A - 5 * B + 4 * C - E + u * (3 * (B - C) + E - A))); }))]; }), lod ? .006 : .0052, lod ? 4 : 7);
-  for (const s of [1, -1]) b.at({ x: s * .071 * w, y: .107, z: -.014, rz: -s * HALF }, () => { b.paint(pad).lathe([[.026, 0], [.036, .004], [.036, .013], [.028, .016]], lod ? 8 : 16); b.paint(col, { gloss: .3 }).lathe([[.027, .014], [.031, .018], [.030, .026], [.020, .031]], lod ? 8 : 16); });
+/** How far the hair built between two marks of the builder stands out round the head, so that whatever goes over it can sit outside. side = beside the ears; at(x, y) = the same point, pushed out if the hair is in the way. */
+function overHair(b, [from, to]) {
+  const e = b.M.elements, k = 1 / e[0], mid = .120, top = new Float32Array(9), bin = (x, y) => Math.round(Math.atan2(Math.abs(x), y - mid) / HALF * 6); let side = 0;
+  for (let i = from; i < to; i += 3) {
+    const x = (b.P.a[i] - e[12]) * k, y = (b.P.a[i + 1] - e[13]) * k, z = (b.P.a[i + 2] - e[14]) * k; if (z < -.055 || z > .030) continue;
+    if (y > .070 && y < .150) side = Math.max(side, Math.abs(x)); const j = bin(x, y); if (j < 9) top[j] = Math.max(top[j], Math.hypot(x, y - mid));
+  }
+  return { side, out: (x, y) => { const r = Math.hypot(x, y - mid); return Math.min(.050, Math.max(0, (top[bin(x, y)] || 0) + .004 - r)); }, at: (x, y, by) => { const k = 1 + by / Math.hypot(x, y - mid); return [x * k, mid + (y - mid) * k]; } };
 }
-function headgear(b, H, lod, L) {
+function headphones(b, H, lod, col, pad, hair) {
+  const w = H.form(0, .107)[0] / .0712, O = overHair(b, hair), cup = Math.min(.071 * w + .045, Math.max(.071 * w, O.side - .010)), arc = [[.086, .118, -.012], [.090, .170, -.014], [.070, .228, -.015], [.036, .258, -.016], [0, .267, -.016], [-.036, .258, -.016], [-.070, .228, -.015], [-.090, .170, -.014], [-.086, .118, -.012]].map(([x, y, z]) => [x * w, y, z]), lift = arc.map(([x, y]) => O.out(x, y));
+  for (let n = 0; n < 3; n++) for (let i = 1; i < 8; i++) lift[i] = Math.max(lift[i], (lift[i - 1] + lift[i + 1]) / 2); // one even bow: it never dips between two tufts
+  for (let i = 0; i < 9; i++) arc[i] = [...(i === 0 || i === 8 ? [Math.sign(arc[i][0]) * (cup + .015 * w), arc[i][1]] : O.at(arc[i][0], arc[i][1], lift[i])), arc[i][2]];
+  b.paint(col, { gloss: .2 }).tube(lod ? thin(arc) : arc.flatMap((p, i) => { const r = arc[i + 1]; if (!r) return [p]; const o = arc[Math.max(0, i - 1)], s = arc[Math.min(arc.length - 1, i + 2)]; return [p, ...[1 / 3, 2 / 3].map((u) => p.map((B, c) => { const A = o[c], C = r[c], E = s[c]; return B + .5 * u * (C - A + u * (2 * A - 5 * B + 4 * C - E + u * (3 * (B - C) + E - A))); }))]; }), lod ? .006 : .0052, lod ? 4 : 7);
+  for (const s of [1, -1]) b.at({ x: s * cup, y: .107, z: -.014, rz: -s * HALF }, () => { b.paint(pad).lathe([[.026, 0], [.036, .004], [.036, .013], [.028, .016]], lod ? 8 : 16); b.paint(col, { gloss: .3 }).lathe([[.027, .014], [.031, .018], [.030, .026], [.020, .031]], lod ? 8 : 16); });
+}
+function headgear(b, H, lod, L, hair) {
   if (L.beard) beard(b, H, lod, L.beard, L.beardCol ?? mix(L.hair, PAL.umber, .12)); if (L.moustache) moustache(b, H, lod, L.beardCol ?? L.hair);
   if (L.glasses) glasses(b, H, lod, L.glasses === 'dark', L.frames ?? PAL.ink);
   if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' || L.hairStyle === 'ringlets' ? .009 : 0);
-  if (L.phones) headphones(b, H, lod, L.phones, PAL.soot); WEAR.stage.face(b, H, lod, L);
+  if (L.phones) headphones(b, H, lod, L.phones, PAL.soot, hair); WEAR.stage.face(b, H, lod, L);
 }
 
 const IRIS = [mix(PAL.umber, PAL.rust, .30), mix(PAL.umber, PAL.ink, .25), mix(PAL.umber, PAL.ochre, .38), mix(PAL.bottle, PAL.slate, .25), mix(PAL.slate, PAL.glassBlue, .40)];
@@ -408,7 +419,9 @@ function tailored(D, L, lod) {
   let near = [hem + .003, ...(cinch ? [hem + .028] : []), ...D.coatRows[0].filter((y) => y > hem + (cinch ? .040 : .03))];
   if (puff) { near = [hem + .003]; for (let y = hem; y < high; y += pitch) { if (y > hem) near.push(y); near.push(y + pitch * .28, y + pitch * .72); } const last = near[near.length - 1]; near.push(...D.coatRows[0].filter((y) => y > last + .015)); }
   const cloth = coatForm(K, { ...H, hem, fold: H.fold * size, swing: H.swing * size, pleat: L.cut ? 0 : H.pleat }, puff);
-  return { ...D, hem, cloth, coat: roundArms(D, cloth), coatRows: [near, [hem + .002, ...D.coatRows[1].filter((y) => y > hem + .05)]] };
+  // calm = the coat without the stitched tubes, at their fullest: bags and straps rest on that, or they would crumple into every groove.
+  const calm = puff ? roundArms(D, coatForm(K, { ...H, hem, fold: H.fold * size, swing: H.swing * size, pleat: L.cut ? 0 : H.pleat }, (y) => L.quilt * soft(y))) : null;
+  return { ...D, hem, cloth, calm, coat: roundArms(D, cloth), coatRows: [near, [hem + .002, ...D.coatRows[1].filter((y) => y > hem + .05)]] };
 }
 
 /**
@@ -568,28 +581,28 @@ function scarf(b, D, front, col, lod, { tail = true, tight = false } = {}) {
 }
 /** Rucksack with two straps. */
 function rucksack(b, D, lod, col, trim) {
-  const q = D.shoulder[0] / .194, T = D.top, y0 = D.spineY + .025, y1 = T - .075, back = (y) => D.coat(HALF * 3, y)[2], k = lod ? 10 : 22;
+  const q = D.shoulder[0] / .194, T = D.top, y0 = D.spineY + .025, y1 = T - .075, on = D.calm || D.coat, back = (y) => on(HALF * 3, y)[2], k = lod ? 10 : 22;
   const body = [[0, .100, .060], [.025, .126, .100], [.13, .138, .128], [.45, .138, .134], [.75, .130, .118], [.92, .110, .088], [.985, .080, .050], [1, .058, .030]];
   b.paint(col).loft((lod ? body.filter((_, i) => i !== 1 && i !== 6) : body).map(([t, w, d]) => { const y = lerp(y0, y1, t), z0 = back(y) + .014, z1 = back(y) - d; return ring({ y, z: (z0 + z1) / 2, rx: w * q, rz: (z0 - z1) / 2, n: k, pow: 3.4 }); }));
   b.paint(mix(col, PAL.ink, .22)).loft([[.06, .070, .010], [.09, .096, .150], [.28, .098, .160], [.46, .094, .152], [.49, .070, .010]].map(([t, w, d]) => { const y = lerp(y0, y1, t), z0 = back(y) - .06, z1 = Math.min(z0 - .01, back(y) - d); return ring({ y, z: (z0 + z1) / 2, rx: w * q, rz: (z0 - z1) / 2, n: k, pow: 3.4 }); }));
   b.paint(trim); const h = (y) => T - (1.52 - y) * (q < .9 ? .92 : 1);
   if (!lod) b.tube([[-.030 * q, y1 - .006, back(y1) - .010], [-.024 * q, y1 + .030, back(y1) - .016], [.024 * q, y1 + .030, back(y1) - .016], [.030 * q, y1 - .006, back(y1) - .010]], .0052, 6);
-  for (const s of [1, -1]) strap(b, D.coat, [[.090, 1.420, false], [.110, 1.480, false], [.118, 1.500, true], [.120, 1.470, true], [.122, 1.390, true], [.138, 1.290, true], [.160, 1.190, true], [.150, 1.130, false]].map(([x, y, f]) => [s * x * q, h(y), f]), .021 * q, .012, lod);
+  for (const s of [1, -1]) strap(b, on, [[.090, 1.420, false], [.110, 1.480, false], [.118, 1.500, true], [.120, 1.470, true], [.122, 1.390, true], [.138, 1.290, true], [.160, 1.190, true], [.148, 1.140, false], [.092, 1.120, false]].map(([x, y, f]) => [s * x * q, h(y), f]), .021 * q, .012, lod);
 }
 /** Flat bag worn across the body, resting on the back of the left hip. */
 function satchel(b, D, lod, col, trim) {
-  const back = backOf(D.coat), q = D.shoulder[0] / .194, y = D.hipY, T = D.top, h = (v) => T - (1.52 - v) * (q < .9 ? .93 : 1), fine = lod ? 9 : .05;
+  const on = D.calm || D.coat, back = backOf(on), q = D.shoulder[0] / .194, y = D.hipY, T = D.top, h = (v) => T - (1.52 - v) * (q < .9 ? .93 : 1), fine = lod ? 9 : .05;
   const box = (x0, x1, v0, v1) => densify([[-x1 * q, v0], [-x0 * q, v0], [-x0 * q, v1], [-x1 * q, v1]], fine); // the back is measured from the other side
   b.paint(col); patch(b, back, box(-.060, .135, y + .015, y + .195), { off: .066, th: .072, bevel: .012, inner: lod ? [] : [.6], puff: .006 });
   b.paint(mix(col, PAL.ink, .20)); patch(b, back, box(-.064, .139, y + .085, y + .203), { off: .080, th: .074, bevel: .006, inner: lod ? [] : [.6], puff: .003 });
   if (!lod) { b.paint(trim, { gloss: .3 }); for (const x of [-.020, .090]) patch(b, back, box(x, x + .022, y + .070, y + .108), { off: .087, th: .010, bevel: .002 }); }
-  b.paint(mix(col, PAL.ink, .35)); strap(b, D.coat, [[.090, 1.110, false], [.030, 1.250, false], [-.060, 1.390, false], [-.105, 1.475, false], [-.118, 1.500, true], [-.106, 1.450, true], [-.040, 1.310, true], [.060, 1.170, true], [.150, 1.060, true], [.120, 1.070, false]].map(([x, v, f]) => [x * q, h(v), f]), .019 * q, .0135, lod);
+  b.paint(mix(col, PAL.ink, .35)); strap(b, on, [[.090, 1.110, false], [.030, 1.250, false], [-.060, 1.390, false], [-.105, 1.475, false], [-.118, 1.500, true], [-.106, 1.450, true], [-.040, 1.310, true], [.060, 1.170, true], [.150, 1.060, true], [.120, 1.070, false]].map(([x, v, f]) => [x * q, h(v), f]), .019 * q, .0135, lod);
 }
 /** Soft bag under the left arm, a little to the back. With an umbrella: furled, crook up. */
 function shoulderBag(b, D, lod, col, brolly = null) {
-  const back = backOf(D.coat), q = D.shoulder[0] / .194, y = D.hipY, T = D.top, h = (v) => T - (1.52 - v) * (q < .9 ? .93 : 1);
+  const on = D.calm || D.coat, back = backOf(on), q = D.shoulder[0] / .194, y = D.hipY, T = D.top, h = (v) => T - (1.52 - v) * (q < .9 ? .93 : 1);
   b.paint(col, { gloss: .10 }); patch(b, back, densify([[-.140 * q, y + .025], [.010, y + .015], [.020, y + .235], [-.130 * q, y + .245]], lod ? 9 : .05), { off: .064, th: .070, bevel: .012, inner: lod ? [] : [.6], puff: .008 });
-  b.paint(mix(col, PAL.ink, .25)); strap(b, D.coat, [[.060, 1.170, false], [.092, 1.350, false], [.112, 1.480, false], [.119, 1.500, true], [.122, 1.450, true], [.134, 1.330, true], [.160, 1.210, true], [.150, 1.160, false]].map(([x, v, f]) => [x * q, h(v), f]), .011 * q, .010, lod);
+  b.paint(mix(col, PAL.ink, .25)); strap(b, on, [[.060, 1.170, false], [.092, 1.350, false], [.112, 1.480, false], [.119, 1.500, true], [.122, 1.450, true], [.134, 1.330, true], [.160, 1.210, true], [.150, 1.160, false]].map(([x, v, f]) => [x * q, h(v), f]), .011 * q, .010, lod);
   if (brolly == null) return;
   const x = .042, z = back(-x, y + .24)[2] - .036, at = (v, r) => ring({ x, y: y + v, z, rx: r, n: lod ? 5 : 9 });
   b.paint(brolly).loft([[.10, .012], [.24, .020], [.34, .016], [.372, .007]].map(([v, r]) => at(v, r)));
@@ -597,8 +610,8 @@ function shoulderBag(b, D, lod, col, brolly = null) {
 }
 /** Camera on a strap round the neck. */
 function camera(b, D, lod) {
-  const q = D.shoulder[0] / .194, T = D.top, y = T - .305, z = D.coat(HALF, y)[2];
-  b.paint(PAL.soot); for (const s of [1, -1]) strap(b, D.coat, [[s * .072 * q, T - .035, true], [s * .078 * q, T - .11, true], [s * .066 * q, T - .20, true], [s * .055 * q, y + .025, true]], .008, .012, lod);
+  const q = D.shoulder[0] / .194, T = D.top, y = T - .305, on = D.calm || D.coat, z = on(HALF, y)[2];
+  b.paint(PAL.soot); for (const s of [1, -1]) strap(b, on, [[s * .072 * q, T - .035, true], [s * .078 * q, T - .11, true], [s * .066 * q, T - .20, true], [s * .055 * q, y + .025, true]], .008, .012, lod);
   b.paint(PAL.ink, { gloss: .2 }).box({ w: .126, h: .078, d: .048, y: y - .039, z: z + .026, ch: .008 }); b.box({ w: .046, h: .022, d: .036, y: y + .034, z: z + .026, ch: .006 });
   b.at({ y, z: z + .046, rx: HALF }, () => { b.lathe([[.031, 0], [.032, .008], [.029, .030], [.031, .034], [.031, .048], [.026, .050]], lod ? 8 : 18); if (!lod) b.paint(PAL.glassDark, { gloss: .8 }).lathe([[.025, .046], [.018, .0525], [.004, .055]], 14); });
 }
@@ -641,7 +654,7 @@ function jacket(b, D, L, lod, front) {
   if (hi) { b.paint(PAL.steel, { gloss: .5 }); patch(b, front, [[-.020, y + .082], [.020, y + .082], [.020, y + .118], [-.020, y + .118]], { off: .0175, th: .008, bevel: .003 }); }
   b.paint(PAL.ochre, { gloss: .45, k: 1.15 }); patch(b, front, [[.074, y + .418], [.092, y + .427], [.110, y + .418], [.108, y + .390], [.092, y + .372], [.076, y + .390]], { off: .011 * o, th: .013, bevel: .003 });
 }
-const WEAR = wear({ curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt });
+const WEAR = wear({ curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt });
 
 // ───────────────────────── skeleton and skinning ─────────────────────────
 // Six skirt bones hinge on the cloth at hip height, sixty degrees apart; the coat is blended between neighbours. Fingers, eyes and lids come last.
@@ -762,7 +775,7 @@ function buildMan(lod, look = {}) {
   const { cloth } = L, front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, k = lerp(1, L.limb, .8), rib = L.band ?? L.sleeves ?? cloth;
 
   b.skin = W.head;
-  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L); });
+  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); const from = b.P.n; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L, [from, b.P.n]); });
   WEAR.behind(b, D, H, W, lod, L);
 
   b.skin = W.coat;
@@ -855,7 +868,7 @@ function buildWoman(lod, look = {}) {
   const L = womanLook(look), b = new Builder(), D = tailored(WOMAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, { cloth } = L, k = lerp(1, L.limb, .8);
 
   b.skin = W.head;
-  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); } b.skin = W.head; headgear(b, H, lod, L); });
+  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); const from = b.P.n; if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); } const to = b.P.n; b.skin = W.head; headgear(b, H, lod, L, [from, to]); });
   if (L.headscarf != null) headscarf(b, D, H, W, lod, L.headscarf, L.headK); WEAR.behind(b, D, H, W, lod, L);
 
   b.skin = W.coat;

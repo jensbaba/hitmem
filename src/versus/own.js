@@ -96,8 +96,12 @@ export function lookOf(d) {
 /** The kind of a word, with its place in PEOPLE, and next to it the same person as they are under a hat. Never in LOOKS: nobody is dealt it, and it is never the target. */
 const FLAT = { wild: 'crop', high: 'crop', topknot: 'crop', cloud: 'curls' }; // hair that would come through a hat
 export function kindFor(word) {
-  const d = read(word), base = sex(d), kind = `${base}#${spell(d)}`; if (PEOPLE[kind]) return kind; const P = PEOPLE[base], look = lookOf(d), size = TALL[get(d, 'tall')][1], one = (look) => ({ bones: P.bones, clips: P.clips, stride: P.stride, build: (lod) => P.build(lod, look), cap: 24, size, look, own: true });
-  PEOPLE[kind] = one(look); if (!look.hat && look.hoodUp == null && look.headscarf == null && !/bald|thin|rows|crop/.test(look.hairStyle)) { const flat = kind + '-hat'; PEOPLE[flat] = one({ ...look, hatted: true, hairStyle: FLAT[look.hairStyle] || look.hairStyle }); PEOPLE[kind].hatted = flat; } return kind;
+  const d = read(word), base = sex(d), kind = `${base}#${spell(d)}`; if (!PEOPLE[kind]) register(kind, base, lookOf(d), TALL[get(d, 'tall')][1]); return kind;
+}
+/** Puts somebody who is not in the wardrobe of game/looks.js into PEOPLE, and next to them the same person as they are under a hat. */
+export function register(kind, base, look, size = 1, jog = false) {
+  const P = PEOPLE[base], one = (look) => ({ bones: P.bones, clips: P.clips, stride: P.stride, build: (lod) => P.build(lod, look), cap: 24, size, look, jog, own: true });
+  PEOPLE[kind] = one(look); if (!look.hat && look.hoodUp == null && look.headscarf == null && !/bald|thin|rows|crop/.test(look.hairStyle ?? '')) { const flat = kind + '-hat'; PEOPLE[flat] = one({ ...look, hatted: true, hairStyle: FLAT[look.hairStyle] || look.hairStyle }); PEOPLE[kind].hatted = flat; }
 }
 /** The word of a kind made here, or null. */
 export const wordOf = (kind) => { const w = kind.slice(kind.indexOf('#') + 1).replace('-hat', ''); return isOwn(w) ? w : null; };
