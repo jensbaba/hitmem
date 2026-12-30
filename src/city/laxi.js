@@ -60,12 +60,14 @@ const LIVERY = {
 export const LAXI = { kind: 'laxi', ...cabIn(LAXI_RED, LIVERY, true) };
 
 // ───────────────────────── the way they drive ─────────────────────────
-const me = (S) => S.q[S.P.laxi.i], clear = (S) => { const q = me(S); return !!q && !q.own; };
+const me = (S) => S.q[S.cab], clear = (S) => { const q = me(S); return !!q && !q.own; };
 /** Whatever else happens, they stand on the zebra a bit, and are gone before the light has made up its mind. */
 function atTheLight(S, far) { const q = me(S), most = (S.b === 8 ? 1.4 : 2.7); q.over = most * far; event(S, (s, c) => { if (c > 46.7) q.over = far > .5 ? 6 : 3; return false; }); }
 /** Mood for the next arm that goes up. */
 const call = (m) => (S) => { if (!clear(S)) return false; atTheLight(S, .4 + S.r() * .6); S.mood = m(S); return true; };
 const lean = (S, q, c, T) => { S.flash(q, c, Math.round(T / .62)); q.quiet = 0; S.say(q, 'seatLeanOut', c); q.lean = c + T; };
+/** What the one they do it to thinks of it, and what they have to say to that. */
+const insult = (S, q, k, c) => { if (!k || q.z - k.z > 14) return; S.flash(k, c + .4, 3); k.quiet = 0; S.say(k, S.r() < .5 ? 'seatFist' : 'seatHonk', c + .5); if (S.r() < .6) { q.quiet = 0; S.say(q, S.r() < .5 ? 'seatFist' : 'seatPalm', c + 1.3); } };
 
 export const LAXI_HABITS = [
   { name: 'door first', w: 3, go: call(() => ({ early: true, rude: 1 })) }, // the door is open before the wheels are still
@@ -74,10 +76,36 @@ export const LAXI_HABITS = [
   { name: 'across two lanes', w: 3, go: call(() => ({ askew: true, rude: 1 })) },
   { name: 'not worth it', w: 1.4, go: call(() => ({ jilt: true, rude: 1 })) }, // stops, has a look, drives on
   { name: 'out you get', w: 2.4, go: (S) => { const q = me(S); if (!q.pass || q.own) return false; atTheLight(S, .8); return letOut(S, { q, rude: 1, early: true, hold: .72, open: S.r() < .4 ? 1.4 : 0 }); } },
-  { name: 'three lanes', w: 4, go: (S) => { // from one kerb to the other in one go, for no visible reason, and back again
-    const q = me(S); if (q.own) return false; atTheLight(S, .7); let n = 0, next = 6; q.push = 1.3; event(S, (s, c) => { if (c < next || q.lat || q.own) return c > 26; const to = q.lane === 0 ? 2 : q.lane === 2 ? 0 : s.r() < .5 ? 0 : 2; if (s.change(q, to, c, 1, 15)) { n++; next = c + 3; if (s.r() < .6) s.say(q, 'seatPhone', c, 2.4); for (const k of s.q) if (k !== q && k.z < q.z && q.z - k.z < 13 && c > k.quiet && s.r() < .7) { s.flash(k, c + .5, 3); s.say(k, s.r() < .5 ? 'seatFist' : 'seatHonk', c + .6); k.cap = Math.min(k.cap, 3); k.soon = c + 1; } } else next = c + .3; for (const k of s.q) if (k.soon && c > k.soon) { k.cap = 99; k.soon = 0; } return n >= 2 || c > 26; });
-    event(S, (s, c) => { for (const k of s.q) if (k.soon && c > k.soon) { k.cap = 99; k.soon = 0; } return c > 34; }); return true; } },
-  { name: 'between them', w: 4, go: (S) => { // where there are two lanes there is surely room for a third: mirrors in, and through
+  { name: 'three lanes', w: 7, go: (S) => { // from one kerb to the other, for no visible reason, and back again
+    const q = me(S); if (q.own) return false; atTheLight(S, .7); let n = 0, next = 3, way = q.lane === 0 ? 1 : q.lane === 2 ? -1 : S.r() < .5 ? 1 : -1; q.push = 1.3;
+    event(S, (s, c) => { if (c > 21) { q.push = 1; return true; } if (c < next || q.lat || q.own) return false; if (q.lane + way < 0 || q.lane + way > 2) way = -way; if (!s.barge(q, q.lane + way, c)) { if (c > next + 3.5) { way = -way; next = c; } return false; } insult(s, q, s.host, c); next = c + 1.2; return ++n > 4; }); return true; } },
+  { name: 'cuts in and brakes', w: 8, go: (S) => { // past you, in front of you, on the brakes, and the hazard lights to say thank you
+    const q = me(S); if (q.own) return false; atTheLight(S, .7); q.push = 1.35; let u = 0, t = 0, n = 0, k = null;
+    event(S, (s, c) => {
+      if (u === 0) { if (c > 20) { q.push = 1; return true; } if (c < 3 || q.lat || q.own) return false; for (const d of n % 2 ? [-1, 1] : [1, -1]) if (s.barge(q, q.lane + d, c)) { k = s.host; insult(s, q, k, c); u = 1; t = c; q.own = {}; break; } return false; }
+      if (u === 1) { if (q.lat && c < t + 6) return false; u = 2; t = c; q.quiet = 0; s.say(q, 'seatLookBack', c); return false; }
+      if (u === 2) { q.cap = .7; if (k && c > k.quiet && c > t + .35) { s.flash(k, c, 3); s.say(k, s.r() < .5 ? 'seatFist' : 'seatHonk', c); } if (c < t + 1.2) return false; u = 3; t = c; q.hazard = true; q.quiet = 0; s.say(q, 'seatWave', c); q.cap = 99; q.push = 1.5; return false; }
+      if (c < t + 1.8) return false; q.hazard = false; q.own = null; if (++n < 2 && c < 16) { u = 0; return false; } q.push = 1.1; return true;
+    }); return true; } },
+  { name: 'nobody passes', w: 5, go: (S) => { // at a walking pace, on the telephone, and in front of everyone who tries to get by
+    const q = me(S); if (q.own) return false; atTheLight(S, .3); const t0 = 4 + S.r() * 3; let next = t0, n = 0, to = -1;
+    event(S, (s, c) => {
+      if (c < t0) return false; if (!q.own) { if (q.lat) return false; q.own = {}; s.say(q, 'seatPhone', c, 2.5); } if (c > t0 + 10 || s.front(q) > s.M - 22) { if (q.lat) return false; q.cap = 99; q.push = 1.5; q.own = null; s.flash(q, c, 3); return true; }
+      if (!q.soon) q.cap = 2.6; if (c < next || q.lat) return false; let far = 20; if (to < 0) for (const j of s.q) if (j !== q && !j.lat && j.z < q.z && q.z - j.z < far && Math.abs(j.lane - q.lane) === 1 && j.v > q.v + .3) { far = q.z - j.z; to = j.lane; }
+      if (to < 0 || to === q.lane) { to = -1; return false; } if (s.barge(q, to, c)) { insult(s, q, s.host, c); if (n++ % 2 === 0) { q.quiet = 0; s.say(q, 'seatLookBack', c + .4); } to = -1; next = c + 1.4; } else if (c > next + 2.5) { to = -1; next = c + .4; } return false;
+    }); return true; } },
+  { name: 'both lanes', w: 4, go: (S) => { // the line is there to drive on
+    const q = me(S); if (q.own) return false; atTheLight(S, .8); let u = 0, t = 0; const side = S.r() < .5 ? 0 : 2;
+    event(S, (s, c) => {
+      if (u === 0) { if (c > 17) return true; if (c < 3 || q.lat || q.own) return false; if (!s.barge(q, q.lane === 1 ? side : 1, c, true)) return false; q.own = {}; q.cap = 4; s.say(q, 'seatPhone', c, 3); u = 1; t = c; return false; }
+      if (u === 1) { for (const k of s.q) if (k !== q && k.z < q.z && q.z - k.z < 13 && Math.abs(k.x - q.x) < 2.6 && c > k.quiet && s.r() < .05) { s.flash(k, c, 2); s.say(k, s.r() < .5 ? 'seatPalm' : 'seatFist', c); if (c > q.quiet) s.say(q, 'seatFist', c + .9); } if (c < t + 9 && s.front(q) < s.M - 34) return false; u = 2; t = c; }
+      if (u === 2) { if (q.lat) return false; const x = laneX(q.lane) + q.c.off; if (s.room(q, x, .7, 1.5)) { s.shift(q, x, 7); u = 3; } else if (c > t + 6) q.cap = Math.max(1.2, q.cap - .1); return false; }
+      if (q.lat) return false; q.cap = 99; q.push = 1.2; q.own = null; return true;
+    }); return true; } },
+  { name: 'when it suits them', w: 3, go: (S) => { // green. They finish the call first, and then it is your fault
+    const q = me(S); if (q.own || S.front(q) < S.L - 14 || S.load(q.lane) > 40) return false; atTheLight(S, .6); const T = 2 + S.r() * 1.3; q.late = T; q.own = {}; S.say(q, 'seatPhone', 0, T - .3);
+    event(S, (s, c) => { if (c < T) { q.stood = 2; q.held = 1; for (const k of s.q) if (k !== q && k.lane === q.lane && k.z < q.z && q.z - k.z < 9 && c > 1 && c > k.quiet) { s.flash(k, c, 3); s.say(k, 'seatHonk', c); } return false; } q.own = null; q.quiet = 0; lean(s, q, c, 2.4); q.push = 1.5; return true; }); return true; } },
+  { name: 'between them', w: 2.5, go: (S) => { // where there are two lanes there is surely room for a third: mirrors in, and through
     const q = me(S); if (q.own || q.lane === 2) return false; atTheLight(S, .9); let u = 0, t = 0; const gap = -2.62, sides = [];
     event(S, (s, c) => {
       if (u === 0) {
@@ -91,11 +119,11 @@ export const LAXI_HABITS = [
       }
       if (q.lat) return false; q.own = null; q.push = 1.2; q.cap = 99; for (const k of sides) { k.keep = false; k.cap = 99; } return true;
     }); return true; } },
-  { name: 'in your mirror', w: 4, go: (S) => { // so close that you can read the plate, and lights, and lights
+  { name: 'in your mirror', w: 3, go: (S) => { // so close that you can read the plate, and lights, and lights
     const q = me(S); if (q.own) return false; atTheLight(S, .5 + S.r() * .5); let next = 5; event(S, (s, c) => { if (c < next) return c > 22; s.ahead(q); if (s.gj && s.g < 9 && q.v > .8) { s.flash(q, c, 3); const w = s.r(); if (w < .3) s.say(q, 'seatPalm', c); else if (w < .55) s.say(q, 'seatFist', c); const k = s.gj; if (c > k.quiet && s.r() < .5) s.say(k, k.c.calm > .5 ? 'seatLookBack' : 'seatPalm', c + .7); next = c + 2 + s.r(); } else next = c + .4; return c > 22; }); return true; } },
-  { name: 'one arm on the horn', w: 3, go: (S) => { // at red, at everybody
+  { name: 'one arm on the horn', w: 2.4, go: (S) => { // at red, at everybody
     atTheLight(S, 1); const q = me(S); let next = 24.8 + S.r() * 4, n = 0; event(S, (s, c) => { if (c < next) return c > 43; if (q.stood < 1) { next = c + .5; return false; } lean(s, q, c, 2.5 + s.r() * 1.8); n++; for (const k of s.q) if (k !== q && Math.abs(k.z - q.z) < 11 && c > k.quiet && s.r() < .35) s.say(k, s.r() < .5 ? 'seatLookBack' : 'seatPalm', c + 1 + s.r()); next = c + 5 + s.r() * 6; return n > 2 || c > 42; }); return true; } },
-  { name: 'inching', w: 3, go: (S) => { // half a metre. And half a metre
+  { name: 'inching', w: 2, go: (S) => { // half a metre. And half a metre
     atTheLight(S, 0); const q = me(S), most = S.b === 8 ? 1.4 : 2.8; let next = 27 + S.r() * 3; event(S, (s, c) => { if (c > next && c < 42) { q.over = Math.min(most, q.over + .5 + s.r() * .4); next = c + 1.6 + s.r() * 3; if (s.r() < .3) s.say(q, 'seatPalm', c); } return c > 46; }); return true; } },
   { name: 'gets out to complain', w: 1.8, go: (S) => { // half the street has to hear it
     atTheLight(S, .2); const q = me(S); event(S, (s, c) => { if (c < 25.5) return false; if (c > 30 || q.own || q.lane > 1) return true; if (q.stood < 1.5) return false; const end = c + 8 + s.r() * 4; if (!quietBeside(s, q.x + 1.5, q.z, c, end + 1)) return true; q.own = {}; q.special = true; const k = s.track({ type: 'driver', i: q.i, s: 1, d: 0, who: q.c.who, t: s.t0 + c + .2, end: s.t0 + end, seed: Math.floor(s.r() * 1e6), angry: true }); s.door(q, 0, c + .1, end - .8, k); s.flash(q, c, 2); event(s, (w, u) => { if (u < end + .3) { q.stop = w.front(q); return false; } q.special = false; q.stop = null; q.own = null; return true; }); return true; }); return true; } },

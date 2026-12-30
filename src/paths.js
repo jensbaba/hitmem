@@ -13,6 +13,7 @@
 //   GROUPS              where people stand about; HAILERS: who has an arm up at the kerb
 import { LANES, STREETS, AVE, CURB, CYCLE, WALK, BOUNDS, BUILDINGS, PLAZAS, RECRUIT, STATUES, TKTS, crossZ, groundY, isRoad } from './layout.js';
 import { rng } from './kit.js';
+import { Q } from './quality.js';
 import { PEOPLE } from './people.js';
 import { LOOKS } from './game/looks.js'; // adds man#1.., woman#1.. to PEOPLE
 import { heldIn } from './moves.js';
@@ -748,7 +749,7 @@ export function buildWalkers({ low = false } = {}) {
   { let no = 0; for (const U of [units, still]) for (const u of U) for (const w of u.list) w.no = no++; } // the same number on every computer, also where fewer of them walk
   // Thin evenly down to the head count this machine should carry; who belongs together stays together.
   const thin = (U, n) => { let all = 0, owed = 0, had = 0; for (const u of U) all += u.list.length; if (all <= n) return U; return U.filter((u) => { const c = u.list.length; owed += c * n / all; if (owed < c * .5 || had + c > n) return false; owed -= c; had += c; return true; }); };
-  const flat = (U) => U.flatMap((u) => u.list), stay = flat(thin(still, low ? 38 : 100)), go = thin(units, (low ? 130 : 380) - stay.length);
+  const flat = (U) => U.flatMap((u) => u.list), stay = flat(thin(still, low ? Math.round(Q.walkers * .3) : 100)), go = thin(units, (low ? Q.walkers : 380) - stay.length);
   if (!low || !HAILERS.length) { HAILERS.length = 0; for (const u of go) HAILERS.push(...u.hails); }
   return [...flat(go), ...stay];
 }

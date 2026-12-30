@@ -11,7 +11,7 @@ import { cleanMsg } from './src/net.js';
 
 const root = dirname(fileURLToPath(import.meta.url)), PORT = process.env.PORT || 8080, MAX = 4, pack = promisify(gzip);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp' };
-const open = /^\/(index\.html|src\/[\w./-]+\.js|vendor\/[\w./-]+\.js|ads\/[\w-]+\.webp)$/;
+const open = /^\/(index\.html|src\/[\w./-]+\.js|vendor\/[\w./-]+\.js|(ads|shots)\/[\w-]+\.webp)$/;
 
 // Every file is read, packed and numbered once per version. A browser that has it already gets a short "same as before" instead of the file.
 const shelf = new Map();

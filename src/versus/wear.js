@@ -1,5 +1,5 @@
 // WHAT THE MAN WITH THE TABLE SELLS, and what a player has bought. Hats and things for the face are real models on the head of whoever wears them, passers-by
-// included; gloves and the finish of the pistol are for your own eyes. What you own stays in this browser.
+// included; the finish of the pistol is seen by everybody, gloves are for your own eyes. What you own stays in this browser.
 import * as THREE from 'three';
 import { PAL } from '../style.js';
 import { Builder, mix, ring } from '../kit.js';
@@ -97,6 +97,8 @@ class Closet {
   owns(rack, i) { const it = RACKS[rack][i]; return !!it && (!it.price || this.have.has(rack + ':' + it.key)); }
   /** Pays from the pocket given (a round's cash or the savings). */
   gain(rack, i) { this.have.add(rack + ':' + RACKS[rack][i].key); this.save(); }
+  /** Money for clothes, wherever it was earned. */
+  earn(n) { this.cash = Math.min(999, this.cash + n); this.save(); }
   save() { try { localStorage.setItem(SHELF, JSON.stringify({ cash: this.cash, have: [...this.have], look: this.look, hat: this.hat, face: this.face, glove: this.glove, gun: this.gun, name: this.name, wish: this.wish })); } catch { /* nothing is kept, the round goes on */ } }
 }
 let closet = null; export const mine = () => (closet ||= new Closet());

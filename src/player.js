@@ -1,7 +1,7 @@
 // First-person walking: keyboard + mouse, or two thumbs on a touch screen. play.js decides when the legs, the eyes and the buttons count.
 import { groundY, BOUNDS } from './layout.js';
 
-const WALK = 2.0, RUN = 5.2, EYE = 1.66, R = 0.32;
+const WALK = 2.0, RUN = 5.2, EYE = 1.66, R = 0.32, SWING = 56, FAST = .93; // SWING: how far the thumb goes, in dots; beyond FAST of it you run
 const MOVE = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
 const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press', KeyT: 'mark', KeyM: 'sound', KeyG: 'use' };
 const MORE = { KeyE: 'car', KeyF: 'car', KeyC: 'view', KeyV: 'view' }; // the same key may mean something else beside or inside a car
@@ -52,7 +52,7 @@ export class Player {
     });
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return; this.touched = performance.now(); if (!this.on || this.free) return;
-      if (e.clientX < innerWidth * .45 && !this.stick) this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+      if (e.clientX < innerWidth * .45 && !this.stick) { this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; this.thumb(); }
       else if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
     addEventListener('pointermove', (e) => {
@@ -60,24 +60,29 @@ export class Player {
       if (e.pointerType === 'mouse') { if (locked() || this.drag) { this.moved += Math.abs(e.movementX) + Math.abs(e.movementY); turn(e.movementX, e.movementY, .0021); } return; }
       const s = this.stick, l = this.look;
       if (s && s.id === e.pointerId) {
-        s.dx = Math.max(-1, Math.min(1, (e.clientX - s.x) / 60)); s.dy = Math.max(-1, Math.min(1, (e.clientY - s.y) / 60));
-        const m = Math.hypot(s.dx, s.dy); if (m > .7 && !this.flick) { this.flick = true; this.wriggle++; } else if (m < .35) this.flick = false;
+        let x = e.clientX - s.x, y = e.clientY - s.y; const l = Math.hypot(x, y), far = l - SWING * 1.3; if (far > 0) { s.x += x / l * far; s.y += y / l * far; } const k = 1 / Math.max(SWING, l); // the ring comes along with a thumb that wanders off
+        s.dx = x * k; s.dy = y * k; this.thumb(); const m = Math.hypot(s.dx, s.dy); if (m > .7 && !this.flick) { this.flick = true; this.wriggle++; } else if (m < .35) this.flick = false;
       }
       if (l && l.id === e.pointerId) { turn(e.clientX - l.x, e.clientY - l.y, .0055); l.x = e.clientX; l.y = e.clientY; }
     });
-    const up = (e) => { if (e.pointerType !== 'mouse') this.touched = performance.now(); if (this.stick?.id === e.pointerId) { this.stick = null; this.flick = false; } if (this.look?.id === e.pointerId) this.look = null; };
+    const up = (e) => { if (e.pointerType !== 'mouse') this.touched = performance.now(); if (this.stick?.id === e.pointerId) { this.stick = null; this.flick = false; this.thumb(); } if (this.look?.id === e.pointerId) this.look = null; };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
   /** One button, whatever it is made of. Also called by the touch buttons. */
   press(name, down) { if (down) { if (this.held.has(name)) return; this.held.add(name); } else if (!this.held.delete(name)) return; if (this.act) this.act(name, down); }
-  release() { this.keys.clear(); this.drag = false; this.stick = this.look = null; this.flick = false; for (const n of [...this.held]) this.press(n, false); }
+  /** The ring under the left thumb, and the knob in it. */
+  thumb() {
+    const E = this.ring ||= document.getElementById('stick'), s = this.stick; if (!E) return; const on = !!s; if (this.ringOn !== on) { this.ringOn = on; E.classList.toggle('on', on); } if (!s) { E.style.left = E.style.top = ''; E.firstElementChild.style.transform = ''; return; }
+    E.style.left = s.x + 'px'; E.style.top = s.y + 'px'; E.firstElementChild.style.transform = `translate(${(s.dx * SWING).toFixed(1)}px,${(s.dy * SWING).toFixed(1)}px)`; E.classList.toggle('run', Math.hypot(s.dx, s.dy) > FAST);
+  }
+  release() { this.keys.clear(); this.drag = false; this.stick = this.look = null; this.flick = false; this.thumb(); for (const n of [...this.held]) this.press(n, false); }
   lock() { if (this.free) return; try { const p = this.dom.requestPointerLock?.(); p?.catch?.(() => { this.noLock = true; }); } catch { this.noLock = true; /* dragging still turns the view */ } }
   /** Put the player somewhere, standing still. */
   place(x, z, yaw = this.yaw) { this.x = x; this.z = z; this.y = groundY(x, z); this.yaw = yaw; this.vx = this.vz = this.speed = 0; }
   /** -1..1 to the right and forward, as the keys or the left thumb say. */
   want(out) {
     const k = this.keys; let r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), run = k.has('ShiftLeft') || k.has('ShiftRight');
-    if (this.stick) { r = this.stick.dx; f = -this.stick.dy; run = Math.hypot(r, f) > .97; }
+    if (this.stick) { r = this.stick.dx; f = -this.stick.dy; run = Math.hypot(r, f) > FAST; }
     if (!this.on) r = f = 0; const l = Math.hypot(r, f); if (l > 1) { r /= l; f /= l; } out.r = r; out.f = f; out.run = run; return out;
   }
   update(t, dt, people) {

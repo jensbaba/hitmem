@@ -10,6 +10,7 @@
 //   rig.expel(P, p, r)               p out of this body as it stands in P: how others keep their hands off it
 // Nothing here allocates while the game runs.
 import * as THREE from 'three';
+import { Q } from './quality.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, TAU = Math.PI * 2;
 const STATIONS = [0, .34, .68, 1], HAND_POINTS = 9; // where along the forearm, and how many points of the hand, are felt for
@@ -264,7 +265,7 @@ export class Rig {
         c3[0] = c3[1] = c3[2] = 0; fold(c3, E1, W1, l.A, l.B, false); for (let r = 0; r < 3; r++) { U[0][f * 3 + r] = E1[r] / l.A; U[1][f * 3 + r] = (W1[r] - E1[r]) / l.B; }
       }
       [460, 640].forEach((rate, z) => {
-        const V = U[z], most = Math.cos(Math.min(rate * dt, 21) * Math.PI / 180); for (let it = 0; it < 140; it++) {
+        const V = U[z], most = Math.cos(Math.min(rate * dt, 21 / Q.frames) * Math.PI / 180); for (let it = 0; it < 140; it++) {
           hot.fill(0); let any = 0; for (let f = 0; f < far; f++) { const a = f * 3, b = at(f + 1) * 3; if (V[a] * V[b] + V[a + 1] * V[b + 1] + V[a + 2] * V[b + 2] < most) { any = 1; for (let r = -2; r < 4; r++) if (loop || f + r > 0 && f + r < F - 1) hot[at(f + r)] = 1; } } if (!any) break; const O = V.slice();
           for (let f = 0; f < F; f++) if (hot[f]) { touched[f] = 1; const a = at(f - 1) * 3, b = at(f + 1) * 3, m = f * 3; let x = O[m] * .5 + (O[a] + O[b]) * .25, y = O[m + 1] * .5 + (O[a + 1] + O[b + 1]) * .25, u = O[m + 2] * .5 + (O[a + 2] + O[b + 2]) * .25; if (Math.hypot(x, y, u) < .1) { y -= .3; u += .2; } const g = Math.hypot(x, y, u); V[m] = x / g; V[m + 1] = y / g; V[m + 2] = u / g; }
         }

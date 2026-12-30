@@ -1,5 +1,6 @@
 // MODELLING KIT. Everything is modelled in code into vertex-coloured geometry, then merged per area.
 import * as THREE from 'three';
+import { Q, releaseCanvas } from './quality.js';
 
 export function rng(seed) { let a = (seed * 2654435761) >>> 0 || 1; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -213,7 +214,7 @@ export class Builder {
     if (this.S) g.setAttribute('aSkin', new THREE.BufferAttribute(this.S.out(), 4));
     if (this.S2) g.setAttribute('aSkin2', new THREE.BufferAttribute(this.S2.out(), 4));
     if (this.UV) g.setAttribute('uv', new THREE.BufferAttribute(this.UV.out(), 2));
-    g.setIndex(new THREE.BufferAttribute(this.I.out(), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+    g.setIndex(new THREE.BufferAttribute(this.count < 65536 ? new Uint16Array(this.I.out()) : this.I.out(), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }
 }
@@ -232,7 +233,7 @@ export const signSkip = (b, w, du = 0, pad = .3) => (x0, x1, y0, y1) => b.signs.
 
 /** Small printed things (street names, menus, plates). One shared atlas. draw(ctx2d, pw, ph) paints the artwork once per key. */
 export class Decals {
-  constructor(size = 2048) { this.size = size; this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = size; this.g = this.cv.getContext('2d'); this.map = new Map(); this.x = 4; this.y = 4; this.row = 0; this.b = new Builder(); }
+  constructor(size = 2048) { this.size = size; this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = size * Q.sheet; this.g = this.cv.getContext('2d'); this.g.scale(Q.sheet, Q.sheet); this.map = new Map(); this.x = 4; this.y = 4; this.row = 0; this.b = new Builder(); }
   art(key, pw, ph, draw) {
     let r = this.map.get(key); if (r) return r;
     if (this.x + pw + 4 > this.size) { this.x = 4; this.y += this.row + 6; this.row = 0; }
@@ -246,7 +247,7 @@ export class Decals {
     const i = b.vert(-X, -Y, 0, 0, 0, 1, b.c, [r[0], r[1]]), j = b.vert(X, -Y, 0, 0, 0, 1, b.c, [r[2], r[1]]), k = b.vert(X, Y, 0, 0, 0, 1, b.c, [r[2], r[3]]), l = b.vert(-X, Y, 0, 0, 0, 1, b.c, [r[0], r[3]]);
     b.tri(i, j, k); b.tri(i, k, l); b.pop(); return this;
   }
-  texture() { const t = new THREE.CanvasTexture(this.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+  texture() { const t = new THREE.CanvasTexture(this.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Q.low ? 4 : 8; releaseCanvas(t); return t; }
 }
 export const FONT = '"Overpass", "Highway Gothic", "Arial Narrow", Arial, sans-serif';
 

@@ -32,7 +32,7 @@ export class Body {
   }
   move(x, y, z, yaw, speed, dt) {
     const C = PEOPLE[this.person].clips, d = Math.hypot(x - this.px, z - this.pz); this.px = x; this.py = y; this.pz = z; this.yaw = yaw; this.speed = speed; if (d < 4) { this.ph += d / (C[this.gait]?.stride || 1.4); this.pr += d / (C.run.stride || 2.4); }
-    const e = 1 - Math.exp(-dt * 8); this.w += ((speed > .3 ? 0 : 1) - this.w) * e; this.run += ((speed > 3 ? 1 : 0) - this.run) * e; this.a += ((this.drawn ? 1 : 0) - this.a) * (1 - Math.exp(-dt * 6)); this.poseK = Math.min(1, this.poseK + dt / .22); this.stillFor = speed > .3 ? 0 : this.stillFor + dt; this.holds = this.drawn && this.s === 'h' ? 'pistol' : null;
+    const e = 1 - Math.exp(-dt * 8); this.w += ((speed > .3 ? 0 : 1) - this.w) * e; this.run += ((speed > 3 ? 1 : 0) - this.run) * e; this.a += ((this.drawn ? 1 : 0) - this.a) * (1 - Math.exp(-dt * 6)); this.poseK = Math.min(1, this.poseK + dt / .22); this.stillFor = speed > .3 ? 0 : this.stillFor + dt; this.holds = this.drawn && this.s === 'h' ? 'pistol' + (this.a5[7] > 0 && this.a5[7] < 5 ? this.a5[7] | 0 : '') : null;
   }
   /** Where he was `ago` seconds back, or null. */
   before(t, ago) { let b = null; for (const q of this.trail) if (t - q[0] >= ago) b = q; return b; }

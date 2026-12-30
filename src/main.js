@@ -11,11 +11,12 @@ import { PEOPLE } from './people.js';
 import { buildWalkers } from './paths.js';
 import { Pause, lost } from './game/pause.js';
 import { Pace } from './pace.js';
+import { Q, busy, lower, release } from './quality.js';
 import { shared } from './together.js';
 import { Play } from './game/play.js'; // brings the wardrobe and the clips of the happenings with it, before anybody is baked
 
 const $ = (id) => document.getElementById(id), bar = $('bar'), note = $('boot');
-const low = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+const low = Q.low;
 // Everything fixed to a building leans with the city; loose things in the street stay upright.
 const LOOSE = new Set(['props', 'traffic', 'streetlife', 'trash', 'deliveries']);
 const idle = () => new Promise((r) => setTimeout(r, 0)), progress = (k) => { bar.style.transform = `scaleX(${k})`; };
@@ -28,10 +29,12 @@ async function guests(path, register) {
 }
 
 async function boot() {
+  busy(true); // if the page dies from here on, the next try is a lighter one
   await Promise.race([Promise.all([document.fonts.load('800 40px Overpass'), document.fonts.load('600 40px Overpass')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   const canvas = $('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (document.hidden) { document.addEventListener('visibilitychange', () => location.reload(), { once: true }); return; } if (lower()) { busy(false); location.reload(); } else { note.textContent = 'This device ran out of graphics memory. Close other tabs and try again'; document.body.classList.add('failed'); document.body.classList.remove('in', 'ready'); } });
   // The whole street hangs in one group, so it can be hidden at once while you are in a room below it. Lights stay outside.
   const scene = new THREE.Scene(), world = new THREE.Group(), camera = new THREE.PerspectiveCamera(62, 1, 0.17, 1600); world.name = 'street'; scene.add(world);
   world.add(makeSky()); const sun = makeSun(scene, low), post = makePost(renderer, scene, camera, low);
@@ -61,23 +64,25 @@ async function boot() {
   if (wallDecals.b.count) { const w = new THREE.Mesh(wallDecals.b.geometry(), paint({ map: wallDecals.texture(), alphaTest: .5 })); w.receiveShadow = true; leaning.push(w.geometry); world.add(w); }
   for (const g of new Set(leaning)) lean(g);
 
-  progress(.62); await idle(); try { (await import('./city/edges.js')).edges(solids, collide); solids = null; } catch (e) { console.error('Edges:', e); }
-  const walkers = ctx.walkers = buildWalkers({ low }); await guests('./game/artists.js', 'registerArtists'); let strays = await guests('./game/strays.js', 'registerStrays'), visitors = await guests('./game/visitors.js', 'registerVisitors'), crowd;
+  progress(.62); await idle(); try { (await import('./city/edges.js')).edges(solids, collide); } catch (e) { console.error('Edges:', e); }
+  if (low) for (const m of solids) release(m.geometry); solids = null; if (low) { release(cast.geometry); release(plates.geometry); }
+  const walkers = ctx.walkers = buildWalkers({ low }); if (!Q.bare) await guests('./game/artists.js', 'registerArtists'); let strays = Q.bare ? null : await guests('./game/strays.js', 'registerStrays'), visitors = Q.bare ? null : await guests('./game/visitors.js', 'registerVisitors'), crowd;
   progress(.66); await idle();
   { const before = new Set(world.children), cap = walkers.length + 150;
-    try { crowd = new Crowd(world, PEOPLE, cap, ctx); }
+    const gather = async () => { const c = new Crowd(world, {}, cap, ctx), all = Object.entries(PEOPLE); let from = performance.now(); for (let i = 0; i < all.length; i++) { c.add(...all[i]); if (performance.now() - from > 40) { progress(.66 + .2 * i / all.length); await idle(); from = performance.now(); } } return c; };
+    try { crowd = await gather(); }
     catch (e) { // one of the guests cannot be built: the street without them
       if (!Object.keys(PEOPLE).some((k) => k.includes(':'))) throw e; console.error('Left out: artists, strays and visitors.', e); strays = visitors = null; for (const k of Object.keys(PEOPLE)) if (k.includes(':')) delete PEOPLE[k];
-      for (const m of [...world.children]) if (!before.has(m)) world.remove(m); crowd = new Crowd(world, PEOPLE, cap, ctx);
+      for (const m of [...world.children]) if (!before.has(m)) world.remove(m); crowd = await gather();
     } }
   ctx.crowd = crowd; const player = ctx.player = new Player(camera, canvas, collide, movers); player.fend = (p, y) => crowd.fend(p, y);
 
   const lens = () => { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = w > h ? 62 : 74; camera.updateProjectionMatrix(); };
-  const fit = () => { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, low ? 1.25 : 1.6); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.size(w, h, pr); lens(); };
+  const fit = () => { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Q.sharp, Math.sqrt(Q.dots / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.size(w, h, pr); lens(); };
   addEventListener('resize', fit); fit();
 
   const play = new Play({ renderer, scene, world, camera, sun, post, ctx, ticks, walkers, crowd, player, strays, visitors, fit: lens });
-  await play.load((k) => progress(.72 + k * .28));
+  await play.load((k) => progress(.86 + k * .14));
 
   // Shared world clock: everyone in a party sees the same cars and the same crowd.
   const clock = () => (shared.now() - lost.world) % 172800, pause = new Pause(play, player), pace = new Pace(post);
@@ -85,13 +90,17 @@ async function boot() {
   function frame(now) {
     requestAnimationFrame(frame);
     const real = Math.max(0, (now - last) / 1000), rate = pause.step(real), dt = Math.max(1e-4, Math.min(.05, real) * rate); last = now;
+    if (seen >= 5 && play.mode === 'menu') { play.sound.hush(true); crowd.catchUp(); return; } // the start screen has pictures of its own: the street rests until somebody plays
     play.sound.hush(rate === 0 || document.hidden && !play.party);
     if (rate === 0) { if (pause.redraw) { pause.redraw = false; renderer.info.reset(); post.render(clock(), dt); } return; } // time stands still: the last picture stays
     pause.redraw = false;
     shared.step(dt, !player.on || play.mode === 'wait');
     try { play.frame(clock(), dt); } catch (e) { if (!broken) { broken = true; console.error(e); } }
     if (player.on) pace.step(real);
-    if (seen < 5 && ++seen === 5) { document.body.classList.add('ready'); menu.ready(); } // the street has thrown its shadows; now it may be hidden
+    if (seen < 5 && ++seen === 5) {
+      if (low) { cast.visible = false; if (Q.tiny) for (const m of world.children) if (!m.isInstancedMesh) m.castShadow = false; } // their shadows are on the city's map, which is drawn only once
+      document.body.classList.add('ready'); menu.ready(); // the street has thrown its shadows; now it may be hidden
+    }
   }
 
   const menu = new Menu(async (kind, code) => {
