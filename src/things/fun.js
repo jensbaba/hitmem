@@ -26,10 +26,12 @@ class Stars extends Thing {
 }
 
 // ═════════════════════════ BALL ═════════════════════════
+export const GOAL = { pay: 5, paid: 3 }; // only the first few of a round bring money, so nobody stands there all day
 const BALL = .12, MOUTH = 1.05, BAR = 1.2, _q = { x: 0, z: 0 };
 class Ball extends Thing {
   type = 'ball'; name = 'Ball';
   deal(q, D) {
+    this.mine = 0;
     const C = D.H.ctx.collide, open = ([x, z, yaw]) => [1.4, 2.8, 4.2, 5.6].every((d) => { const a = x + Math.sin(yaw) * d, b = z + Math.cos(yaw) * d; return C.clear(a, b, .7) && !isRoad(a, b); });
     D.take(D.walls.filter(open), D.area > 2 ? 2 : 1, 90, 2.4, ([x, z, yaw]) => {
       const s = Math.sin(yaw), k = Math.cos(yaw), home = [x + s * 3.4, z + k * 3.4];
@@ -41,7 +43,7 @@ class Ball extends Thing {
   use(o, at) { if (o.scored) return null; return at('Kick', () => { const p = this.H.play.player, [fx, fz] = fwd(p); this.kick(o, fx * 9.5, clamp(2.8 + p.pitch * 6, .6, 5.5), fz * 9.5); }); }
   happen(o, who, what, a, T) {
     const H = this.H, b = o.b; if (what === 'kick') { b.x = a[0]; b.z = a[1]; b.y = Math.max(b.y, groundY(b.x, b.z) + BALL); b.vx = a[2]; b.vy = a[3]; b.vz = a[4]; o.by = who; o.T = T; o.scored = 0; o.hit.clear(); H.sound('thud', b.x, b.z, Math.hypot(b.vx, b.vz) > 6 ? 1.4 : .7); }
-    else if (what === 'goal' && !o.scored) { o.scored = T || .01; o.goals++; H.sound('done', o.gx, o.gz, 2); for (const w of H.crowd(o.gx, o.gz, 10)) if (dice(w.no || 0, T) < .45) H.bend(w, 'cheer', o.gx, o.gz); if (who === H.me) { H.earn(5); H.tell(`Goal! $5`, 2); } else H.tell(`Goal ${o.goals}`, 2); }
+    else if (what === 'goal' && !o.scored) { o.scored = T || .01; o.goals++; H.sound('done', o.gx, o.gz, 2); for (const w of H.crowd(o.gx, o.gz, 10)) if (dice(w.no || 0, T) < .45) H.bend(w, 'cheer', o.gx, o.gz); if (who !== H.me) H.tell(`Goal ${o.goals}`, 2); else if (++this.mine <= GOAL.paid) { H.earn(GOAL.pay); H.tell(`Goal! $${GOAL.pay}`, 2); } else H.tell('Goal!', 2); }
   }
   /** Home again, at rest. */
   back(o) { const b = o.b; [b.x, b.z] = o.home; b.y = groundY(b.x, b.z) + BALL; b.vx = b.vy = b.vz = 0; o.scored = 0; o.T = -99; }
@@ -86,7 +88,7 @@ class Wheel extends Thing {
   /** What the one who paid gets. */
   win(o, k) {
     const H = this.H; let p = PRIZES[k];
-    if (p === 'hat') { const C = mine(), L = HATS.map((_, i) => i).filter((i) => !C.owns('hat', i)); if (L.length) { const i = L[Math.floor(Math.random() * L.length)]; C.gain('hat', i); H.tell(`Yours to wear: ${HATS[i].name}`, 3); return; } p = 20; }
+    if (p === 'hat') { const C = mine(), L = HATS.map((_, i) => i).filter((i) => !C.owns('hat', i)); if (L.length) { const i = L[Math.floor(Math.random() * L.length)]; C.gain('hat', i); H.tell(`Yours to wear: ${HATS[i].name}`, 3); return; } p = 5; }
     if (p === 'slip') { H.slip('Bad luck'); return; } if (p) { H.earn(p); H.tell(`You win $${p}`, 2.4); } else H.tell('Nothing', 2);
   }
   update(t) {
