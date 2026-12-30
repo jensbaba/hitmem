@@ -11,7 +11,7 @@ export class Shop {
   constructor(game) {
     this.g = game; this.box = $('vsShop'); this.list = $('vsShopList'); this.open = false; this.items = []; this.i = 0; this.at = 0;
     addEventListener('keydown', (e) => { if (!this.open || !game.play.player.on) return; const d = /^(ArrowDown|KeyS)$/.test(e.code) ? 1 : /^(ArrowUp|KeyW)$/.test(e.code) ? -1 : 0; if (d) { e.preventDefault(); this.pick(this.i + d); } else if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (this.items[k]) { this.pick(k); this.buy(); } } else if (/^(KeyQ|KeyA|KeyD|Backspace)$/.test(e.code)) this.close(); });
-    addEventListener('wheel', (e) => { if (this.open && Math.abs(e.deltaY) > 4 && performance.now() - this.at > 90) { this.at = performance.now(); this.pick(this.i + Math.sign(e.deltaY)); } }, { passive: true }); $('vsShopOut').addEventListener('click', () => this.close());
+    addEventListener('wheel', (e) => { if (this.open && Math.abs(e.deltaY) > 4 && performance.now() - this.at > 90) { this.at = performance.now(); this.pick(this.i + Math.sign(e.deltaY)); } }, { passive: true }); $('vsShopOut').addEventListener('click', () => this.close()); if (matchMedia('(pointer: coarse)').matches) say($('vsShopOut'), 'Leave');
   }
   /** What lies there: the same for everybody who asks at this table in this round. */
   stock(spot) {

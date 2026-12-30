@@ -41,7 +41,8 @@ h1::before{content:"";position:absolute;right:calc(100% + 14px);top:.42em;width:
 #note{min-height:24px;margin:16px 0 0;font-size:16px}
 #foot{position:absolute;left:clamp(24px,7vw,112px);bottom:clamp(20px,5vh,48px);display:flex;gap:26px;visibility:hidden}
 .ready #foot{visibility:visible}
-#keys{position:absolute;z-index:2;left:clamp(24px,7vw,112px);right:clamp(24px,7vw,112px);bottom:clamp(64px,11vh,104px);display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 44px;max-width:980px;padding:26px 30px;background:#0c0d11}
+#keys{position:absolute;z-index:2;left:clamp(24px,7vw,112px);right:clamp(24px,7vw,112px);top:50%;display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 44px;max-width:980px;padding:30px 34px 26px;background:rgba(12,13,17,.9);transform:translateY(-50%)}
+#modes,#about{transition:opacity .2s}#start:has(#keys.on) :is(#modes,#about,#coop){opacity:0;pointer-events:none}
 #keys.on{display:grid}
 #keys h2{margin:0 0 10px;font-size:18px;font-weight:800}
 #keys p{display:flex;gap:12px;margin:0 0 7px;font-size:15px;line-height:1.25}
@@ -51,7 +52,7 @@ h1::before{content:"";position:absolute;right:calc(100% + 14px);top:.42em;width:
 #bar{height:100%;background:#f0ad17;transform:scaleX(0);transform-origin:0 0}
 .ready #load,.failed #track{display:none}
 @media (max-aspect-ratio:1/1){#coop{left:clamp(24px,7vw,112px);width:auto;top:auto;bottom:64px;transform:translate(0,40px)}#coop.on{transform:none}#coop::before{inset:-26px -200px -200px}#start:has(#coop.on) #modes{top:30%}#about{display:none}#keys{grid-template-columns:1fr;max-height:70vh;overflow:auto}}
-@media (max-height:480px){#keys{gap:4px 24px;padding:14px 18px;bottom:52px}#keys p{font-size:12px;margin-bottom:3px}#keys b{flex-basis:70px}#about{display:none}#code{font-size:38px}#coop .pair{margin-top:8px}#go{height:46px}}
+@media (max-height:480px){#keys{gap:4px 24px;padding:14px 18px}#keys p{font-size:12px;margin-bottom:3px}#keys b{flex-basis:70px}#about{display:none}#code{font-size:38px}#coop .pair{margin-top:8px}#go{height:46px}}
 .in #start{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
 .in #coop,.in #about,.in #foot,.in #keys{visibility:hidden}
 #party{position:fixed;z-index:9;pointer-events:none;left:18px;top:16px;opacity:.85;text-shadow:0 1px 3px #000}
@@ -157,13 +158,14 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
 #vsCard.on{opacity:1}
 .sign{position:relative;padding-left:clamp(20px,2.6vw,40px)}.sign .tube{top:8%;height:84%}
 #vsBig,#vsWin{margin:0;font-weight:800;font-size:clamp(44px,min(8.4vw,15vh),122px);line-height:.92;letter-spacing:-.035em;color:#fffaf0;text-shadow:0 0 2px var(--c),0 0 18px var(--c),0 0 70px var(--c)}
+#vsEnd #vsWin{font-size:clamp(40px,min(6.4vw,12vh),92px)}
 #vsSmall,#vsWhy{margin:16px 0 0;font-size:clamp(17px,1.6vw,25px);max-width:26em}#vsWait{margin:8px 0 0;font-size:clamp(17px,1.6vw,25px);font-weight:800;color:var(--c);min-height:1.4em}
 #vsPics{display:flex;flex:none}
 #vsPics figure{position:relative;margin:0 0 0 -34px;padding:9px 9px 0;background:#f5efe2;color:#191b20;text-align:center;font-weight:800;font-size:19px;text-shadow:none;transform:rotate(var(--r)) translateY(40px);opacity:0;box-shadow:0 24px 60px rgba(0,0,0,.55);transition:transform .8s cubic-bezier(.16,1,.3,1) .15s,opacity .3s .15s}
 #vsCard.on figure{transform:rotate(var(--r));opacity:1}#vsPics canvas{display:block;width:min(21vw,250px);height:auto;background:#191b20}#vsPics figcaption{padding:9px 0 5px;line-height:1.1}
 #vsEnd{inset:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(18px,4vh,44px);padding:0 clamp(28px,7vw,112px);background:linear-gradient(90deg,rgba(12,13,17,.88),rgba(12,13,17,.5) 42%,rgba(12,13,17,0) 74%);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
 #vsEnd.on{opacity:1;visibility:visible;transition:opacity .5s}
-#vsRows{margin:0;padding:0 0 0 clamp(20px,2.6vw,40px);list-style:none;width:min(560px,86vw)}
+#vsRows{margin:0;padding:0 0 0 clamp(20px,2.6vw,40px);list-style:none;width:min(520px,86vw)}
 #vsRows li{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 3em 3em;gap:14px;align-items:baseline;padding:9px 0 6px;border-top:2px solid rgba(245,239,226,.18);font-size:clamp(16px,1.35vw,21px);opacity:0;transform:translateX(-24px)}
 #vsEnd.on li{opacity:1;transform:none;transition:opacity .4s var(--d),transform .6s cubic-bezier(.16,1,.3,1) var(--d)}
 #vsRows b{font-weight:800;color:var(--t);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#vsRows .me b::after{content:"  you";color:#f5efe2;opacity:.6;font-weight:600;white-space:pre}#vsRows i,#vsRows em{font-style:normal;text-align:right}#vsRows i{opacity:.7}#vsRows em{font-weight:800}
@@ -201,7 +203,7 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
 @media (max-aspect-ratio:1/1){#line{background:linear-gradient(0deg,rgba(12,13,17,.95) 52%,rgba(12,13,17,0) 74%)}#lineBox{left:22px;right:22px;width:auto;top:auto;bottom:18px;transform:none}#lineCode{font-size:44px}#vsCard{flex-direction:column;justify-content:center;gap:24px;align-items:flex-start}#vsPics{padding-left:52px}#vsPics canvas{width:34vw}#vsHeat{width:110px}#vsHp{left:146px}}
 @media (max-height:520px){#lineBox{width:min(360px,60vw)}#lineCode{font-size:34px}#lineMode{display:none}.rack{height:30px;font-size:14px}#lineSides button{height:36px;font-size:15px}#lineGo{height:44px;font-size:19px}#lineTop{margin-bottom:8px}#lineEnd{margin-top:8px}#lineMe{margin-top:6px}#lineName{height:32px}}
 .lining #stop{display:none}.versus #padPress{right:100px;bottom:152px;width:84px;height:84px}
-.touch #vsBag{right:104px;bottom:auto;top:44px}.touch #vsDo{bottom:34px}
+.touch #vsBag{right:auto;left:24px;bottom:104px}.touch #vsDo{bottom:34px}
 @media (prefers-reduced-motion:reduce){#vs *,#line,#line *,#start *{transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>

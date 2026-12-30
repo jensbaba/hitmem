@@ -1,0 +1,35 @@
+# AGAINST EACH OTHER (read after GAME.md)
+2 to 4 players in the same street, some hunt, some run. Same look, same people, same rules for words and colours as the rest of the game. `play.js` hands the whole frame to `src/versus/rival.js` while it is on; alone and together are untouched.
+
+## The three rounds
+The line-up decides which one it is. Everybody may ask for a side; `deal()` in rules.js keeps to it where it can and otherwise takes turns.
+
+| Who | Round | The hitman | The runner |
+|---|---|---|---|
+| as many runners as hitmen, or more (1 v 1, 1 v 2, 1 v 3, 2 v 2) | **Find** | has a picture, and 3 wrong people void the contract | looks like at least 11 others, does errands among the crowd, then gets out |
+| more hitmen than runners (2 v 1, 3 v 1) | **Hunt** | sees now and then where the runner is | runs, drives, hides, until a cab comes |
+| only hitmen | **Ring** | has the picture of the next one, while somebody has theirs | |
+
+Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is back in the line-up with half the money left and 5 for every point, to spend on clothes.
+
+## In the street
+- **Street sale**: magazines, firecrackers, vest, new clothes, new picture. Also hats, glasses, gloves and pistol colours; those stay yours (`wear.js`, kept in the browser).
+- **Being noticed** (runner): running, pushing, stealing and missing a moment make people turn and point. Full bar: somebody tells the hitmen.
+- **Moments**: the screens show the street and everybody looks up, films, claps, waves or takes a photo. Whoever does not, stands out.
+- **Show the picture** (hitman): people point where somebody with that face went, if he came past.
+- **Phone**: the hitman buys a tip, the runner sends them the wrong way. **Screens**: a street camera on every billboard, or all of them dark. **Lookout**: asked by one side, paid to keep quiet by the other.
+- **Manhole** to another manhole, **dumpster** to hide in, **steam** to vanish in, **coffee** to walk faster, **envelopes**, **wallets**, the hitman's own **magazine**.
+- **Statue**: stand on an empty plinth and you are bronze. Half of the statues are real ones. Those nod for a coin, so nod too.
+- **Down** is not out while a partner can help you up. All cars can be taken, as everywhere.
+
+## Modules
+- `rules.js` all numbers, the deal, event codes. No three.js.
+- `rival.js` the round: phases line, play, over; what the hand can do (`seek`, `use`); shots; what is said and heard; marks on the glass.
+- `foe.js` `Body`: a player as somebody in the crowd. `folk.js` the crowd takes part. `spots.js` things in the street, dealt by the seed. `screens.js` the camera on the billboards. `shop.js`, `wear.js`, `lineup.js` (also where friends gather for a round together), `board.js` the glass.
+- `../menu.js` the start screen. `../mesh.js` playing without a server of our own.
+
+## Over the line
+Every message carries `g.q = { n: name, a: [side asked, ready, look, hat, face, points, wins], b: [hits left, noticed, errands, pose, since, flags, points, look, hat, face, wrong, hits, help], d: { t, m, f, w } }`. `d` is the deal: when, which round, how it ended, who is who. Whoever has been here longest deals and decides when it is over; when they leave, the next one does. Things that happen go as `[n, 'vs', code, time, ...numbers]` in `g.e` and are repeated for 6 s, so a lost message loses nothing.
+A shot counts when it hit on the screen of whoever fired it. Somebody who joins during a round watches and plays in the next one.
+
+`net.js` asks the server the page came from (`server.mjs`). Is there none, as on plain web space, then `mesh.js` connects the players directly; they find each other by the party code over public brokers, sealed with a key that follows from the code. A link `?against=CODE` or `?together=CODE` opens with that code. To try it on one computer without the brokers: any MQTT broker with WebSocket, and `?broker=ws://localhost:1884` (only honoured on localhost).
