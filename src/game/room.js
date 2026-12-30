@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import * as CROWD from '../crowd.js';
 import { U, PAL } from '../style.js';
 import { pushBox, pushCap, rigOf } from '../body.js';
+import { Manner, newFrame } from '../manner.js';
 
 export const CONCRETE = -1, WOOD = -2, RUSTY = -3;
 const MAX = 6;
@@ -304,6 +305,7 @@ const now = (a, i, c, ph, mix) => {
 };
 
 const _g = new THREE.Matrix4(), _p = new THREE.Matrix4(), _r = new Float32Array(12), _l = new THREE.Vector3(), _w = [0, 0, 0], _c0 = [0, 0, 0], _c1 = [0, 0, 0], _f = [0, 0], _t3 = [0, 0, 0], _n3 = [0, 0, 0];
+const FREE_HANDS = /^(stand|walk|start|stop|look|wait|talk|listen|argue|laugh|shrug|fold|tap|rub|dance|groove|neckRoll|stretch|yawn|scratch|point|run|jog|hurt|hands|angry|rage|startle|limber|nod)/; // in any other clip the hands work on something in the room, and stay on it
 /**
  * One person on an interior stage. opts: { like: interior() material to be lit by, lod = 0, scale = 1, make: (boneTexture) => own material } or any interior() option.
  * Live, on top of whatever clip plays (points are counted from the interior's origin; pass a Vector3 and move it as you like, null lets go):
@@ -327,7 +329,7 @@ export class Actor {
     if (src.boundingBox) this.height = Math.min(2.2, src.boundingBox.max.y);
     this.rig = B.rig?.ok ? rigOf(person, src) : B.rig; this.slot = B.rig?.ok && B.spare.length ? B.spare.pop() : -1; this.pose = new Float32Array(person.bones.length * 12); this.solids = null; this.A0 = new Float32Array(4); this.B0 = new Float32Array(4);
     this.eye = { to: null, k: 0, want: 0, turn: 0, up: 0, speed: 6 }; const hand = () => ({ to: null, at: new THREE.Vector3(), palm: null, mode: '', k: 0, want: 0, was: { at: new THREE.Vector3(), palm: null, mode: '', k: 0 } }); this.hands = { l: hand(), r: hand() };
-    this.push = (p, rad) => this.out(p, rad);
+    this.push = (p, rad) => this.out(p, rad); this.man = new Manner(Math.floor(Math.random() * 9999)); this.age = 0;
     this.play(clips.stand ? 'stand' : Object.keys(clips)[0], { fade: 0 }); this.update(0);
   }
   look(p, weight = 1, speed = 6) { this.eye.to = p || null; this.eye.want = p ? weight : 0; this.eye.speed = speed; return this; }
@@ -348,7 +350,7 @@ export class Actor {
   /** Bends the pose that is about to be shown. */
   live(dt) {
     const g = this.rig, P = this.pose, A = this.A.array, B = this.B.array; for (let i = 0; i < 4; i++) { this.A0[i] = A[i]; this.B0[i] = B[i]; }
-    g.pose(P, this.baked.data, this.A0, 0, this.old.clip ? this.B0 : null, 0, this.R.array);
+    g.pose(P, this.baked.data, this.A0, 0, this.old.clip ? this.B0 : null, 0, this.R.array); newFrame(g, this.baked.data, this.clips); const c0 = this.cur, c1 = this.w > 0 ? this.old : null; this.man.feel(this.pos.x, this.pos.z, this.yaw, this.age += dt); this.man.live(P, g, this.baked.data, c0.clip, c0.name, c0.ph, c1?.clip, c1?.name, c1?.ph || 0, c1 ? this.A0[3] : 0, this.age, .8, !FREE_HANDS.test(c0.name)); // everybody in their own way
     const E = this.eye, ease = (h, v, up, down) => h.k + Math.sign(v - h.k) * Math.min(Math.abs(v - h.k), dt * (v > h.k ? up : down)); E.k = ease(E, E.want, 3.2, 2.4);
     if (E.k > .004) {
       if (E.to) { g.facing(P, _f); this.local(E.to, _l); this.eyeAt(P, _w); const ty = Math.atan2(_l.x - _w[0], _l.z - _w[2]), tp = Math.atan2(_l.y - _w[1], Math.max(.05, Math.hypot(_l.x - _w[0], _l.z - _w[2]))); if (!E.on) { E.on = true; E.turn = _f[0]; E.up = _f[1]; } const e = 1 - Math.exp(-dt * E.speed); E.turn += Math.atan2(Math.sin(ty - E.turn), Math.cos(ty - E.turn)) * e; E.up += (tp - E.up) * e; }

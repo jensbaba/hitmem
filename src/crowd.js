@@ -5,9 +5,11 @@ import { paint, skinDepth } from './style.js';
 import { measured, rigOf } from './body.js';
 import { groundY } from './layout.js';
 import { coarse, fresh } from './kit.js';
+import { Loose, Manner, newFrame } from './manner.js';
 
 const baked = new Map(); // characters sharing one `clips` object and one `bones` array share one baked texture
 const LIVE = 184, WALK_LIVE = 160; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
+const SEEN = 19; // metres: up to here everybody moves in their own way, and it fades out over the next 8
 const REACHES = [13, 24, 48]; // metres: the detailed model, the same with fewer triangles, the simple model, and that one with fewer triangles for everybody beyond
 
 function bake(person, geometry = null) {
@@ -85,7 +87,7 @@ export class Crowd {
     if (this.frames < 2) { this.frames++; return; } this.catchUp();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
     for (const k in this.kinds) { this.kinds[k].bake.used = 0; for (const l of this.kinds[k].all) l.n = 0; }
-    const c = camera.position, o = this.v, dt = clamp(t - this.t, 0, .1); if (t !== this.t) { this.t = t; this.gather(list, c); }
+    const kin = this.kin ||= [...new Set(Object.values(this.kinds).map((k) => k.bake))], q = kin[this.turnAt = ((this.turnAt || 0) + 1) % kin.length]; newFrame(q.rig, q.data, q.clips); const c = camera.position, o = this.v, dt = clamp(t - this.t, 0, .1); if (t !== this.t) { this.t = t; this.gather(list, c); }
     for (const w of list) {
       o.y = 0.15; o.mix = 0; o.clip2 = null; o.hide = false; o.s = 1; o.lean = 0; o.pin = false; o.gaze = null; o.gazeK = 0; w.at(t, o, c);
       if (w.over && w.over(t, o)) o.lean = 0;
@@ -96,14 +98,17 @@ export class Crowd {
       const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;
       const m = L.mesh.instanceMatrix.array, j = i * 16, s = Math.sin(o.yaw) * o.s, q = Math.cos(o.yaw) * o.s, lc = Math.cos(o.lean), ls = Math.sin(o.lean);
       m[j] = q * lc; m[j + 1] = o.s * ls; m[j + 2] = -s * lc; m[j + 3] = 0; m[j + 4] = -q * ls; m[j + 5] = o.s * lc; m[j + 6] = s * ls; m[j + 7] = 0; m[j + 8] = s; m[j + 9] = 0; m[j + 10] = q; m[j + 11] = 0; m[j + 12] = o.x; m[j + 13] = o.y; m[j + 14] = o.z; m[j + 15] = 1;
-      const two = o.clip2 && K.clips[o.clip2] || null; this.rows(A4, 0, K.clips[o.clip], o.phase, two ? o.mix : 0); if (two) this.rows(B4, 0, two, o.phase2, 0);
-      if (K.bake.used < WALK_LIVE && (d < 12 && K.rig?.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : two && o.mix > .01 && d < 60 && this.turned(b, K))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
+      const two = o.clip2 && K.clips[o.clip2] || null, man = b.man ||= new Manner(w.no ?? w.h ?? b.id), far = this.world.low ? SEEN - 7 : SEEN; if (d < far + 8) man.feel(o.x, o.z, o.yaw, t); o.phase = man.time(o.clip, K.clips[o.clip], o.phase, t); if (two) o.phase2 = man.time(o.clip2, two, o.phase2, t);
+      this.rows(A4, 0, K.clips[o.clip], o.phase, two ? o.mix : 0); if (two) this.rows(B4, 0, two, o.phase2, 0);
+      if (K.bake.used < WALK_LIVE && (d < 12 && K.rig?.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : (d < far + 8 || two && o.mix > .01 && d < 60) && this.turned(b, K, w, o, two, t, d < far ? 1 : 1 - (d - far) / 8))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
       for (let k = 0; k < 4; k++) { b.a[k] = L.A[i * 4 + k] = A4[k]; b.b[k] = L.B[i * 4 + k] = B4[k]; } b.row = 0; for (let k = 0; k < 16; k++) b.m[k] = m[j + k];
     }
     for (const k in this.kinds) for (const l of this.kinds[k].all) { l.mesh.count = l.n; l.mesh.visible = l.n > 0; if (l.n) { fresh(l.mesh.instanceMatrix, l.n); fresh(l.aA, l.n); fresh(l.aB, l.n); } }
   }
   /** Further off: only the blend, joint by joint. The graphics card would take the straight line between two poses, and arms would shrink on the way. */
-  turned(b, K) { const P = b.P ||= new Float32Array(K.bake.bones.length * 12); K.bake.rig.pose(P, K.bake.data, A4, 0, B4, 0, null); return true; }
+  turned(b, K, w, o, two, t, k) { const P = b.P ||= new Float32Array(K.bake.bones.length * 12); K.bake.rig.pose(P, K.bake.data, A4, 0, two ? B4 : null, 0, null); this.manner(w, b, o, K, two, t, P, k); return true; }
+  /** The same movement, the way this one person does it (manner.js). Whoever plays with things of his own keeps his hands on them. */
+  manner(w, b, o, K, two, t, P, k) { if (!K.rig) return; if (!K.rig.ok) { const c = two && o.mix > .5 ? two : K.clips[o.clip]; (K.bake.loose ||= new Loose(K.bake.bones)).live(P, K.bake.data, c, b.man, t, k); return; } b.man.live(P, K.rig, K.bake.data, K.clips[o.clip], o.clip, o.phase, two, o.clip2, o.phase2, two ? o.mix : 0, t, k, w.person.includes(':')); }
   /** Also called while the briefing plays. */
   catchUp() { if (!this.later.length) return; const P = this.world.player, from = performance.now(); if (P && P.on && ++this.turn % 5) return; do { const job = this.later.pop(); try { job(); } catch (e) { console.error(e); } } while (this.later.length && P && !P.on && performance.now() - from < 7); }
   rows(a, i, c, ph, mix) {
@@ -229,7 +234,7 @@ export class Crowd {
 
   /** Near enough to see eyes: the head follows something, the arms keep out of walls, cars, other people and the own coat. Leaves the pose in b.P. M, j = the matrix it will be drawn with. */
   alive(w, b, o, K, two, t, dt, M, j) {
-    const B = K.bake, rig = K.rig, P = b.P ||= new Float32Array(B.bones.length * 12); const Q = b.Q ||= new Float32Array(P.length); rig.pose(P, B.data, A4, 0, two ? B4 : null, 0, null); this.ease(b, rig, P, t, dt);
+    const B = K.bake, rig = K.rig, P = b.P ||= new Float32Array(B.bones.length * 12); const Q = b.Q ||= new Float32Array(P.length); rig.pose(P, B.data, A4, 0, two ? B4 : null, 0, null); this.manner(w, b, o, K, two, t, P, 1); this.ease(b, rig, P, t, dt);
     // Where to look. The script knows best; otherwise people glance at whoever is near, or at a car that comes too close.
     let gx = 0, gy = 1.6, gz = 0, k = 0; const W = this.world, me = W.player, n = Math.floor(t / 3.1 + b.id * .618), r = dice(b.id, n);
     if (o.gaze) { gx = o.gaze.x; gy = o.gaze.y; gz = o.gaze.z; k = o.gazeK || 0; }
