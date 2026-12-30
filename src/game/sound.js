@@ -117,6 +117,24 @@ export class Sound {
     else if (what === 'look') { T(to, t, .5, .10, 'sine', 740, 760, .05); T(to, t + .22, .7, .10, 'sine', 988, 1000, .05); }
     else if (what === 'screens') { H(to, t, .5, .16, 'bandpass', 1300, .7, 3800); T(to, t, .5, .10, 'sawtooth', 96, 190, .08); }
     else if (what === 'cloth') { H(to, t, .22, .4, 'bandpass', 1700, .8, 900); H(to, t + .2, .20, .3, 'bandpass', 2300, .8, 1200); }
+    else if (what === 'crate') { H(to, t, .14, .7, 'bandpass', 620, .9, 300); T(to, t, .16, .5, 'triangle', 150, 90); for (let i = 0; i < 9; i++) T(to, t + .22 + i * .05 + R() * .05, .06, .22, 'sine', 170 + R() * 120, 90); }
+    else if (what === 'thud') { T(to, t, .09, .34, 'sine', 150, 70); H(to, t, .03, .22, 'bandpass', 700, .8); }
+    else if (what === 'seed') { for (let i = 0; i < 12; i++) H(to, t + .15 + R() * .4, .02, .16, 'highpass', 4200 + R() * 2000, .7); }
+    else if (what === 'paste') { H(to, t, .35, .26, 'bandpass', 2600, .7, 1200); H(to, t + .45, .30, .22, 'bandpass', 1500, .7, 2600); }
+    else if (what === 'tear') { H(to, t, .32, .5, 'bandpass', 1900, .8, 5200); H(to, t + .30, .22, .35, 'highpass', 3000, .7, 5600); }
+    else if (what === 'creak') { T(to, t, .34, .10, 'sawtooth', 210, 340, .05); T(to, t + .36, .24, .08, 'sawtooth', 300, 230, .04); H(to, t + .1, .12, .28, 'bandpass', 500, .8, 260); }
+    else if (what === 'winch') { T(to, t, .85, .07, 'sawtooth', 88, 94, .12); T(to, t, .85, .04, 'square', 176, 188, .12); }
+    else if (what === 'whir') { T(to, t, .52, .05, 'sawtooth', 420, 455, .06); T(to, t, .52, .03, 'square', 840, 905, .06); }
+    else if (what === 'jet') { H(to, t, 1.15, .34, 'bandpass', 1900, .5, 2100); H(to, t, 1.15, .20, 'highpass', 5200, .5, 4800); }
+    else if (what === 'rain') { H(to, t, 1.5, .15, 'highpass', 4600, .4, 4300); H(to, t, 1.5, .10, 'bandpass', 1500, .4, 1300); for (let i = 0; i < 5; i++) H(to, t + R() * 1.2, .025, .20, 'bandpass', 2600 + R() * 2400, 2); }
+    else if (what === 'scratch') { H(to, t, .16, .55, 'bandpass', 900, 1.6, 3800); H(to, t + .15, .20, .5, 'bandpass', 3200, 1.6, 500); }
+    else if (what === 'sole') H(to, t, .13, .24, 'bandpass', 760, .8, 380);
+    else if (what === 'kick') T(to, t, .17, .75, 'sine', 128, 44, .003);
+    else if (what === 'clap') { for (const u of [0, .012, .026]) H(to, t + u, .06, .34, 'bandpass', 1650, .9, 1200); }
+    else if (what === 'hat') H(to, t, .035, .16, 'highpass', 7600, .7);
+    else if (what === 'tick') H(to, t, .02, .09, 'highpass', 9000, .7);
+    else if (what.startsWith('bass')) { const f = 55 * 2 ** (+what.slice(4) / 12); T(to, t, .24, .34, 'triangle', f, f * .995, .008); T(to, t, .16, .12, 'square', f * 2, f * 1.99, .008); }
+    else if (what.startsWith('stab')) { const f = 110 * 2 ** (+what.slice(4) / 12); for (const m of [1, 1.189, 1.498]) T(to, t, .15, .055, 'sawtooth', f * m, f * m, .006); }
     else if (what === 'gulp') { T(to, t, .10, .3, 'sine', 210, 330, .02); T(to, t + .20, .10, .3, 'sine', 230, 350, .02); }
   }
   /** Two strokes, then rest. The picture feels it too (pulse), for whoever plays without sound. */

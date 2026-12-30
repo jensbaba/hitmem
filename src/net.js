@@ -5,7 +5,7 @@
 //   p = [x, y, z, yaw, speed]
 //   g = { r: [seed, round], s: state letter, d: gun in hand 0|1, v: victims so far, k: a beat every 3 s, so a sleeping page can be told from a quiet player, e: the last few events [n, type, ...], w: street characters he is dealing with,
 //         c: the car he drives [id, x, z, heading, steering, speed] or null,
-//         q: only when they play against each other (versus/rival.js): { n: name, a: numbers for the line-up, b: numbers for the round, d: the deal of this round } }
+//         y: what somebody steers in the street (things/index.js, state()); q: only when they play against each other (versus/rival.js): { n: name, a: numbers for the line-up, b: numbers for the round, d: the deal of this round } }
 //   s = [ms on the sender's clock, ms from there to the party's clock, [[id, ms], ...]]   (see together.js; send() adds it)
 // Nothing that comes in is trusted: cleanMsg() rebuilds every message field by field. server.mjs uses the same function.
 import { Sync } from './together.js';
@@ -13,7 +13,7 @@ import { viaMesh } from './mesh.js';
 
 export const MAX = 4;
 const STATES = 'bhcdowlye'; // briefing, hunting, captive, down, out, round won, round lost, in the line-up, got away
-const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free', 'hp', 'kil', 'wnd', 'ino', 'mrk', 'bmp', 'vs']);
+const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free', 'hp', 'kil', 'wnd', 'ino', 'mrk', 'bmp', 'vs', 'toy']);
 const num = (v, top = 1e4) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < top ? v : 0);
 const whole = (v, a, b) => (Number.isInteger(v) && v >= a && v <= b ? v : null);
 const word = (v) => typeof v === 'string' && v.length <= 96 && /^[\x20-\x7e]*$/.test(v) && !(v in {});
@@ -30,7 +30,7 @@ function cleanGame(g) {
   const seed = Array.isArray(g.r) ? whole(g.r[0], 1, 2 ** 31) : null, round = Array.isArray(g.r) ? whole(g.r[1], 0, 99999) : null, e = [], w = [];
   if (Array.isArray(g.e)) for (const q of g.e.slice(-8)) if (Array.isArray(q) && q.length >= 2 && q.length <= 12 && whole(q[0], 0, 1e9) !== null && TYPES.has(q[1]) && q.every(fine)) e.push(q.slice());
   if (Array.isArray(g.w)) for (const q of g.w.slice(0, 2)) if (Array.isArray(q) && q.length <= 12 && q.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6)) w.push(q.slice());
-  return { r: seed !== null && round !== null ? [seed, round] : null, s: typeof g.s === 'string' && g.s.length === 1 && STATES.includes(g.s) ? g.s : 'b', d: g.d === 1 ? 1 : 0, v: whole(g.v, 0, 99) ?? 0, k: whole(g.k, 0, 999) ?? 0, e, w, c, ...(g.q && { q: cleanRival(g.q) }) };
+  return { r: seed !== null && round !== null ? [seed, round] : null, s: typeof g.s === 'string' && g.s.length === 1 && STATES.includes(g.s) ? g.s : 'b', d: g.d === 1 ? 1 : 0, v: whole(g.v, 0, 99) ?? 0, k: whole(g.k, 0, 999) ?? 0, e, w, c, ...(Array.isArray(g.y) && g.y.length <= 6 && g.y.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5) && { y: g.y.slice() }), ...(g.q && { q: cleanRival(g.q) }) };
 }
 /** When it was sent, for the clocks. */
 export function cleanStamp(s) {

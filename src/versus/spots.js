@@ -126,9 +126,11 @@ export class Spots {
     /** Up to n of them, `apart` metres from each other and clear of everything placed before. */
     const take = (list, n, apart, room, fn) => { const got = []; for (const relax of [1, .6, .3]) for (const s of list) { if (got.length >= n) return got; if (got.some((g) => Math.hypot(g[0] - s[0], g[1] - s[1]) < apart * relax) || used.some((u) => Math.hypot(u[0] - s[0], u[1] - s[1]) < u[2] + room)) continue; got.push(s); used.push([s[0], s[1], room]); fn(s, got.length - 1); } return got; };
     const add = (type, x, z, yaw = 0, more = {}) => { const o = { id: L.length, type, x, z, y: groundY(x, z), yaw, r: 1.35, until: 0, ...more }; L.push(o); return o; }, stay = (o, r) => { o.solid = r; this.solid((C) => C.circle(o.x, o.z, r)); };
+    const town = !!T.street; // only the things to play with (things/), for whoever is out there without rivals
     // What stands there anyway comes first, so nothing is put before it.
-    TRASH.forEach((d) => { if (d.kind === 'dumpster' && inside(d.z, -14)) { const n = Math.sin(d.yaw), k = Math.cos(d.yaw); add('dump', d.x + n * .98, d.z + k * .98, d.yaw, { bx: d.x, bz: d.z, rim: d.rim, r: 1.5 }); used.push([d.x, d.z, 2.2]); } });
-    for (const [x, z, ry, kind] of CARTS) if (inside(z)) { const d = kind === 'foodcart' ? 1.45 : 1.15; add('food', x + Math.sin(ry) * d, z + Math.cos(ry) * d, ry, { kind }); used.push([x, z, 2]); }
+    TRASH.forEach((d) => { if (d.kind === 'dumpster' && inside(d.z, -14)) { const n = Math.sin(d.yaw), k = Math.cos(d.yaw); if (!town) add('dump', d.x + n * .98, d.z + k * .98, d.yaw, { bx: d.x, bz: d.z, rim: d.rim, r: 1.5 }); used.push([d.x, d.z, 2.2]); } });
+    for (const [x, z, ry, kind] of CARTS) if (inside(z)) { const d = kind === 'foodcart' ? 1.45 : 1.15; if (!town) add('food', x + Math.sin(ry) * d, z + Math.cos(ry) * d, ry, { kind }); used.push([x, z, 2]); }
+    if (!town) {
     // A table needs three metres of open ground.
     const way = (x, z) => [PI / 2, -PI / 2].sort((a, b) => (x < 0 ? b - a : a - b)).find((a) => groundY(x + Math.sin(a) * 1.9, z) === CURB && this.ctx.collide.clearBox(x, z, 2.2, 2.9, a, .1)); // whoever buys stands on the pavement, not among the cabs
     take(O.filter(([x, z]) => way(x, z)), area > 2 ? 2 : 1, 90, 2.4, ([x, z]) => { const yaw = way(x, z), s = Math.sin(yaw), k = Math.cos(yaw), o = add('seller', x + s * .85, z + k * .85, yaw, { tx: x, tz: z, r: 1.9 }); this.solid((C) => { C.box(x, z, 1.86, .80, yaw); C.box(x - s * 1.12, z - k * 1.12, 1.95, .44, yaw); }); this.actors.push(this.person('man#8', x - s * .56, z - k * .56, yaw, ['foldArms', 'stand3', 'tapFoot', 'look2'], o)); });
@@ -140,6 +142,8 @@ export class Spots {
     { const n = Math.max(1, Math.round(1.1 * area)); for (let i = 0; i < n; i++) { const a = take(F, 1, 0, 1.4, () => {})[0]; if (!a) break; const b = take(F.filter((s) => { const d = Math.hypot(s[0] - a[0], s[1] - a[1]); return d > 42 && d < 110; }), 1, 0, 1.4, () => {})[0]; if (!b) break; const p = add('hole', a[0], a[1], 0, { r: 1.05 }), k = add('hole', b[0], b[1], 0, { r: 1.05 }); p.to = k.id; k.to = p.id; } }
     take(F, Math.round(1.8 * area), 26, 1.2, ([x, z]) => add('drop', x, z, q() * TAU, { r: 1.05 }));
     if (T.jobs) this.errands(T, q, W, O, take, add, stay, inside, used);
+    }
+    this.things?.deal(this, { H: this.things, seed, t0: T.t0 || 0, span: T.span, mid, area, inside, take, add, stay, solid: (fn) => this.solid(fn), walls: W, open: O, flat: F, used, actors: this.actors, person: (...a) => this.person(...a) }, T.street ? null : this.rival);
     if (T.mode !== RING) this.ways(T, q, inside, mid, half); this.lay(); this.group.visible = true; walkGrid(this.ctx.collide).reset();
   }
   errands(T, q, W, O, take, add, stay, inside, used) {
@@ -187,6 +191,6 @@ export class Spots {
     for (const o of this.list) if (o.type === 'hole' && o.openAt !== undefined) { const u = t - o.openAt, k = u < 0 || u > 1.7 ? 0 : Math.min(1, u * 5, (1.7 - u) * 4); M.makeRotationY(o.id + k * .8).setPosition(o.x + .16 + k * .52, o.y + .012 + Math.sin(k * PI) * .05, o.z + .06 + k * .16); for (const m of this.piles.lid) { m.setMatrixAt(o.lid, M); m.instanceMatrix.needsUpdate = true; } if (u > 1.7) o.openAt = undefined; }
   }
   clear() {
-    this.group.visible = false; if (this.solids.size) { for (const L of this.ctx.collide.cells.values()) for (let i = L.length - 1; i >= 0; i--) if (this.solids.has(L[i])) L.splice(i, 1); this.solids.clear(); walkGrid(this.ctx.collide).reset(); } this.list = []; this.jobs = []; this.outs = []; this.actors = []; this.clouds.length = 0; this.puffs.count = 0;
+    this.things?.clear(); this.group.visible = false; if (this.solids.size) { for (const L of this.ctx.collide.cells.values()) for (let i = L.length - 1; i >= 0; i--) if (this.solids.has(L[i])) L.splice(i, 1); this.solids.clear(); walkGrid(this.ctx.collide).reset(); } this.list = []; this.jobs = []; this.outs = []; this.actors = []; this.clouds.length = 0; this.puffs.count = 0;
   }
 }

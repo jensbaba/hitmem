@@ -40,6 +40,8 @@ Each lives far below the street and is built once, on first use, hidden when unu
 - **game/brain.js** (systems designer): `class Brain { constructor({ seed, round, walkers, happenings, solo }); target; tick(t,dt,me,party) -> intents; hear(event); actors(t,push) }`. Pure logic, no three.js. Intents: `{type:'hurt'|'shot'|'grab'|'taken'|'warn'|'distract'|'freed', ...}` documented at the top of the file.
 - **game/play.js** (integration): state machine lobby -> briefing -> hunt -> captive -> down -> result -> next round; pistol view model, firing as a ray against the crowd, HUD, events over the net. Also edits main.js, crowd.js, player.js, net.js, server.mjs, index.html.
 - **versus/** : playing against each other, see VERSUS.md.
+- **things/** : what can be used in the street, alone, together and against each other, see THINGS.md.
+- **manner.js** : how somebody moves. Every body has its own habits, and every time a clip plays it comes out a little different: how far, how fast, how the weight hangs. Bones keep their length and the feet stay where they stand.
 - **net.js**: `join(code,onPlayers,onLost)` stays; each player also carries `g = { r: round seed, s: state, e: last 8 events [n, type, ...numbers or short strings] }`. Host = earliest to join.
 - **city/deliveries.js** (delivery artist): `build(ctx)`, plus `DELIVERIES.at(t)` -> riders and van now in the streets, for later use as danger or distraction.
 

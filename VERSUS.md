@@ -22,6 +22,8 @@ Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is b
 - **Statue**: stand on an empty plinth and you are bronze. Half of the statues are real ones. Those nod for a coin, so nod too.
 - **Down** is not out while a partner can help you up. All cars can be taken, as everywhere.
 
+- The 13 things of THINGS.md.
+
 ## Modules
 - `rules.js` all numbers, the deal, event codes. No three.js.
 - `rival.js` the round: phases line, play, over; what the hand can do (`seek`, `use`); shots; what is said and heard; marks on the glass.

@@ -45,7 +45,7 @@ function places(grid) {
 }
 
 export class Animals {
-  constructor(ctx) { this.ctx = ctx; this.herds = {}; this.groups = null; this.folk = []; this.near = []; this.t = 0; this.last = null; this.free = 1.2; this.px = 0; this.pz = 0; this.v = 0; this.still = 0; this.sound = null; this.box = new THREE.Frustum(); this.mat = new THREE.Matrix4(); this.ball = new THREE.Sphere(); this.o = {}; this.q = {}; this.P = {}; }
+  constructor(ctx) { this.guests = []; this.ctx = ctx; this.herds = {}; this.groups = null; this.folk = []; this.near = []; this.t = 0; this.last = null; this.free = 1.2; this.px = 0; this.pz = 0; this.v = 0; this.still = 0; this.sound = null; this.box = new THREE.Frustum(); this.mat = new THREE.Matrix4(); this.ball = new THREE.Sphere(); this.o = {}; this.q = {}; this.P = {}; }
   species(k) { if (this.herds[k]) return this.herds[k]; const K = KINDS[k], M = K.of(k), herd = new Herd(this.ctx.scene, { name: k, model: M.model, baked: M.baked, coats: M.coats, cap: K.cap }); return this.herds[k] = { ...M, herd, K }; }
   animal(k, r, t, size = null, coat = null) {
     const M = this.species(k), s = size ?? between(r, ...M.K.size), [c0, n] = M.names[coat ?? pick(r, M.odds)], bird_ = M.K.of === bird; return { kind: k, M, bird: bird_, size: s, coat: c0 + Math.floor(r() * n), fat: M.K.fat, big: bird_ ? M.S.hip / .082 * s : s, nose: bird_ ? .16 * M.S.hip / .082 * s : (M.S.head[2] + M.S.nose) * s + .04, reach: .5, hx: 0, hz: 0, seed: r(), nerve: r(), pen: new Pen(k, M.baked.clips, s, r, t, 0, 0, 0, 0), priv: null, shown: false, seen: false, cool: 0, friend: 0, ox: 0, oz: 0, bx: 0, by: 0, bz: 0, blend: 0, x: 0, y: 0, z: 0, yaw: 0, clip: '', phase: 0, old: '', oldPhase: 0, fade: 0, pitch: 0, roll: 0, spin: 0, air: false, tree: null, say: 0 };
@@ -144,6 +144,7 @@ export class Animals {
       const S = g.S; for (const e of S.events) if (e.t > was && e.t <= t && t - was < 1) for (const h of this.groups) if (h !== g && h.S && dist(h.p.x - e.x, h.p.z - e.z) < e.R + 30) for (const a of h.S.team) { const d = dist(a.x - e.x, a.z - e.z); if (d < e.R && (a.bird || a.kind === 'squirrel' || a.kind === 'rat')) this.fright(h, a, e.x, e.z, 2, t, d / 26 + Math.random() * .3); }
       for (const a of S.team) this.one(g, a, t, dt, c);
     }
+    for (const a of this.guests) { const d = dist(a.x - c.x, a.z - c.z); if (d < 80) a.M.herd.put(a, d, t); } this.guests.length = 0; // pigeons at the seed, dogs on a post: things/ moves them
     for (const k in this.herds) this.herds[k].herd.end();
   }
   one(g, a, t, dt, c) {

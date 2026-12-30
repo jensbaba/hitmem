@@ -49,6 +49,7 @@ const REACH = /bow|kneel|pick|crouch|tie/i; // clips that put the head or the kn
 const BODY = .24, WIDE = .12, APART = .44, wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const dice = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
 const A4 = new Float32Array(4), B4 = new Float32Array(4), _q = { x: 0, z: 0 }, _s = new THREE.Matrix4(), _t = new THREE.Matrix4();
+const GRIPS = ['lf', 'rf', 'l', 'r'], GRASP = { l: { k: 0, x: 0, y: 0, z: 0 }, r: { k: 0, x: 0, y: 0, z: 0 }, lf: { k: 0, x: 0, y: 0, z: 0 }, rf: { k: 0, x: 0, y: 0, z: 0 }, palm: null }, _g3 = [0, 0, 0];
 let serial = 0;
 
 export class Crowd {
@@ -98,7 +99,7 @@ export class Crowd {
       const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;
       const m = L.mesh.instanceMatrix.array, j = i * 16, s = Math.sin(o.yaw) * o.s, q = Math.cos(o.yaw) * o.s, lc = Math.cos(o.lean), ls = Math.sin(o.lean);
       m[j] = q * lc; m[j + 1] = o.s * ls; m[j + 2] = -s * lc; m[j + 3] = 0; m[j + 4] = -q * ls; m[j + 5] = o.s * lc; m[j + 6] = s * ls; m[j + 7] = 0; m[j + 8] = s; m[j + 9] = 0; m[j + 10] = q; m[j + 11] = 0; m[j + 12] = o.x; m[j + 13] = o.y; m[j + 14] = o.z; m[j + 15] = 1;
-      const two = o.clip2 && K.clips[o.clip2] || null, man = b.man ||= new Manner(w.no ?? w.h ?? b.id), far = this.world.low ? SEEN - 7 : SEEN; if (d < far + 8) man.feel(o.x, o.z, o.yaw, t); o.phase = man.time(o.clip, K.clips[o.clip], o.phase, t); if (two) o.phase2 = man.time(o.clip2, two, o.phase2, t);
+      this.now = m; this.nowJ = j; const two = o.clip2 && K.clips[o.clip2] || null, man = b.man ||= new Manner(w.no ?? w.h ?? b.id), far = this.world.low ? SEEN - 7 : SEEN; if (d < far + 8) man.feel(o.x, o.z, o.yaw, t); o.phase = man.time(o.clip, K.clips[o.clip], o.phase, t); if (two) o.phase2 = man.time(o.clip2, two, o.phase2, t);
       this.rows(A4, 0, K.clips[o.clip], o.phase, two ? o.mix : 0); if (two) this.rows(B4, 0, two, o.phase2, 0);
       if (K.bake.used < WALK_LIVE && (d < 12 && K.rig?.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : (d < far + 8 || two && o.mix > .01 && d < 60) && this.turned(b, K, w, o, two, t, d < far ? 1 : 1 - (d - far) / 8))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
       for (let k = 0; k < 4; k++) { b.a[k] = L.A[i * 4 + k] = A4[k]; b.b[k] = L.B[i * 4 + k] = B4[k]; } b.row = 0; for (let k = 0; k < 16; k++) b.m[k] = m[j + k];
@@ -106,7 +107,12 @@ export class Crowd {
     for (const k in this.kinds) for (const l of this.kinds[k].all) { l.mesh.count = l.n; l.mesh.visible = l.n > 0; if (l.n) { fresh(l.mesh.instanceMatrix, l.n); fresh(l.aA, l.n); fresh(l.aB, l.n); } }
   }
   /** Further off: only the blend, joint by joint. The graphics card would take the straight line between two poses, and arms would shrink on the way. */
-  turned(b, K, w, o, two, t, k) { const P = b.P ||= new Float32Array(K.bake.bones.length * 12); K.bake.rig.pose(P, K.bake.data, A4, 0, two ? B4 : null, 0, null); this.manner(w, b, o, K, two, t, P, k); return true; }
+  turned(b, K, w, o, two, t, k) { const P = b.P ||= new Float32Array(K.bake.bones.length * 12); K.bake.rig.pose(P, K.bake.data, A4, 0, two ? B4 : null, 0, null); this.manner(w, b, o, K, two, t, P, k); if (w.grasp && K.rig?.ok) this.grasp(w, o, K.rig, P, t, this.now, this.nowJ); return true; }
+  /** w.grasp(t, G) says where hands and feet are held by something in the street: G.l, G.r (palms), G.lf, G.rf (ankles) = { k: 0..1, x, y, z }, and G.palm = where a palm faces, or null. */
+  grasp(w, o, rig, P, t, m, j) {
+    const G = GRASP; for (const q of GRIPS) G[q].k = 0; G.palm = null; w.grasp(t, G, o); const f = 1 / (m[j + 4] * m[j + 4] + m[j + 5] * m[j + 5] + m[j + 6] * m[j + 6]);
+    for (const q of GRIPS) { const g = G[q]; if (!(g.k > .004)) continue; const dx = g.x - m[j + 12], dy = g.y - m[j + 13], dz = g.z - m[j + 14]; _g3[0] = (m[j] * dx + m[j + 1] * dy + m[j + 2] * dz) * f; _g3[1] = (m[j + 4] * dx + m[j + 5] * dy + m[j + 6] * dz) * f; _g3[2] = (m[j + 8] * dx + m[j + 9] * dy + m[j + 10] * dz) * f; if (q.length > 1) rig.step(P, q[0], _g3, g.k); else rig.reach(P, q, _g3, g.k, G.palm); }
+  }
   /** The same movement, the way this one person does it (manner.js). Whoever plays with things of his own keeps his hands on them. */
   manner(w, b, o, K, two, t, P, k) { if (!K.rig) return; if (!K.rig.ok) { const c = two && o.mix > .5 ? two : K.clips[o.clip]; (K.bake.loose ||= new Loose(K.bake.bones)).live(P, K.bake.data, c, b.man, t, k); return; } b.man.live(P, K.rig, K.bake.data, K.clips[o.clip], o.clip, o.phase, two, o.clip2, o.phase2, two ? o.mix : 0, t, k, w.person.includes(':')); }
   /** Also called while the briefing plays. */
@@ -246,6 +252,7 @@ export class Crowd {
     let ty = b.gy, tp = b.gp; if (k > 0) { const dx = gx - o.x, dz = gz - o.z, f = Math.hypot(dx, dz); ty = wrap(Math.atan2(dx, dz) - o.yaw); tp = Math.atan2(gy - o.y - 1.58 * o.s, Math.max(f, .3)); if (Math.abs(ty) > 1.75) k = 0; }
     if (k > 0 && b.gk < .03) { b.gy = ty; b.gp = tp; } const e = 1 - Math.exp(-dt * 6); b.gy += wrap(ty - b.gy) * e; b.gp += (tp - b.gp) * e; b.gk += (k - b.gk) * (1 - Math.exp(-dt * (k > b.gk ? 4.5 : 3)));
     if (b.gk > .02 && K.clips[o.clip].touch !== true) rig.look(P, b.gy, b.gp, b.gk, .10);
+    if (w.grasp) this.grasp(w, o, rig, P, t, M, j);
     if (t - b.posed > .3) b.fix.fill(0);
     Q.set(P); // as they mean to move; what follows is what the surroundings make of it
     // What the hands could run into: everybody within an arm's length, as they really stand there.

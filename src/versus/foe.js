@@ -8,12 +8,12 @@ import { KINDS } from './wear.js';
 
 const PI = Math.PI, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), clock = () => performance.now() / 1000 - lost.here;
 const GAITS = ['walkEasy', 'walk', 'walkBrisk', 'walkLight', 'walkPockets', 'walkProud'], IDLE = ['stand2', 'look', 'stand3', 'phone', 'look3', 'waitShift', 'stand4', 'foldArms'];
-export const F = { hidden: 1, statue: 2, vest: 4, coffee: 8 };
+export const F = { hidden: 1, statue: 2, vest: 4, coffee: 8, brolly: 16 };
 
 export class Body {
   constructor(id) {
     this.id = id; this.friend = true; this.kind = 'man'; this.last = ''; this.hat = this.face = 0; let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973; this.h = h; this.gait = GAITS[h % GAITS.length];
-    this.px = this.pz = this.yaw = 0; this.py = .15; this.speed = 0; this.ph = this.pr = 0; this.w = 1; this.run = 0; this.a = 0; this.pose = 0; this.poseT = 0; this.poseK = 0; this.old = 0; this.oldT = 0; this.flags = 0; this.drawn = false; this.s = 'y'; this.downAt = 0; this.shotAt = -9; this.points = -9; this.stillFor = 0; this.side = 0; this.stage = null; this.holds = null;
+    this.px = this.pz = this.yaw = 0; this.py = .15; this.speed = 0; this.ph = this.pr = 0; this.w = 1; this.run = 0; this.a = 0; this.pose = 0; this.poseT = 0; this.poseK = 0; this.old = 0; this.oldT = 0; this.flags = 0; this.drawn = false; this.s = 'y'; this.downAt = 0; this.shotAt = -9; this.points = -9; this.stillFor = 0; this.side = 0; this.stage = null; this.holds = null; this.ride = null; this.brolly = null;
     this.track = null; this.m = null; this.fresh = clock(); this.heard = -1; this.trail = []; this.trailAt = 0; this.gazeAt = { x: 0, y: 1.6, z: 0 }; this.look = null; this.name = ''; this.a5 = []; this.b20 = [];
   }
   wear(look, hat, face) { const K = KINDS(); this.kind = K[Math.min(K.length - 1, Math.max(0, look | 0))]; this.hat = hat | 0; this.face = face | 0; }
@@ -44,6 +44,7 @@ export class Body {
     if (this.s !== 'h' && this.s !== 'd' || this.flags & F.hidden || this.car) { o.hide = true; return; } o.x = this.px; o.y = this.py; o.z = this.pz; o.yaw = this.yaw + PI; o.gaze = this.gazeAt; o.gazeK = 0;
     if (this.s === 'd') { const u = (now - this.downAt) / C.fall.dur; if (u < 1) { o.clip = 'fall'; o.phase = u; } else { o.clip = 'dead'; o.phase = t / C.dead.dur; } return; }
     if (this.flags & F.statue) { o.y += .38; const u = t - this.poseT, k = this.pose && POSES[this.pose] !== 'statue' ? POSES[this.pose] : null; o.clip = 'a_pose'; o.phase = .18; if (k && C[k] && u >= 0 && u < C[k].dur) { o.clip2 = k; o.phase2 = u / C[k].dur; o.mix = Math.min(1, u * 5, (C[k].dur - u) * 5); } o.pin = true; return; }
+    if (this.ride) { this.ride(t, o, C); return; } // on something of things/ that carries him
     if (this.look) { o.gaze.x = this.look.x; o.gaze.y = this.look.y; o.gaze.z = this.look.z; o.gazeK = this.look.k; }
     this.base(t, o, C, now); const p = POSES[this.pose], c = p && C[p]; let k = 0; if (c) { const u = t - this.poseT; if (u >= -.3 && (!c.once || u < c.dur)) { k = Math.min(1, this.poseK, c.once ? (c.dur - u) / .25 : 1); if (k > .01) { if (o.clip2 && o.mix > .5) { o.clip = o.clip2; o.phase = o.phase2; } o.clip2 = p; o.phase2 = c.once ? clamp(u / c.dur) : u / c.dur; o.mix = k; } } } else if (this.old && this.poseK < 1 && C[POSES[this.old]] && !C[POSES[this.old]].once) { const q = C[POSES[this.old]]; o.clip2 = POSES[this.old]; o.phase2 = (t - this.oldT) / q.dur; o.mix = 1 - this.poseK; }
   }

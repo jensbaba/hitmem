@@ -25,6 +25,9 @@ const DO = {
   no: (d) => ({ H: 1.8, L: [['listen', .8], [d < .5 ? 'shrug' : 'a_noThanks', 1.1]], face: true }),
   laugh: (d) => ({ H: 2.2 + d, L: [['laugh', 2.2 + d]], face: true }),
   swap: () => ({ H: 2.2, L: [['checkBag', 2.2]], face: true }),
+  slid: () => ({ H: 2.1, L: [['skid', 1.1], ['look', 1]] }),
+  trips: () => ({ H: 2.4, L: [['trip', 1.7], ['look', .7]] }),
+  hop: () => ({ H: 1.7, L: [['jumpBack', .9], ['look2', .8]], face: true, step: -.45 }),
   fell: () => ({ H: 1e6, L: [['fall', 1.1], ['dead', 1e6]] }),
 };
 

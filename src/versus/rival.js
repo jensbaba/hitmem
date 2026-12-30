@@ -26,9 +26,12 @@ const touch = matchMedia('(pointer: coarse)').matches, MAG = 7, RED = '#ff5a44',
 const WORD = { [FIND]: { [HIT]: 'Find', [RUN]: 'Blend in' }, [CHASE]: { [HIT]: 'Hunt', [RUN]: 'Run' }, [RING]: { [HIT]: 'Find', [RUN]: '' } };
 const ACT = { 1: 'Look up', 2: 'Film', 3: 'Applaud', 4: 'Wave', 5: 'Take a photo' }, NAMES = { phone: 'Phone', box: 'Screens', hole: 'Manhole', valve: 'Steam', plinth: 'Statue', scout: 'Lookout', dump: 'Dumpster', food: 'Coffee', seller: 'Street sale', drop: 'Envelope' };
 
+/** What a hand can do at something of things/; asking costs nothing. */
+const P0 = (R, o, at, run, t) => (o.wait > t ? null : o.toy.use(o, at, run, t));
+
 export class Rival {
   constructor(play) {
-    this.play = play; const ctx = play.ctx; this.spots = new Spots(ctx); this.folk = new Folk(play.walkers); this.screens = new Screens(play); this.board = new Board(this); this.shop = new Shop(this); this.line = play.lineup;
+    this.play = play; const ctx = play.ctx; this.spots = play.spots ||= new Spots(ctx); this.things = play.toys(); this.spots.things = this.things; this.spots.rival = this; this.folk = new Folk(play.walkers); this.screens = new Screens(play); this.board = new Board(this); this.shop = new Shop(this); this.line = play.lineup;
     this.me = new Body('me'); this.me.self = true; this.foes = new Map(); this.phase = 'line'; this.v = new THREE.Vector3(); this.p = { x: 0, z: 0 }; this.cam = { r: 2.5, x: 0, y: 0, z: 0, on: false }; this.all = []; this.last = 0; this.reset();
     this.tags = Array.from({ length: 14 }, () => { const e = document.createElement('div'), n = document.createElement('span'); e.className = 'tag'; e.append(document.createElement('b'), n); play.el.tags.append(e); return { e, n, on: false, x: NaN, y: NaN, k: '', c: '', s: '' }; });
   }
@@ -76,7 +79,7 @@ export class Rival {
   begin(R, D, t) {
     this.stop(); this.line.shut(); this.R = R; this.D = { t: D.t, m: D.m, f: D.f.slice(), w: D.w }; this.round = R[1]; const P = this.play, p = P.player, K = KINDS(); this.seats = D.w.map((w, i) => ({ i, id: w[0], side: w[1], look: w[2] | 0, hat: w[3] | 0, face: w[4] | 0 })); const h = this.seats.filter((s) => s.side === HIT).length, T = this.T = terms(D.m, h, this.seats.length - h), seat = this.seat = this.seats.find((s) => s.id === P.id) || null;
     this.fresh(); this.base = new Map([...this.foes].map(([id, f]) => [id, f.a5[5] || 0])); this.phase = 'play'; this.u = since(t, D.t); this.side = seat ? seat.side : 0; this.s = seat ? 'h' : 'o'; this.cash = this.side === RUN ? T.cash[1] : T.cash[0]; P.mag = MAG; P.shot1 = null; P.pain = P.jolt = P.fall = 0; P.hasPicture = false;
-    try { P.ctx.fame?.place(R[0]); } catch (e) { console.error(e); } try { P.happenings?.reseed(R[0]); } catch (e) { P.fail('happenings', e); } this.spots.deal(R[0], T); this.folk.open(R[0], D.t); this.folk.guests(this.spots.actors); this.looks = moments(R[0], T.time + T.head); this.moment = null;
+    try { P.ctx.fame?.place(R[0]); } catch (e) { console.error(e); } try { P.happenings?.reseed(R[0]); } catch (e) { P.fail('happenings', e); } this.things.bad.clear(); this.spots.deal(R[0], { ...T, t0: D.t }); this.folk.open(R[0], D.t); this.folk.guests(this.spots.actors); this.looks = moments(R[0], T.time + T.head); this.moment = null;
     for (const s of this.seats) { const f = this.body(s); if (f) { f.side = s.side; f.wear(s.look, s.hat, s.face); if (f !== this.me) f.trail.length = 0; } if (s.side === RUN || T.mode === RING) this.folk.doubles(K[s.look % K.length], s.hat, s.face, T.crowd, R[0] + s.i * 131, D.t, 1e3, 1e3, this.spots.mid, T.span); this.known.set(s.i, [s.look, s.hat, s.face]); }
     if (seat) { const s = this.where(seat, R[0]); p.place(s[0], s[1], s[2]); p.pitch = .02; p.dyaw = p.dpitch = 0; this.me.px = p.x; this.me.pz = p.z; this.me.yaw = this.turnTo = p.yaw; this.me.trail.length = 0; } P.fit(); P.veil = 1; P.dark = 0; if (!touch) P.catchMouse?.(); P.ctx.canvas?.focus?.({ preventScroll: true }); this.deck(); P.sound.begin();
   }
@@ -136,10 +139,10 @@ export class Rival {
     this.crowdActs(t); if (this.stun > 0) this.stun -= dt; const free = start && !this.inside && !this.shop.open && this.stun <= 0; if (!free && D.on) D.leave(true); if (this.busy && !this.hold(t, dt)) this.busy = null;
     p.still = !free || !!this.busy; const quick = this.fast > 0 || this.rush > 0 ? 1.18 : 1; this.fast = Math.max(0, this.fast - dt); this.rush = Math.max(0, this.rush - dt); p.walk = (S === RUN ? 1.55 : 2) * quick; p.run = (S === RUN ? 5.45 : 5.2) * quick; p.slow = Math.max(P.pain * .25, P.drawn ? .12 : 0);
     if (this.s !== 'h' && this.s !== 'd') { this.watch(dt, t); } else {
-      D.carry(dt); if (D.on) try { p.dyaw = dy; p.dpitch = dp; D.update(t, dt); } catch (e) { console.error(e); D.leave(true); } else if (!this.inside && this.s === 'h') try { p.update(t, dt, P.walkers); } catch (e) { console.error(e); }
+      D.carry(dt); if (D.on) try { p.dyaw = dy; p.dpitch = dp; D.update(t, dt); } catch (e) { console.error(e); D.leave(true); } else if (this.things.ride) this.things.carry(t, dt); else if (!this.inside && this.s === 'h') try { p.update(t, dt, P.walkers); } catch (e) { console.error(e); }
       if (!D.on) { const v = Math.hypot(p.vx, p.vz), moving = v > .35 && !p.still; if (S === RUN || this.inside) { if (moving) this.turnTo = Math.atan2(-p.vx, -p.vz); this.me.yaw += turn(this.me.yaw, this.turnTo) * (1 - Math.exp(-dt * 9)); } else this.me.yaw = this.turnTo = p.yaw; }
-      const b = this.me; b.s = this.s; b.side = S; b.flags = this.flags; b.drawn = P.drawn; b.car = D.on; b.move(p.x, p.y, p.z, b.yaw, D.on || this.inside ? 0 : p.speed, dt); b.step(0, t);
-      P.pain = Math.max(0, P.pain - dt / 1.5); P.jolt = Math.max(0, P.jolt - dt * 2.2); if (!D.on && (S === RUN || this.inside || this.s === 'd')) this.shoulder(dt, C); else this.cam.on = false;
+      const b = this.me; b.s = this.s; b.side = S; b.flags = this.flags; b.drawn = P.drawn; b.car = D.on; b.move(p.x, p.y, p.z, b.yaw, D.on || this.inside && !this.inside.toy ? 0 : p.speed, dt); b.step(0, t);
+      P.pain = Math.max(0, P.pain - dt / 1.5); P.jolt = Math.max(0, P.jolt - dt * 2.2); if (this.things.ride && this.things.view(C, t, dt)) this.cam.on = false; else if (!D.on && (S === RUN || this.inside || this.s === 'd')) this.shoulder(dt, C); else this.cam.on = false;
       { const W = P.whip, k = Math.exp(-dt * 9), j = P.jolt * P.jolt; p.yaw += W.y * dt; p.pitch = clamp(p.pitch + W.p * dt, -1.35, 1.45); W.y *= k; W.p *= k; P.tip += (W.r * .11 - P.tip) * (1 - Math.exp(-dt * 16)); W.r *= Math.exp(-dt * 6); C.rotation.x += Math.sin(t * 17) * .006 * j; C.rotation.z += P.tip * (S === RUN ? .4 : 1) + Math.sin(t * 13 + 1) * .008 * j; }
     }
     C.updateMatrixWorld(); U.uCam.value.copy(C.position); P.sun.follow(C.position.x, C.position.z);
@@ -162,11 +165,14 @@ export class Rival {
     const S = this.side, T = this.T, u = this.u; for (const [k, v] of this.cool) if (v < t) this.cool.delete(k);
     if (S === HIT) { if (T.mode === CHASE && u > T.head && this.paid < Math.floor((u - T.head) / 15)) { this.paid++; this.cash += 5; } return; }
     // How much people notice you. Whoever runs, pushes or steals stands out; among others who do the same as you it goes away.
-    const run = !D.on && p.speed > 3.1 && !this.inside, near = this.around(p.x, p.z, 3.4); let h = this.heat; if (run) this.runs = (this.runs || 0) + dt; else this.runs = 0; if (run && this.runs > .7) h += dt * .13; else if (D.on && Math.abs(D.u) > 4) h += dt * .10; else if (this.inside) h += dt * (this.inside.type === 'dump' ? (t - this.inside.at0 > 12 ? .06 : -.08) : -.12); else h -= dt * (near > 1 ? .15 : .06); this.heat = clamp(h);
+    const run = !D.on && p.speed > 3.1 && !this.inside, near = this.around(p.x, p.z, 3.4); let h = this.heat; if (run) this.runs = (this.runs || 0) + dt; else this.runs = 0; if (run && this.runs > .7) h += dt * .13; else if (D.on && Math.abs(D.u) > 4) h += dt * .10; else if (this.inside) h += dt * (this.inside.toy && !this.inside.hide ? this.inside.toy.calm ?? -.12 : this.hidden ? (t - this.inside.at0 > 12 ? .06 : -.08) : -.12); else h -= dt * (near > 1 ? .15 : .06); this.heat = clamp(h);
     if (T.mode === CHASE) { const n = Math.floor((u - T.head) / T.flash); if (u > T.head && n >= this.tipAt) { this.tipAt = n + 1; this.cash += T.pay; this.say(E.tip, r2(p.x), r2(p.z), 1); this.board.tell(`They saw where you are. $${T.pay}`); this.play.sound.thing('look'); } const o = this.spots.outs[0], from = T.time + T.head - T.stay; if (o) { if (!this.outside && u > from - T.notice) { this.outside = true; this.board.tell('A cab is coming for you'); this.play.sound.thing('open'); } o.on = u > from; } }
     else { if (T.clue) { const L = this.seats.filter((s) => s.side === RUN && this.stateOf(s) === 'h'), n = Math.floor((u - T.head) / T.clue); if (n >= this.tipAt && u > T.head) { this.tipAt = n + 1; if (L.length && L[n % L.length].id === this.play.id && !this.hidden) this.tell(p, 15); } } if (h >= 1 && !this.inside) { this.heat = .55; this.tell(p, 7); } }
   }
-  get hidden() { return this.inside?.type === 'dump'; }
+  get hidden() { return this.inside?.type === 'dump' || !!this.inside?.hide; }
+  /** The bodies that f is after. */
+  quarryFor(f) { const L = []; for (const s of this.seats || []) { const b = this.body(s); if (b && b !== f && this.stateOf(s) === 'h' && (this.T.mode === RING || s.side !== f?.side)) L.push(b); } return L; }
+  kindOf(i) { const K = KINDS(); return K[(i | 0) % K.length]; }
   /** Somebody called: they hear roughly where you are. */
   tell(p, off) { const a = Math.random() * 7, d = Math.random() * off; this.say(E.tip, r2(p.x + Math.cos(a) * d), r2(p.z + Math.sin(a) * d), 0); this.board.tell('Somebody told on you'); this.play.sound.thing('look'); }
   around(x, z, r) { let n = 0; for (const w of this.play.walkers) if (w.x !== undefined && Math.hypot(w.x - x, w.z - z) < r) n++; return n; }
@@ -183,7 +189,7 @@ export class Rival {
   // ───────────────────────── what the hand could do here ─────────────────────────
   seek(t) {
     const P = this.play, p = P.player, S = this.side, T = this.T, x = p.x, z = p.z, run = S === RUN; if (P.wheel.on) return null; const at = (label, fn, o = {}) => ({ label, run: fn, sec: 0, price: 0, ...o });
-    const I = this.inside; if (I) { if (I.type === 'plinth' && this.nodBy > clock()) return at('Nod', () => { this.nodBy = 0; this.pose('a_statueNod', t); this.say(E.coined, I.id); this.cash += 2; P.sound.thing('coin'); }, { left: () => (this.nodBy - clock()) / 1.6 }); return at(I.type === 'dump' ? 'Get out' : 'Step down', () => this.out(t)); }
+    const I = this.inside; if (I) { if (I.toy) return I.toy.riding(I, at, t); if (I.type === 'plinth' && this.nodBy > clock()) return at('Nod', () => { this.nodBy = 0; this.pose('a_statueNod', t); this.say(E.coined, I.id); this.cash += 2; P.sound.thing('coin'); }, { left: () => (this.nodBy - clock()) / 1.6 }); return at(I.type === 'dump' ? 'Get out' : 'Step down', () => this.out(t)); }
     if (run && this.moment && !this.moment.did && !this.moment.over) { const M = this.moment, u = t - M.at; if (u > MOMENT.warn * .5 && u < MOMENT.warn + MOMENT.ask) return at(ACT[M.pose], () => { M.did = true; this.pose(POSES[M.pose], this.t); this.poseEnd = this.t + MOMENT.hold; this.heat = clamp(this.heat - .25); P.sound.thing('done'); }, { left: () => 1 - (this.t - M.at - MOMENT.warn * .5) / (MOMENT.warn * .5 + MOMENT.ask) }); }
     for (const s of this.seats) if (s.side === S && s.id !== P.id) { const f = this.foes.get(s.id); if (f && f.s === 'd' && Math.hypot(f.px - x, f.pz - z) < 1.7) return at('Help up', () => {}, { sec: HELP, pose: 'c_pickUp', near: f }); }
     const L = this.spots; if (run) { for (const o of L.jobs) if (!this.done.has(o.no) && this.done.size < T.jobs && Math.hypot(o.x - x, o.z - z) < o.r) { const J = JOBS[o.job]; return at(J.name, () => this.errand(o, t), { sec: J.sec, pose: J.pose, spot: o }); } for (const o of L.outs) if (o.on && Math.hypot(o.x - x, o.z - z) < o.r) return at(o.kind === 'cab' ? 'Get in' : 'Go down', () => this.gone(o), { sec: 1.1, spot: o }); }
@@ -197,7 +203,7 @@ export class Rival {
   }
   /** Things of the street. */
   use(o, at, run, t) {
-    const P = this.play, S = P.sound, id = o.id, say1 = (w, sec) => { this.cool.set(id, this.t + sec); this.say(E.thing, id, w); }, pay = (n, fn) => () => { if (this.pay(n)) fn(); };
+    if (o.toy) return P0(this, o, at, run, t); const P = this.play, S = P.sound, id = o.id, say1 = (w, sec) => { this.cool.set(id, this.t + sec); this.say(E.thing, id, w); }, pay = (n, fn) => () => { if (this.pay(n)) fn(); };
     switch (o.type) {
       case 'hole': return at('Climb down', () => { const q = this.spots.list[o.to]; say1(1, 14); this.cool.set(q.id, this.t + 14); this.lid(o, q); P.wheel.leave(true); P.player.place(q.x, q.z + .1, P.player.yaw); this.cam.on = false; P.veil = 1; this.stun = .35; if (run && this.around(o.x, o.z, 9) > 2) this.heat = clamp(this.heat + .15); this.me.trail.length = 0; }, { sec: .5 });
       case 'dump': if (run) return at('Climb in', () => { this.inside = o; o.at0 = this.t; this.flags |= F.hidden; P.player.vx = P.player.vz = P.player.speed = 0; P.player.place(o.x, o.z, P.player.yaw); this.say(E.thing, id, 8); S.thing('lid'); }, { sec: .4 }); return at('Look inside', () => { say1(2, 3); S.thing('lid'); this.board.tell(this.within(o) ? 'Somebody is in there' : 'Empty', 1.8); }, { sec: .5 });
@@ -222,7 +228,7 @@ export class Rival {
   lid(a, b) { a.openAt = b.openAt = this.t; const S = this.play.sound, p = this.play.player; for (const o of [a, b]) S.thing('clang', Math.hypot(o.x - p.x, o.z - p.z), this.play.side(o.x, o.z)); }
   nod(o, t) { o.actor?.do('a_statueNod', t + .35 + (o.id % 5) * .12, 1.7); }
   out(t) {
-    const o = this.inside, p = this.play.player; if (!o) return; this.inside = null; this.flags &= ~(F.hidden | F.statue); this.nodBy = 0; this.cool.set(o.id, this.t + 2.5); if (o.type === 'dump') { this.play.sound.thing('lid'); this.say(E.thing, o.id, 8); } const s = o.type === 'plinth' ? Math.sin(p.yaw) : 0, k = o.type === 'plinth' ? Math.cos(p.yaw) : 0, q = this.p; q.x = o.x - s * .98; q.z = o.z - k * .98; if (o.type === 'plinth') this.play.ctx.collide.resolve(q, .34); p.place(q.x, q.z, p.yaw); this.pose('c_dustHands', t); this.poseEnd = t + 1.2;
+    const o = this.inside, p = this.play.player; if (!o) return; if (o.toy) { this.things.leave(); return; } this.inside = null; this.flags &= ~(F.hidden | F.statue); this.nodBy = 0; this.cool.set(o.id, this.t + 2.5); if (o.type === 'dump') { this.play.sound.thing('lid'); this.say(E.thing, o.id, 8); } const s = o.type === 'plinth' ? Math.sin(p.yaw) : 0, k = o.type === 'plinth' ? Math.cos(p.yaw) : 0, q = this.p; q.x = o.x - s * .98; q.z = o.z - k * .98; if (o.type === 'plinth') this.play.ctx.collide.resolve(q, .34); p.place(q.x, q.z, p.yaw); this.pose('c_dustHands', t); this.poseEnd = t + 1.2;
   }
   pose(name, t) { this.me.setPose(POSE[name] ?? 0, r2(t)); this.poseEnd = 0; }
   pay(n) { if (this.cash < n) { this.play.sound.thing('no'); return false; } this.cash -= n; this.play.sound.thing('cash'); return true; }
@@ -303,6 +309,7 @@ export class Rival {
   heed(s, f, code, a, T, t) {
     const P = this.play, S = P.sound, p = P.player, me = this.seat?.i ?? -1, d = Math.hypot(f.px - p.x, f.pz - p.z), pan = P.side(f.px, f.pz), other = s.side !== this.side, w = (no) => this.folk.by.get(no);
     switch (code) {
+      case 5000: this.things.heard(f, a[0], a[1], a.slice(2), T); break;
       case E.shot: { f.shotAt = clock(); S.shot(d, pan); P.street?.shot(a[0], a[1], a[2], a[3], a[4], a[5]); this.noise(f.px, f.pz, T); if (a[7] >= 0 && w(a[7])) this.folk.bend(w(a[7]), 'fell', T, f.px, f.pz); if (a[6] === me) this.hurt(s.i, f.px, f.pz); else if (this.side === RUN && Math.hypot(a[3] - p.x, a[5] - p.z) < 3) { P.jolt = Math.max(P.jolt, .5); P.notice(f.px, f.pz, .8, 1); } break; }
       case E.hit: if (a[0] === me) { this.board.tell(a[2] ? 'A vest' : `Hit. ${a[1]} more`); S.smack('punch', 0, .5); } break;
       case E.down: if (a[0] === me) { const prey = this.T.mode !== RING || this.quarry()[0] === s; if (prey) { this.got++; this.cash += 30; this.board.tell(`${this.name(s.id)} is down. $30`, 3); S.thing('open'); } } else if (!other) this.board.tell(`${this.name(s.id)} is down`); break;
@@ -330,7 +337,7 @@ export class Rival {
   }
   send() {
     const P = this.play, G = P.party; if (!G) return; const now = clock(), hot = P.events.length && now - P.events[P.events.length - 1].at < .4; if (now - P.sentAt < (hot ? .05 : .066)) return; const L = P.events; while (L.length && now - L[0].at > 6) L.shift(); const p = P.player, M = P.msg, g = M.g, C = mine(), b = this.me, k = this.line.kept, on = this.phase === 'play' && this.s === 'h', D = this.D;
-    M.p[0] = r2(p.x); M.p[1] = r2(p.y); M.p[2] = r2(p.z); M.p[3] = r2(turn(0, this.side === RUN || this.inside ? b.yaw : p.yaw)); M.p[4] = on && p.speed > .3 && !this.inside ? Math.round(p.speed * 2) / 2 : 0; g.r = this.R || [1, Math.max(0, this.round)]; if (!this.R) g.r = null; g.k = 0; g.s = this.phase === 'line' ? 'y' : this.s === 'y' ? 'o' : this.s; g.d = P.drawn && on ? 1 : 0; g.v = 0; g.e = L.map((q) => q.e); g.w = []; g.c = on ? P.wheel.state() : null;
+    M.p[0] = r2(p.x); M.p[1] = r2(p.y); M.p[2] = r2(p.z); M.p[3] = r2(turn(0, this.side === RUN || this.inside ? b.yaw : p.yaw)); M.p[4] = on && p.speed > .3 && (!this.inside || this.inside.toy) ? Math.round(p.speed * 2) / 2 : 0; g.r = this.R || [1, Math.max(0, this.round)]; if (!this.R) g.r = null; g.k = 0; g.s = this.phase === 'line' ? 'y' : this.s === 'y' ? 'o' : this.s; g.d = P.drawn && on ? 1 : 0; g.v = 0; g.e = L.map((q) => q.e); g.w = []; g.c = on ? P.wheel.state() : null; { const y = on && this.things.state(); if (y) g.y = y; else delete g.y; }
     const v = this.phase === 'line' ? k : [Math.max(0, KINDS().indexOf(b.kind)), b.hat, b.face]; g.q = { n: C.name, a: [C.wish, this.line.ready && this.phase === 'line' ? 1 : 0, k[0], k[1], k[2], this.total, this.wins], b: [this.hp, Math.round(this.heat * 100), this.mask, b.pose, b.poseT, this.flags, this.score(this.phase === 'over'), v[0], v[1], v[2], this.wrongs, this.got, Math.round(this.help * 100)], d: D };
     const s = JSON.stringify(M); if (s === P.sent && now - P.sentAt < (G.eager ? .12 : 1)) return; P.sent = s; P.sentAt = now; try { G.send(JSON.parse(s)); } catch (e) { console.error(e); }
   }
@@ -340,8 +347,8 @@ export class Rival {
     const P = this.play, C = P.camera, all = this.all, S = P.street, on = this.phase === 'play', L = this.line; P.ctx.hazards.length = 0; P.wheel.hazards(); for (let i = 0; i < P.ticks.length; i++) try { P.ticks[i](t, dt, C); } catch (e) { console.error('Switched off: one part of the city.', e); P.ticks.splice(i--, 1); }
     if (P.happenings) try { P.happenings.armed = P.drawn; P.happenings.update(t, dt, C); } catch (e) { P.fail('happenings', e); } all.length = 0; { const gone = on ? null : L.gone(P.walkers, t); for (const w of P.walkers) if (!gone?.has(w)) all.push(w); }
     if (P.happenings) try { P.happenings.actors(t, (w) => { if (on) all.push(w); }); } catch (e) { P.fail('happenings', e); } if (P.ctx.traffic?.people) try { P.ctx.traffic.people(t, (w) => all.push(w)); } catch (e) { console.error(e); P.ctx.traffic.people = null; } P.wheel.people((w) => all.push(w));
-    if (on) { for (const a of this.spots.actors) all.push(a); for (const s of this.seats) { const f = this.foes.get(s.id); if (f && !f.gone) all.push(f); } if ((this.side === RUN || this.inside) && this.s !== 'o' && this.s !== 'e' && !P.wheel.on || this.s === 'd') all.push(this.me); this.after(t); } else for (const p of L.list) all.push(p.body); if (P.beasts) P.beasts.folk = all; P.all = all; if (on) this.spots.update(t);
-    try { P.crowd.draw(all, t, C); P.wear(all, t); } catch (e) { console.error(e); } if (on) this.screens.step(t, dt, all, C);
+    if (on) { for (const a of this.spots.actors) all.push(a); for (const s of this.seats) { const f = this.foes.get(s.id); if (f && !f.gone) all.push(f); } if ((this.side === RUN || this.inside) && this.s !== 'o' && this.s !== 'e' && !P.wheel.on || this.s === 'd') all.push(this.me); this.after(t); } else for (const p of L.list) all.push(p.body); if (P.beasts) P.beasts.folk = all; P.all = all; if (on) { this.spots.update(t); this.things.update(t, dt); }
+    try { P.crowd.draw(all, t, C); P.wear(all, t); } catch (e) { console.error(e); } if (on) this.things.after(t, dt); if (on) this.screens.step(t, dt, all, C);
     if (S) try { for (const w of all) if (w.holds) S.item(w, w.holds, t, C.position); S.end(dt); } catch (e) { P.fail('street', e); } P.first = P.crowd.frames < 2;
   }
   /** What was set going a moment ago. */
@@ -369,7 +376,7 @@ export class Rival {
       for (const m of P.marks) if (now < m.until) { if (m.w && m.w.x !== undefined) { m.x = m.w.x; m.z = m.w.z; } put(m.x, groundY(m.x, m.z) + 2.25, m.z, m.c, ' mark'); }
       if (this.side === RUN && this.s === 'h' && this.done.size < this.T.jobs) { const J = this.near ||= []; J.length = 0; for (const o of this.spots.jobs) if (!this.done.has(o.no)) J.push(o); J.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(3, J.length); i++) put(J[i].x, J[i].y + 2.15, J[i].z, i ? 'rgba(245,239,226,.62)' : PALE, ' job', JOBS[J[i].job].name); }
       if (this.outside && (this.side === RUN || this.t - this.outAt > 10)) for (const o of this.spots.outs) put(o.x, o.y + 2.3, o.z, this.side === RUN ? TINT[RUN] : GOLD, ' exit', o.name);
-      if (this.s === 'h' && !P.wheel.on && !this.inside) { let k = 0; for (const o of this.spots.list) { if (k >= 3 || o.taken || o.type === 'job' || !NAMES[o.type]) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < 15 && d > o.r) { k++; put(o.bx ?? o.tx ?? o.x, o.y + (o.type === 'hole' || o.type === 'drop' ? .55 : 2.15), o.bz ?? o.tz ?? o.z, 'rgba(255,207,135,.85)', ' thing', NAMES[o.type], false); } } }
+      if (this.s === 'h' && !P.wheel.on && !this.inside) { let k = 0; for (const o of this.spots.list) { if (k >= 3 || o.taken || o.type === 'job' || !(NAMES[o.type] || o.toy) || o.who) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < 15 && d > o.r) { k++; put(o.bx ?? o.tx ?? o.x, o.y + (o.type === 'hole' || o.type === 'drop' ? .55 : 2.15), o.bz ?? o.tz ?? o.z, 'rgba(255,207,135,.85)', ' thing', NAMES[o.type] || o.toy.name, false); } } }
     }
     for (let i = n; i < L.length; i++) this.untag(L[i]);
   }

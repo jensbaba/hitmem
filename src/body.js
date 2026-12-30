@@ -368,6 +368,10 @@ export class Rig {
       for (let q = 0; q < 12; q++) _hold[q] = P[A.hand * 12 + q]; this.set(P, p, E1, W1); if (palm) this._keep(P, A, _hold);
     }
   }
+  /** The ankle of leg p on T (own space); the foot keeps its turn. */
+  step(P, p, T, k) {
+    const L = this.legsOf()[p === 'l' ? 0 : 1]; if (!L) return; joint(P, L.a, this.bones[L.a].pos, S); joint(P, L.b, this.bones[L.b].pos, E1); joint(P, L.c, this.bones[L.c].pos, W1); for (let q = 0; q < 3; q++) { const d = (T[q] - W1[q]) * k; W1[q] += d; E1[q] += d * .5; } E1[2] += .05 * k; fold(S, E1, W1, L.A, L.B, false); for (let q = 0; q < 12; q++) _hold[q] = P[L.c * 12 + q]; this.limb(P, L.a, L.b, L.c, E1, W1, _hold);
+  }
   /** Gives the hand its former turn back after the arm moved. */
   _keep(P, A, K, at = A.hand) {
     const o = at * 12; _n4.set(P[o], P[o + 1], P[o + 2], 0, P[o + 4], P[o + 5], P[o + 6], 0, P[o + 8], P[o + 9], P[o + 10], 0, 0, 0, 0, 1); _q0.setFromRotationMatrix(_n4).normalize().invert(); _n4.set(K[0], K[1], K[2], 0, K[4], K[5], K[6], 0, K[8], K[9], K[10], 0, 0, 0, 0, 1); _q1.setFromRotationMatrix(_n4).normalize().multiply(_q0);

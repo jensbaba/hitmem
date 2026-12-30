@@ -15,7 +15,7 @@ export const CARD = 6.5, SHOW = 9; // seconds for the cards at the start, and fo
 /** Codes in ['vs', code, t, ...]. */
 export const E = { shot: 1, wrong: 2, react: 3, thing: 4, lift: 5, swap: 6, crack: 7, tip: 8, feed: 9, job: 10, shove: 11, mag: 12, coin: 13, coined: 14, call: 15, ask: 16, moment: 17, cash: 18, hush: 19, down: 20, slip: 21, hit: 22, end: 23 };
 /** What somebody visibly does. Sent as a number, drawn by foe.js. */
-export const POSES = ['', 'lookUp', 'film', 'applaud', 'waveHi', 'photo', 'statue', 'hidden', 'phoneCall', 'c_pickUp', 'readMap', 'c_shove', 'grab', 'a_toss', 'checkBag', 'patPockets', 'hail', 'bumpL', 'a_statueNod', 'a_statueWake', 'c_dustHands', 'talkA'];
+export const POSES = ['', 'lookUp', 'film', 'applaud', 'waveHi', 'photo', 'statue', 'hidden', 'phoneCall', 'c_pickUp', 'readMap', 'c_shove', 'grab', 'a_toss', 'checkBag', 'patPockets', 'hail', 'bumpL', 'a_statueNod', 'a_statueWake', 'c_dustHands', 'talkA', 'dance', 'phone', 'a_lift', 'trip'];
 export const POSE = Object.fromEntries(POSES.map((p, i) => [p || 'none', i]));
 
 export const modeOf = (h, r) => (r === 0 ? RING : h > r ? CHASE : FIND);
