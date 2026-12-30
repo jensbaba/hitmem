@@ -198,6 +198,12 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
 #lineSides{display:none;margin-bottom:clamp(12px,2.6vh,24px)}.against #lineSides{display:flex}
 #lineSides button{flex:1;height:50px;padding-top:4px;font-weight:800;font-size:18px;box-shadow:inset 0 0 0 2px rgba(245,239,226,.28);margin-left:-2px;color:rgba(245,239,226,.7)}#lineSides button:hover{color:#fffaf0}
 #lineSides button.lit{background:#f5efe2;color:#191b20;box-shadow:none}
+#lineTabs{display:flex;gap:2px;margin:0 0 6px -8px}#lineTabs button{flex:1 1 auto;min-width:0;height:36px;padding:4px 8px 0;font-weight:800;font-size:16px;color:rgba(245,239,226,.55);border-bottom:3px solid transparent;touch-action:manipulation}#lineTabs button:hover{color:#fffaf0}#lineTabs button.lit{color:#fffaf0;border-color:var(--c)}#lineTabs .mix{flex:0 0 42px;color:#ffcf87}#lineTabs .mix .i{width:22px;height:22px}
+#lineRacks{min-height:calc(5*clamp(34px,5.4vh,46px) + 12px)}
+.rack[hidden]{display:none}.rack.wide{grid-template-columns:6em 34px minmax(0,1fr) 34px}.touch .rack.wide{grid-template-columns:5.4em 44px minmax(0,1fr) 44px}.rack.chips,.touch .rack.chips{grid-template-columns:6em minmax(0,1fr)}
+.strip{display:flex;gap:6px;height:100%;align-items:center;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x;padding:0 4px;-webkit-mask:linear-gradient(90deg,transparent,#000 8px,#000 calc(100% - 18px),transparent);mask:linear-gradient(90deg,transparent,#000 8px,#000 calc(100% - 18px),transparent)}.strip::-webkit-scrollbar{display:none}.rack.idle{opacity:.38}
+.strip button{flex:0 0 26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(245,239,226,.3);touch-action:pan-x}.strip button:last-child{margin-right:16px}.strip button.lit{box-shadow:0 0 0 2px #16181d,0 0 0 4px #f5efe2}.strip .none{background:linear-gradient(135deg,transparent 46%,#f5efe2 46%,#f5efe2 54%,transparent 54%)}.touch .strip button{flex-basis:30px;height:30px}
+#line.alone :is(#lineCode,#lineTop){display:none}#line.alone #lineMode{font-size:clamp(30px,4vw,54px);line-height:1;margin-bottom:clamp(12px,3vh,26px);color:#fffaf0}
 .rack{display:grid;grid-template-columns:6em 34px minmax(0,1fr) 34px 92px;align-items:center;height:clamp(34px,5.4vh,46px);border-top:2px solid rgba(245,239,226,.14);font-size:16px}
 .rack:last-of-type{border-bottom:2px solid rgba(245,239,226,.14)}
 .rack.lit{background:linear-gradient(90deg,rgba(245,239,226,.1),rgba(245,239,226,.03));box-shadow:-10px 0 0 -6px var(--c)}.rack span{display:flex;gap:9px;align-items:center;opacity:.75;padding-top:1px}.rack .i{width:22px;height:22px}.rack.lit span{opacity:1}.rack b{padding-top:3px;font-weight:800;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -212,10 +218,11 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
 @media (max-aspect-ratio:1/1){#line{background:linear-gradient(0deg,rgba(12,13,17,.95) 52%,rgba(12,13,17,0) 74%)}#lineBox{left:22px;right:22px;width:auto;top:auto;bottom:18px;transform:none}#lineCode{font-size:44px}#vsCard{flex-direction:column;justify-content:center;gap:24px;align-items:flex-start}#vsPics{padding-left:52px}#vsPics canvas{width:34vw}#vsHeat{width:110px}#vsHp{left:146px}}
 @media (max-height:520px){#lineBox{width:min(360px,60vw)}#lineCode{font-size:34px}#lineMode{display:none}.rack,.touch .rack{height:34px;font-size:14px}.buy{height:28px;font-size:13px;padding:2px 8px 0}#line #lineTop{margin:0 0 6px;font-size:14px}#lineSides button{height:36px;font-size:15px}#lineGo{height:44px;font-size:19px}#lineTop{margin-bottom:8px}#lineEnd{margin-top:8px}#lineMe{margin-top:6px}#lineName{height:32px}}
 .lining #stop{display:none}
-@media (max-height:520px) and (min-aspect-ratio:1/1){#lineBox{max-height:100%;margin-left:-12px;padding:6px 12px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}}
-@media (max-height:340px){#lineCode{font-size:24px}.rack,.touch .rack{height:28px}#line #lineTop{margin:0;font-size:12px;white-space:nowrap}#lineGo{height:38px;padding-top:0;padding-bottom:0}#lineName{height:28px}}
+@media (max-height:520px) and (min-aspect-ratio:1/1){#lineBox{top:0;bottom:0;transform:none;display:flex;flex-direction:column;justify-content:safe center;margin-left:-12px;padding:6px 12px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}#lineBox>*{flex:none}#line #lineEnd{position:fixed;right:max(24px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));margin:0;flex-direction:row-reverse}#line #lineTabs button{height:30px;padding-top:0}}
+@media (max-height:340px){.touch .strip button{flex-basis:22px;height:22px}#lineCode{font-size:24px}.rack,.touch .rack{height:28px}#line #lineTop{margin:0;font-size:12px;white-space:nowrap}#lineGo{height:38px;padding-top:0;padding-bottom:0}#lineName{height:28px}}
 .touch #ammo{right:calc(26px + env(safe-area-inset-right,0px));bottom:112px}
 @media (max-aspect-ratio:1/1){.touch #hint{bottom:212px}.touch #lives{top:84px}.touch #pic{top:120px}.touch .rack{grid-template-columns:5.4em 40px minmax(0,1fr) 40px 78px}}
+@media (max-width:350px){.touch .rack{grid-template-columns:5.2em 34px minmax(0,1fr) 34px 62px;font-size:14px}.touch .rack .i{width:18px;height:18px}.touch .rack:not(.wide) :is(.prev,.next){width:34px}.buy{margin-left:4px;padding:2px 4px 0;font-size:13px}#line #lineTop{white-space:nowrap;font-size:13px;gap:12px}}
 .touch :is(#vsCash,#vsHeat,#vsHp,#vsBag){bottom:auto;left:calc(16px + env(safe-area-inset-left,0px))}.touch #vsCash{top:74px}.touch #vsHeat{top:126px;width:104px}.touch #vsHp{top:120px;margin-left:116px}.touch #vsBag{right:auto;top:142px}.touch #vsDo{bottom:34px} /* the thumbs have the lower corners */
 @media (prefers-reduced-motion:reduce){#vs *,#line,#line *,#start *{transition-duration:.01s!important;transition-delay:0s!important}#shots img{transform:none!important}}
 </style>
@@ -256,6 +263,7 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
     <h2 id="lineCode"></h2>
     <div id="lineTop"><button id="lineCopy" class="text" type="button">Copy link</button><p id="lineWord" role="status"></p></div>
     <div id="lineSides" role="group" aria-label="Side"></div>
+    <div id="lineTabs" role="group" aria-label="Wardrobe"></div>
     <div id="lineRacks"></div>
     <div id="lineMe"><input id="lineName" maxlength="10" autocomplete="off" spellcheck="false" placeholder="Your name" aria-label="Your name"><span id="lineCash"></span></div>
     <div id="lineEnd"><button id="lineGo" type="button">Start</button><button id="lineLeave" class="text" type="button">Leave</button></div>
@@ -289,7 +297,7 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
     <div class="pair"><button id="go">Join</button><button class="text" id="undo" type="button">Back</button></div>
     <p id="note" role="status"></p>
   </form>
-  <div id="foot"><button class="text" id="help" type="button" aria-expanded="false" aria-controls="keys">Controls</button></div>
+  <div id="foot"><button class="text" id="help" type="button" aria-expanded="false" aria-controls="keys">Controls</button><button class="text" id="closet" type="button">Wardrobe</button></div>
   <div id="keys">
     <div class="th"><h2>Everywhere</h2><p><b data-i="walk"></b>Left thumb: walk. To the edge: run</p><p><b data-i="view"></b>Right thumb: look around</p><p><b data-i="use"></b>Use what is near you</p><p><b data-i="drive"></b>Drive a car</p></div>
     <div class="th"><h2>Hitman</h2><p><b data-i="gun"></b>Gun</p><p><b data-i="fire"></b>Fire</p><p><b data-i="picture"></b>Hold: show the picture</p><p><b data-i="point"></b>Point something out</p></div>

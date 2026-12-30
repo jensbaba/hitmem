@@ -23,6 +23,9 @@ const STANDERS = [
   [15, 204, .7], [-34.2, -118, 1], [-53, -200, 1], [14.15, -24, 1.1], [14.15, -52, 1.6], [14.15, -97, 1.1], [-14.35, 31, 1.1], [14.15, -139, .7],
 ];
 
+/** For whoever places more afterwards (stalls.js): the questions asked here, the list of what stands already, and the striped awning. Filled by build(). */
+export const ROOM = {};
+
 export function build(ctx) {
   // ---------------------------------------------------------------- where things may stand (same rules as props.js)
   const taken = [...FURNITURE, ...STANDERS.map(([x, z, r]) => ({ x, z, r }))];
@@ -242,6 +245,7 @@ export function build(ctx) {
     b.paint(PAL.steel, { gloss: .3, k: .72 }); for (let i = 1; i < 5; i++) { const o = -W + .07 + (2 * W - .14) * i / 5; f(o - .022, -L + .07, o + .022, L - .07, .030); } for (const o of [-.9, 0, .9]) f(-W + .07, o - .035, W - .07, o + .035, .034);
   }
 
+  Object.assign(ROOM, { free, roomy, atWall, taken, awning });
   for (const [k, b] of groups) ctx.add('street-' + k, b, { cast: true });
 
   softs.done(); if (LIDS.tick) ctx.tick(LIDS.tick);
@@ -308,7 +312,7 @@ void main(){
   }
   float al=A*vFade*(.88-.34*smoothstep(.25,1.,q.y/vA.x))*smoothstep(0.,.35,q.y);
   if(al<.01) discard;
-  gl_FragColor=vec4(aerial(C/max(A,.001),vW),al); }`,
+  gl_FragColor=vec4(aerial(C/max(A,.001)*uAir,vW),al); }`,
   });
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'steam'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; ctx.scene.add(mesh);
   ctx.tick((t) => { uS.value = ((t % 3600) + 3600) % 3600; });

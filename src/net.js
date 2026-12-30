@@ -17,10 +17,11 @@ const TYPES = new Set(['th', 'neu', 'tgt', 'won', 'bang', 'fell', 'held', 'free'
 const num = (v, top = 1e4) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < top ? v : 0);
 const whole = (v, a, b) => (Number.isInteger(v) && v >= a && v <= b ? v : null);
 const word = (v) => typeof v === 'string' && v.length <= 96 && /^[\x20-\x7e]*$/.test(v) && !(v in {});
+const design = (v) => typeof v === 'string' && /^x[0-9a-z]{10,40}$/.test(v); // the word of somebody put together by hand (versus/own.js)
 const fine = (v) => (typeof v === 'number' ? Number.isFinite(v) && Math.abs(v) < 1e10 : word(v));
 
 function cleanRival(q) {
-  if (!q || typeof q !== 'object' || Array.isArray(q)) return null; const list = (L, n) => (Array.isArray(L) ? L.slice(0, n).map((v) => num(v, 1e7)) : []), D = q.d; let d = null;
+  if (!q || typeof q !== 'object' || Array.isArray(q)) return null; const list = (L, n) => (Array.isArray(L) ? L.slice(0, n).map((v) => (design(v) ? v : num(v, 1e7))) : []), D = q.d; let d = null;
   if (D && typeof D === 'object' && Array.isArray(D.w)) { const w = D.w.slice(0, MAX).filter((p) => Array.isArray(p) && word(p[0]) && p[0].length <= 16).map((p) => [p[0], ...list(p.slice(1), 6)]); if (w.length) d = { t: num(D.t, 1e7), m: whole(D.m, 0, 9) ?? 0, f: list(D.f, 3), w }; }
   return { n: typeof q.n === 'string' ? q.n.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 10) : '', a: list(q.a, 10), b: list(q.b, 20), d };
 }

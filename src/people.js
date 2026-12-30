@@ -534,8 +534,9 @@ function strap(b, form, path, w, th, lod) {
   }));
 }
 /** Ribbed or leather band round the body between two heights. */
-function girth(b, D, y0, y1, out, lod) {
-  const m = lod ? 16 : 36; b.loft([[y0, -.004], [y0 + .002, out], [lerp(y0, y1, .5), out * 1.15], [y1 - .002, out], [y1, -.004]].map(([y, q]) => Array.from({ length: m }, (_, j) => { const a = j / m * TAU, p = D.coat(a, y); return [p[0] + Math.cos(a) * q, p[1], p[2] + Math.sin(a) * q]; })), { capStart: false, capEnd: false });
+/** side: how much of its thickness is left where nothing lies beneath it (an apron covers the front only). */
+function girth(b, D, y0, y1, out, lod, side = 1) {
+  const m = lod ? 16 : 36; b.loft([[y0, -.004], [y0 + .002, out], [lerp(y0, y1, .5), out * 1.15], [y1 - .002, out], [y1, -.004]].map(([y, q]) => Array.from({ length: m }, (_, j) => { const a = j / m * TAU, p = D.coat(a, y), o = q > 0 ? q * lerp(side, 1, ss(.40, .60, Math.sin(a))) : q; return [p[0] + Math.cos(a) * o, p[1], p[2] + Math.sin(a) * o]; })), { capStart: false, capEnd: false });
 }
 /** Hood lying on the back: thin at the throat, full behind the neck. */
 function hood(b, D, lod) {
@@ -738,7 +739,7 @@ MAN.head = {
  *   skin, hair (colours), hairStyle, hairAlt, hat + hatCol/hatTrim, glasses 'clear' | 'dark', frames, beard (thickness), moustache, beardCol, phones, face (see headFor), headK = size of the head
  *   hand { fat, bone, width, long, nails, size }, gloves (colour), limb = how thick arms and legs are, neck = how thick the neck is
  *   cut 'zip' = jacket() instead of the coat; hem, bulk, belly, box, cinch, quilt = tailored(); cloth, lining, scarf, pack, satchel, handbag, umbrella, camera, trousers, jeans, trainers + sole
- *   cut 'pull' = over the head (wear.js: collar 'crew' | 'roll' | 'vee' | 'hood', band, pouch); sleeves = their own colour; stripes [colour, height]; waist + skirt = another colour below; hoodUp; hairLen for 'long' and 'braid'
+ *   cut 'pull' = over the head (wear.js: collar 'crew' | 'roll' | 'vee' | 'hood', band, pouch); sleeves = their own colour; stripes [colour, height]; waist + skirt = another colour below; hoodUp; hatted = the hair lies as it does under a hat; hairLen for 'long' and 'braid'
  *   apron, bands (work vest), tools, card, stetho, buttons, guitar: see extras() in wear.js
  * The man's coat: lapel, shirt, tie, neckwear 'tie' | 'open' | 'roll' | 'scarf', shoes. The woman's coat: roll, boots.
  */
@@ -752,7 +753,7 @@ function buildMan(lod, look = {}) {
   const { cloth } = L, front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, k = lerp(1, L.limb, .8), rib = L.band ?? L.sleeves ?? cloth;
 
   b.skin = W.head;
-  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L); });
+  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L); });
   WEAR.behind(b, D, H, W, lod, L);
 
   b.skin = W.coat;
@@ -845,7 +846,7 @@ function buildWoman(lod, look = {}) {
   const L = womanLook(look), b = new Builder(), D = tailored(WOMAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, { cloth } = L, k = lerp(1, L.limb, .8);
 
   b.skin = W.head;
-  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hat && L.hat !== 'band'); } b.skin = W.head; headgear(b, H, lod, L); });
+  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); } b.skin = W.head; headgear(b, H, lod, L); });
   if (L.headscarf != null) headscarf(b, D, H, W, lod, L.headscarf, L.headK); WEAR.behind(b, D, H, W, lod, L);
 
   b.skin = W.coat;

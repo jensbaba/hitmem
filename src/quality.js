@@ -25,7 +25,7 @@ export const Q = {
   frames: step < 2 ? .5 : 1,     // share of the baked frames of a clip that is kept; the rest is drawn in between
   sheet: step < 2 ? .5 : 1,      // size of the sheets with small print
   signs: [.375, .5, 1][Math.max(0, step)],
-  body: [.03, .018, 0][Math.max(0, step)],  // metres: how coarse the model of somebody close by is; 0 = as it was made
+  body: [.0014, .001, 0][Math.max(0, step)],  // metres: how far the surface of somebody close by may be off (slim.js); 0 = as it was made
   walkers: [84, 130, 380][Math.max(0, step)],
   city: [1536, 2048, 4096][Math.max(0, step)], near: [512, 1024, 2048][Math.max(0, step)],
 };
