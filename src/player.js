@@ -3,7 +3,7 @@ import { groundY, BOUNDS } from './layout.js';
 
 const WALK = 2.0, RUN = 5.2, EYE = 1.66, R = 0.32, SWING = 56, FAST = .93; // SWING: how far the thumb goes, in dots; beyond FAST of it you run
 const MOVE = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
-const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press', KeyT: 'mark', KeyM: 'sound', KeyG: 'use' };
+const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press', KeyT: 'mark', KeyM: 'sound', KeyG: 'use', Digit1: 'emo1', Digit2: 'emo2', Digit3: 'emo3', Digit4: 'emo4', Digit5: 'emo5' };
 const MORE = { KeyE: 'car', KeyF: 'car', KeyC: 'view', KeyV: 'view' }; // the same key may mean something else beside or inside a car
 
 export class Player {

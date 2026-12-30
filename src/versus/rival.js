@@ -212,7 +212,7 @@ export class Rival {
       if (run) for (const s of this.seats) if (s.side === HIT) { const f = this.foes.get(s.id); if (!f || f.s !== 'h' || f.car || this.cool.has('m' + s.i)) continue; const dx = f.px - x, dz = f.pz - z, d = Math.hypot(dx, dz), fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw); if (d < 1.35 && (fx * dx + fz * dz) / d > .4) return at('Take the magazine', () => { this.cool.set('m' + s.i, this.t + 25); this.say(E.mag, s.i); this.cash += 25; this.pose('grab', this.t); P.sound.thing('cash'); this.board.tell('Magazine taken. $25'); }); }
       if (w && run) return at('Take the wallet', () => { w.robbed = this.R[0]; const n = 8 + (w.no * 7 % 18); this.cash += n; this.heat = clamp(this.heat + .18); this.pose('grab', this.t); this.folk.bend(w, 'lifted', this.t, x, z); this.say(E.lift, w.no, r2(x), r2(z)); P.sound.thing('cash'); this.board.tell(`$${n}`, 1.4); this.shoutAt = { w, t: this.t + 3.4 }; });
     }
-    return null;
+    return this.things.hand(at);
   }
   /** Things of the street. */
   use(o, at, run, t) {
@@ -391,7 +391,7 @@ export class Rival {
       for (const m of P.marks) if (now < m.until) { if (m.w && m.w.x !== undefined) { m.x = m.w.x; m.z = m.w.z; } put(m.x, groundY(m.x, m.z) + 2.25, m.z, m.c, ' mark'); }
       if (this.side === RUN && this.s === 'h' && this.done.size < this.T.jobs) { const J = this.near ||= []; J.length = 0; for (const o of this.spots.jobs) if (!this.done.has(o.no)) J.push(o); J.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(3, J.length); i++) put(J[i].x, J[i].y + 2.15, J[i].z, i ? 'rgba(245,239,226,.62)' : PALE, ' job', JOBS[J[i].job].name); }
       if (this.outside && (this.side === RUN || this.t - this.outAt > 10)) for (const o of this.spots.outs) put(o.x, o.y + 2.3, o.z, this.side === RUN ? TINT[RUN] : GOLD, ' exit', o.name);
-      if (this.s === 'h' && !P.wheel.on && !this.inside) { let k = 0; for (const o of this.spots.list) { if (k >= 3 || o.taken || o.type === 'job' || !(NAMES[o.type] || o.toy) || o.who) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < 15 && d > o.r) { k++; put(o.bx ?? o.tx ?? o.x, o.y + (o.type === 'hole' || o.type === 'drop' ? .55 : 2.15), o.bz ?? o.tz ?? o.z, 'rgba(255,207,135,.85)', ' thing', NAMES[o.type] || o.toy.name, false, o.toy ? o.type : ''); } } }
+      if (this.s === 'h' && !P.wheel.on && !this.inside) { let k = 0; for (const o of this.spots.list) { if (k >= 3 || o.taken || o.type === 'job' || !(NAMES[o.type] || o.toy) || o.who || o.untagged) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < 15 && d > o.r) { k++; put(o.bx ?? o.tx ?? o.x, o.y + (o.type === 'hole' || o.type === 'drop' ? .55 : 2.15), o.bz ?? o.tz ?? o.z, 'rgba(255,207,135,.85)', ' thing', NAMES[o.type] || o.toy.name, false, o.toy ? o.type : ''); } } }
     }
     for (let i = n; i < L.length; i++) this.untag(L[i]);
   }

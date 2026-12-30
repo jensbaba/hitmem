@@ -1,6 +1,6 @@
 // WHAT THE STREET ARTISTS WEAR. Hats and pieces nobody else in the wardrobe has. wear.js hands over its tools and mixes these in with its own, so a look asks
 // for them by the same fields as for everything else (the looks themselves are in game/artists.js).
-//   hat 'top' | 'nightcap' | 'leaves'
+//   hat 'top' | 'nightcap' | 'leaves' | 'cowboy' | 'tricorn' | 'wizard' | 'crown' | 'space' | 'jester' | 'antennae' | 'rays'
 //   bow       colour: a tie in a bow, at the throat            braces    colour: over both shoulders, crossed behind
 //   sash      colour: from one shoulder to the other hip       patches   [colours]: squares sewn on the coat, front and back
 //   rouge     colour: a round spot on either cheek             tear      colour: a small drop under one eye
@@ -35,6 +35,48 @@ export function costume(K) {
       const n = lod ? 10 : 28; b.paint(col); worn(b, H.form, CROWN, [[0, .003], [0, .012 + g], [.35, .017 + g], [.70, .020 + g], [.92, .021 + g], [1, .019 + g]].slice(lod ? 1 : 0), n);
       const T = [[.004, .236, -.010], [.012, .272, -.030], [.044, .286, -.054], [.082, .254, -.074], [.103, .204, -.082], [.110, .150, -.082]], R = [.060, .052, .040, .029, .020, .013]; b.tube(T, (k) => { const q = k * (R.length - 1), i = Math.min(R.length - 2, Math.floor(q)); return lerp(R[i], R[i + 1], q - i); }, lod ? 6 : 14);
       b.paint(trim); worn(b, H.form, CROWN, [[0, .004], [0, .015 + g], [.5, .019 + g], [1, .017 + g], [1, .006]], n, { top: (lo) => lo + .030, capEnd: false }); b.ball({ r: .023, x: .111, y: .134, z: -.082, seg: lod ? 6 : 12, rows: lod ? 4 : 8 });
+    },
+    cowboy(b, H, lod, col, trim, g) { // a high creased crown, the brim rolled up at the sides
+      const n = lod ? 10 : 30; b.paint(col); worn(b, H.form, CROWN, [[0, .003], [0, .012 + g], [.40, .018 + g], [.72, .032 + g], [.92, .033 + g], [1, .014 + g]].slice(lod ? 1 : 0), n);
+      brim(b, H.form, CROWN, lod, () => .060, (a) => .012 - .046 * Math.cos(a) ** 2, g);
+      b.paint(trim); worn(b, H.form, CROWN, [[0, .004], [0, .016 + g], [1, .019 + g], [1, .006]], n, { top: (lo) => lo + .020, capEnd: false });
+    },
+    tricorn(b, H, lod, col, trim, g) { // the brim turned up in three places
+      const n = lod ? 10 : 30, k = (a) => Math.max(0, Math.cos(3 * (a - HALF))); b.paint(col); worn(b, H.form, CROWN, [[0, .003], [0, .011 + g], [.50, .022 + g], [.86, .026 + g], [1, .018 + g]].slice(lod ? 1 : 0), n);
+      brim(b, H.form, CROWN, lod, (a) => .036 + .032 * k(a), (a) => .006 - .046 * (1 - k(a)), g);
+      b.paint(trim, { gloss: .4 }); b.ball({ r: .016, x: .072, y: .212 + g, z: .040, seg: lod ? 6 : 10, rows: lod ? 4 : 7 });
+    },
+    wizard(b, H, lod, col, trim, g) { // a tall point that nods backwards
+      const n = lod ? 10 : 28; b.paint(col); worn(b, H.form, CROWN, [[0, .003], [0, .012 + g], [.55, .018 + g], [1, .014 + g]].slice(lod ? 1 : 0), n);
+      brim(b, H.form, CROWN, lod, () => .060, (a) => .006 + .008 * Math.sin(3 * a), g);
+      b.tube([[0, .192, -.006], [0, .262, -.012], [.004, .328, -.026], [.014, .384, -.054], [.032, .408, -.096]], (k) => lerp(.082 + g, .004, k), lod ? 8 : 18);
+      b.paint(trim, { gloss: .5 }); for (const [x, y, z] of [[.022, .262, .048], [-.030, .312, .016], [.012, .350, -.006]]) b.ball({ r: .010, x, y, z: z + g, seg: 6, rows: 4 });
+    },
+    crown(b, H, lod, col, trim, g) { // gold points and a jewel under each, velvet inside
+      const n = lod ? 12 : 20, row = (y, out, up) => Array.from({ length: n }, (_, j) => { const a = j / n * TAU, p = H.form(a, .192), z = p[2] + .008, l = Math.hypot(p[0], z) || 1, r = (l + out + g) / l; return [p[0] * r, y + (j % 2 ? 0 : up), z * r - .008]; });
+      b.paint(trim); worn(b, H.form, CROWN, [[.60, .006 + g], [.82, .016 + g], [1, .018 + g]], lod ? 10 : 30);
+      b.paint(col, { gloss: .6, k: 1.1 }); b.loft([row(.186, .010, 0), row(.228, .018, .042), row(.228, .012, .042), row(.186, .004, 0)], open);
+      if (!lod) { b.paint(trim, { gloss: .7 }); row(.203, .017, 0).forEach((p, j) => { if (!(j % 2)) b.ball({ r: .0085, x: p[0], y: p[1], z: p[2], seg: 8, rows: 5 }); }); }
+    },
+    space(b, H, lod, col, trim, g) { // a hard round shell with the face left free
+      const n = lod ? 12 : 34, E = curve([[0, .192], [.55, .182], [.85, .130], [1.05, .058], [1.4, .020], [PI, .006]]);
+      b.paint(col, { gloss: .45 }); worn(b, H.form, E, [[0, .006], [0, .036 + g], [.2, .044 + g], [.6, .044 + g], [1, .036 + g]].slice(lod ? 1 : 0), n);
+      b.paint(trim, { gloss: .5 }); worn(b, H.form, E, [[0, .030 + g], [0, .050 + g], [.06, .050 + g], [.06, .038 + g]], n, { capEnd: false });
+      for (const s of [1, -1]) b.ball({ r: .028, x: s * (.108 + g), y: .105, z: -.012, sx: .7, seg: lod ? 6 : 12, rows: lod ? 4 : 8 });
+    },
+    jester(b, H, lod, col, trim, g) { // three floppy horns with a bell on each
+      const n = lod ? 10 : 28; b.paint(col); worn(b, H.form, CROWN, [[0, .003], [0, .012 + g], [.5, .020 + g], [1, .018 + g]].slice(lod ? 1 : 0), n);
+      const horn = (T, c) => { b.paint(c); b.tube(T, (k) => lerp(.040, .007, k), lod ? 6 : 12); const [x, y, z] = T[T.length - 1]; b.paint(PAL.ochre, { gloss: .6 }); b.ball({ r: .017, x, y, z, seg: lod ? 6 : 10, rows: lod ? 4 : 7 }); };
+      for (const s of [1, -1]) horn([[s * .040, .222, -.010], [s * .092, .276, -.012], [s * .136, .270, -.012], [s * .162, .218, -.010]], s > 0 ? col : trim);
+      horn([[0, .228, -.032], [0, .292, -.062], [0, .292, -.102], [0, .244, -.138]], trim);
+    },
+    antennae(b, H, lod, col, trim, g) { // a band, and two feelers that stand up from it
+      b.paint(col); worn(b, H.form, curve([[0, .196], [1.4, .188], [PI, .176]]), [[0, .003], [0, .014 + g], [1, .014 + g], [1, .004]], lod ? 10 : 30, { top: (lo) => lo + .016, capEnd: false });
+      for (const s of [1, -1]) { b.paint(col); b.tube([[s * .036, .224, .004], [s * .052, .292, .010], [s * .070, .330, .026]], .0042, 5); b.paint(trim, { gloss: .3 }); b.ball({ r: .020, x: s * .070, y: .334, z: .028, seg: lod ? 6 : 10, rows: lod ? 4 : 7 }); }
+    },
+    rays(b, H, lod, col, trim, g) { // a band with seven long points, as on a harbour statue
+      b.paint(col, { gloss: .3 }); worn(b, H.form, curve([[0, .188], [1.4, .176], [PI, .150]]), [[0, .003], [0, .016 + g], [1, .016 + g], [1, .004]], lod ? 10 : 30, { top: (lo) => lo + .030, capEnd: false });
+      for (let i = -3; i <= 3; i++) { const p = H.form(HALF + i * .40, .200), d = unit([p[0], .085, p[2] + .02]); b.tube([add(p, d, .006), add(p, d, .105)], (k) => lerp(.011 + g * .3, .001, k), lod ? 4 : 6); }
     },
     /** Leaves over a hood that is up (look.hoodUp); they leave the face free. */
     leaves(b, H, lod, col, trim) {

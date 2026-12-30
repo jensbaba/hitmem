@@ -14,7 +14,7 @@ export const PI = Math.PI, TAU = PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b
 export const spot = (o, x, z, out = {}) => { const s = Math.sin(o.yaw), k = Math.cos(o.yaw); out.x = o.x + k * x + s * z; out.z = o.z - s * x + k * z; return out; };
 export const grip = (g, x, y, z, k = 1) => { g.k = k; g.x = x; g.y = y; g.z = z; };
 /** Which way it looks: to the avenue when there is pavement to stand on, else the other way. */
-const front = (x, z, d = 1.9) => [PI / 2, -PI / 2].sort((a, b) => (x < 0 ? b - a : a - b)).find((a) => groundY(x + Math.sin(a) * d, z) > .1 && !isRoad(x + Math.sin(a) * d, z)) ?? (x < 0 ? -PI / 2 : PI / 2);
+export const front = (x, z, d = 1.9) => [PI / 2, -PI / 2].sort((a, b) => (x < 0 ? b - a : a - b)).find((a) => groundY(x + Math.sin(a) * d, z) > .1 && !isRoad(x + Math.sin(a) * d, z)) ?? (x < 0 ? -PI / 2 : PI / 2);
 const _a = {}, UP = -9e3, DOWN = [0, -1, 0];
 
 export class Thing {
@@ -79,7 +79,7 @@ class Cups extends Thing {
     const H = this.H, g = o.game; if (!g) return at('Find the pea', () => { if (H.pay(10)) H.do(o, 'bet', 1 + Math.floor(Math.random() * 9999)); }, { price: H.rival ? 10 : 0 }); if (g.who !== H.me) return null; const u = t - g.T; if (u < g.P.end + .1 || g.pick !== null || o.hover < 0) return null; return at('This cup', () => H.do(o, 'pick', o.hover));
   }
   happen(o, who, what, a, T) {
-    const H = this.H; if (what === 'bet') { o.game = { T, who, P: this.plan(a[0] | 0), pick: null, at: 0 }; H.sound('cash', o.x, o.z); } else if (what === 'pick' && o.game) { const g = o.game; g.pick = clamp(a[0] | 0, 0, 2); g.at = T; const won = g.pick === g.P.pea; if (who === H.me) { H.sound(won ? 'open' : 'no', o.x, o.z); if (won) { if (H.rival) { H.earn(25); H.tell('Right. $25'); } else { const q = H.play.quarry?.(); if (q) { o.man.face = Math.atan2(q.x - o.man.x, q.z - o.man.z); o.man.faceTill = T + 4; o.show = T + 4; o.man.do('point', T + .4, 3.4); H.tell('Right. He points out where they went', 3.4); } else H.tell('Right'); H.earn(10); } } else H.tell('Empty'); } else if (won) H.sound('coin', o.x, o.z); }
+    const H = this.H; if (what === 'bet') { o.game = { T, who, P: this.plan(a[0] | 0), pick: null, at: 0 }; H.sound('cash', o.x, o.z); } else if (what === 'pick' && o.game) { const g = o.game; g.pick = clamp(a[0] | 0, 0, 2); g.at = T; const won = g.pick === g.P.pea; if (who === H.me) { H.sound(won ? 'open' : 'no', o.x, o.z); if (won) { H.note('cups', 'win'); if (H.rival) { H.earn(25); H.tell('Right. $25'); } else { const q = H.play.quarry?.(); if (q) { o.man.face = Math.atan2(q.x - o.man.x, q.z - o.man.z); o.man.faceTill = T + 4; o.show = T + 4; o.man.do('point', T + .4, 3.4); H.tell('Right. He points out where they went', 3.4); } else H.tell('Right'); H.earn(10); } } else H.tell('Empty'); } else if (won) H.sound('coin', o.x, o.z); }
   }
   update(t, dt) {
     const H = this.H; for (const o of this.list) {
