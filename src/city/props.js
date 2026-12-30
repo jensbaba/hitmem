@@ -15,6 +15,8 @@ const css = (h) => '#' + h.toString(16).padStart(6, '0');
 
 /** Everything stood in the street so far, {x, z, r}. Filled by build(); streetlife.js reads it to keep clear. */
 export const FURNITURE = [];
+/** Where one can buy something to eat, and where letters go: [x, z, ry, type]. */
+export const CARTS = [], MAILBOXES = [];
 /** Bicycle racks, [x, z, ry]. streetlife.js leans the delivery bikes on them. */
 export const RACKS = [];
 /** Chimneys over side-street manholes: [x, z, height of the mouth above the road]. streetlife.js adds the steam. */
@@ -45,7 +47,7 @@ export function build(ctx) {
   const stick = (b, t, w, h, art, o) => { b.push(t); const m = b.M.clone(); b.pop(); ctx.decals.place(m, w, h, art, o); };
 
   // ---------------------------------------------------------------- where things may stand
-  const taken = FURNITURE; taken.length = VENTS.length = HYDRANTS.length = PERCHES.length = RACKS.length = TREES.length = 0;
+  const taken = FURNITURE; taken.length = VENTS.length = HYDRANTS.length = PERCHES.length = CARTS.length = MAILBOXES.length = RACKS.length = TREES.length = 0;
   for (const s of SUBWAYS) ctx.collide.box(s.x, (s.z0 + s.z1) / 2 + s.dir * .09, 2 * STAIR_HALF + .36, s.z1 - s.z0 + .2); // the stairs themselves are drawn further down
   /** Nothing solid within a turned box. */
   const roomy = (x, z, w, d, ry = 0, pad = .05) => !ctx.collide.clearBox || ctx.collide.clearBox(x, z, w, d, ry, pad);
@@ -290,7 +292,7 @@ export function build(ctx) {
     const shift = [0, .5, -.5, 1, -1, 1.7, -1.7].find((o) => roomy(x, z + o, w, d, ry) && !isRoad(x, z + o - w / 2) && !isRoad(x, z + o + w / 2) && !STREETS.some((q) => crossZ(q).some((c) => Math.abs(z + o - c) < 1.3 + w / 2)));
     if (shift === undefined) return; z += shift;
     stand(x, z, ry, M[type]); if (s.length === 1) ctx.collide.circle(x, z, s[0]); else ctx.collide.box(x, z, s[0], s[1], ry);
-    taken.push({ x, z, r: long ? 2.8 : Math.max(1, s[0] / 2) }); if (type === 'bikes') RACKS.push([x, z, ry]); if (type === 'hydrant') HYDRANTS.push([x, z, ry]);
+    taken.push({ x, z, r: long ? 2.8 : Math.max(1, s[0] / 2) }); if (type === 'bikes') RACKS.push([x, z, ry]); if (type === 'hydrant') HYDRANTS.push([x, z, ry]); if (type === 'mailbox') MAILBOXES.push([x, z, ry]); if (/^(hotdog|pretzel|foodcart)$/.test(type)) CARTS.push([x, z, ry, type]);
     const c = Math.cos(ry), k = Math.sin(ry), out = (u, y, v) => [x + u * c + v * k, CURB + y, z - u * k + v * c], perch = (...L) => PERCHES.push(L.map(([u, y, v, a = 0]) => [...out(u, y, v), ry + a]));
     if (type === 'hotdog') VENTS.push([...out(-.39, 1.13, -.08), .95, .07, .20]); if (type === 'pretzel') VENTS.push([...out(.55, 1.23, -.08), .55, .06, .15]); if (type === 'foodcart') VENTS.push([...out(.5, 2.82, -.3), 2.6, .09, .55]);
     if (type === 'lamp') perch([0, 9.275, -1.5, PI], [0, 9.20, -.75, PI]); if (type === 'foodcart') perch([.15, 2.44, .45], [1.1, 2.44, .1, .8], [.95, 2.44, -.55, -2.2]);

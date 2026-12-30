@@ -3,7 +3,7 @@ import { groundY, BOUNDS } from './layout.js';
 
 const WALK = 2.0, RUN = 5.2, EYE = 1.66, R = 0.32;
 const MOVE = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
-const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press', KeyT: 'mark', KeyM: 'sound' };
+const KEYS = { KeyQ: 'draw', KeyR: 'reload', Tab: 'picture', Space: 'press', KeyE: 'press', Enter: 'press', KeyT: 'mark', KeyM: 'sound', KeyG: 'use' };
 const MORE = { KeyE: 'car', KeyF: 'car', KeyC: 'view', KeyV: 'view' }; // the same key may mean something else beside or inside a car
 
 export class Player {
@@ -11,11 +11,13 @@ export class Player {
     this.cam = camera; this.dom = dom; this.col = col; this.movers = movers; this.on = false;
     this.x = -17; this.z = -88.7; this.y = groundY(this.x, this.z); this.yaw = Math.PI; this.pitch = 0.08; this.vx = 0; this.vz = 0; this.bob = 0; this.speed = 0;
     this.keys = new Set(); this.stick = null; this.look = null; this.drag = false; this.p = { x: 0, z: 0 };
-    /** act(name, down): 'fire' | 'draw' | 'reload' | 'picture' | 'press' | 'car' | 'view' | 'mark' | 'sound' */
+    /** act(name, down): 'fire' | 'draw' | 'reload' | 'picture' | 'press' | 'car' | 'view' | 'mark' | 'sound' | 'use' */
     this.act = null;
     this.fend = null;     // (p, y): keeps you out of other people
     this.still = false;   // feet are held
     this.slow = 0;        // 0..1 taken off the walking speed
+    this.walk = WALK; this.run = RUN; // metres a second
+    this.free = false; this.letGo = -1e9;     // the mouse belongs to buttons on the glass, not to the eyes
     this.inside = false;  // sitting in a car: drive.js moves the body and the view
     this.eyes = true;     // false: turning is only counted in dyaw/dpitch (somewhere else than in the street)
     this.dyaw = 0; this.dpitch = 0; // turned since somebody last set them to 0
@@ -29,7 +31,7 @@ export class Player {
     };
     const locked = () => document.pointerLockElement === dom;
     addEventListener('keydown', (e) => {
-      if (!this.on || e.ctrlKey || e.metaKey || e.altKey) return; if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); if (e.repeat) return;
+      if (!this.on || this.free || e.ctrlKey || e.metaKey || e.altKey) return; if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); if (e.repeat) return;
       this.keys.add(e.code); if (MOVE.test(e.code)) this.wriggle++; const a = KEYS[e.code], b = MORE[e.code]; if (a) this.press(a, true); if (b) this.press(b, true);
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); const a = KEYS[e.code], b = MORE[e.code]; if (a) this.press(a, false); if (b) this.press(b, false); });
@@ -39,7 +41,7 @@ export class Player {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     // Mouse buttons: `mousedown` also reports the second button of two pressed together, `pointerdown` does not.
     dom.addEventListener('mousedown', (e) => {
-      if (!this.on || performance.now() - this.touched < 900) return; const had = locked(); this.drag = true; this.moved = 0; if (!had) this.lock();
+      if (!this.on || this.free || performance.now() - this.touched < 900) return; const had = locked(); this.drag = true; this.moved = 0; if (!had) this.lock();
       if (e.button === 2) this.press('draw', true); else if (e.button === 1) { e.preventDefault(); this.press('mark', true); } else if (e.button === 0 && had) this.press('fire', true);
     });
     addEventListener('mouseup', (e) => {
@@ -49,7 +51,7 @@ export class Player {
       if (!e.buttons) this.drag = false;
     });
     dom.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return; this.touched = performance.now(); if (!this.on) return;
+      if (e.pointerType === 'mouse') return; this.touched = performance.now(); if (!this.on || this.free) return;
       if (e.clientX < innerWidth * .45 && !this.stick) this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       else if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
@@ -69,7 +71,7 @@ export class Player {
   /** One button, whatever it is made of. Also called by the touch buttons. */
   press(name, down) { if (down) { if (this.held.has(name)) return; this.held.add(name); } else if (!this.held.delete(name)) return; if (this.act) this.act(name, down); }
   release() { this.keys.clear(); this.drag = false; this.stick = this.look = null; this.flick = false; for (const n of [...this.held]) this.press(n, false); }
-  lock() { try { const p = this.dom.requestPointerLock?.(); p?.catch?.(() => { this.noLock = true; }); } catch { this.noLock = true; /* dragging still turns the view */ } }
+  lock() { if (this.free) return; try { const p = this.dom.requestPointerLock?.(); p?.catch?.(() => { this.noLock = true; }); } catch { this.noLock = true; /* dragging still turns the view */ } }
   /** Put the player somewhere, standing still. */
   place(x, z, yaw = this.yaw) { this.x = x; this.z = z; this.y = groundY(x, z); this.yaw = yaw; this.vx = this.vz = this.speed = 0; }
   /** -1..1 to the right and forward, as the keys or the left thumb say. */
@@ -80,7 +82,7 @@ export class Player {
   }
   update(t, dt, people) {
     const w = this.want(this.w || (this.w = { r: 0, f: 0, run: false })), r = this.still ? 0 : w.r, f = this.still ? 0 : w.f;
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = (w.run ? RUN : WALK) * (1 - Math.max(0, Math.min(.9, this.slow))), a = 1 - Math.exp(-dt * 9);
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = (w.run ? this.run : this.walk) * (1 - Math.max(0, Math.min(.9, this.slow))), a = 1 - Math.exp(-dt * 9);
     this.vx += ((r * c - f * s) * v - this.vx) * a; this.vz += ((-r * s - f * c) * v - this.vz) * a;
     const p = this.p; p.x = this.x + this.vx * dt; p.z = this.z + this.vz * dt;
     for (const q of people) { if (q.x === undefined) continue; const dx = p.x - q.x, dz = p.z - q.z, d = dx * dx + dz * dz; if (d < .36 && d > 1e-6 && this.y < 1) { const g = Math.sqrt(d); p.x += dx / g * (.6 - g) * .5; p.z += dz / g * (.6 - g) * .5; } }

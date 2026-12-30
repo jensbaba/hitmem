@@ -244,7 +244,7 @@ export class Crowd {
     if (t - b.posed > .3) b.fix.fill(0);
     Q.set(P); // as they mean to move; what follows is what the surroundings make of it
     // What the hands could run into: everybody within an arm's length, as they really stand there.
-    const me2 = me && me.on && !me.inside && !w.inCar && (me.y ?? 0) < 1.2 && Math.hypot(me.x - o.x, me.z - o.z) < 1.5 ? me : null, C = o.pin || w.inCar ? null : W.collide, F = this.folk; F.length = 0; H.length = 0;
+    const me2 = me && me.on && !me.inside && !w.inCar && !w.self && (me.y ?? 0) < 1.2 && Math.hypot(me.x - o.x, me.z - o.z) < 1.5 ? me : null, C = o.pin || w.inCar ? null : W.collide, F = this.folk; F.length = 0; H.length = 0;
     if (!w.inCar) for (const v of this.neighbours(o.x, o.z, w)) { const e = v.body; if (e.P && t - e.posed < .3 && !v.inCar && Math.hypot(v.x - o.x, v.z - o.z) < 1.9) F.push(v); }
     if (C) for (const h of this.cars) if (Math.hypot(h.x - o.x, h.z - o.z) < (h.hl ?? h.len / 2) + 1.6) H.push(h);
     const S2 = o.s * o.s; rig.keep(P, C || F.length || me2 ? (p, r) => {

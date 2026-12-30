@@ -15,8 +15,9 @@ export class Pause {
     this.items.forEach((b, i) => { b.addEventListener('click', () => { if (this.open) { this.pick(i); run[i](); } }); b.addEventListener('focus', () => this.pick(i)); b.addEventListener('pointerenter', (e) => { if (this.open && e.pointerType === 'mouse') b.focus({ preventScroll: true }); }); });
     $('stop').addEventListener('click', () => this.show());
     // While the mouse is caught, browsers keep Escape to themselves and only let the mouse go: that is the sign.
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) this.show(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.show(); if (this.open && this.alone) this.rate = 0; } else this.redraw = true; });
+    play.catchMouse = () => { if (this.open) return; this.tries = 4; this.catchMouse(); };
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !player.free && performance.now() - player.letGo > 700) this.show(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!player.free) this.show(); if (this.open && this.alone) this.rate = 0; } else this.redraw = true; });
     addEventListener('resize', () => { this.redraw = true; if (this.open) this.pick(this.i, true); });
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -31,8 +32,8 @@ export class Pause {
 
   show() {
     const { play, player } = this; if (this.open || !player.on) return; this.open = true; this.at = performance.now(); player.release(); player.on = false; this.ask(false);
-    this.items[1].disabled = !play.R; $('friends').hidden = this.alone;
-    const seen = play.hasPicture && play.mode !== 'brief' && play.mode !== 'wait'; this.photo.hidden = !seen; if (seen) this.photo.getContext('2d').drawImage(play.el.pic, 0, 0);
+    this.items[1].disabled = !play.running; this.word = play.rival ? 'End round' : 'Restart'; this.ask(false); $('friends').hidden = this.alone; $('friends').textContent = play.rival ? 'The round goes on' : 'Your friends play on';
+    const seen = play.hasPicture && !play.rival && play.mode !== 'brief' && play.mode !== 'wait'; this.photo.hidden = !seen; if (seen) this.photo.getContext('2d').drawImage(play.el.pic, 0, 0);
     this.box.inert = false; document.body.classList.add('paused'); if (document.pointerLockElement) document.exitPointerLock(); this.items[0].focus({ preventScroll: true }); this.pick(0, true);
   }
   /** Puts the menu away. back: the player goes on playing. */
@@ -42,16 +43,16 @@ export class Pause {
   }
   /** Just after Escape a browser refuses to catch the mouse again for about a second, so it is asked a few times. */
   catchMouse() {
-    if (this.open || !this.player.on || document.pointerLockElement) return; if (this.tries-- <= 0) { this.play.tell('Click to look around', 4); return; }
+    if (this.open || !this.player.on || this.player.free || document.pointerLockElement) return; if (this.tries-- <= 0) { (this.play.rival?.board || this.play).tell('Click to look around', 4); return; }
     this.player.lock(); setTimeout(() => this.catchMouse(), 600);
   }
   restart() {
-    const { play } = this; if (!play.R) return; if (!this.alone && !this.sure) { this.ask(true); return; }
+    const { play } = this; if (!play.running) return; if (!this.alone && !this.sure) { this.ask(true); return; }
     this.close(); play.restart();
   }
-  quit() { this.close(false); this.rate = 1; this.play.quit(); $('solo').focus({ preventScroll: true }); }
+  quit() { this.close(false); this.rate = 1; this.play.quit(); this.play.onMenu?.(); }
   /** With friends a new round is a new round for everybody, so it takes a second press. */
-  ask(on) { this.sure = on; this.items[1].textContent = on ? 'For everyone?' : 'Restart'; }
+  ask(on) { this.sure = on; this.items[1].textContent = on ? 'For everyone?' : this.word || 'Restart'; }
   move(d) { const n = this.items.length; let i = this.i; do i = (i + d + n) % n; while (this.items[i].disabled); this.items[i].focus({ preventScroll: true }); }
   /** The neon tube slides to the chosen word and takes its colour. */
   pick(i, force = false) {

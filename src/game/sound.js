@@ -99,6 +99,26 @@ export class Sound {
     if (o.feet && o.speed > .4) { const run = o.speed > 3.4; this.way += o.speed * dt; if (this.way > (run ? 1.55 : .95)) { this.way = 0; this.foot = -this.foot; if (this.ok) this.step(run, this.foot); } }
     this.beat(dt, o, this.ok);
   }
+  // ---- against each other -------------------------------------------------------------------------------------
+  /** Things in the street that make a noise of their own. d metres away, pan -1 left .. 1 right. */
+  thing(what, d = 0, pan = 0) {
+    if (!this.ok || d > 90) return; const t = this.ctx.currentTime, k = 1 / (1 + d / 7), dull = 9000 / (1 + d / 12), T = this.tone.bind(this), H = this.hiss.bind(this), to = this.out(k, pan, Math.min(.6, .1 + d / 60), dull);
+    if (what === 'ring') for (let j = 0; j < 2; j++) for (let i = 0; i < 9; i++) { T(to, t + j * .85 + i * .045, .06, .10, 'square', i % 2 ? 1180 : 1420); T(to, t + j * .85 + i * .045, .07, .08, 'sine', i % 2 ? 2360 : 2840); }
+    else if (what === 'clang') { for (const [f, g, s] of [[212, .5, .9], [341, .34, 1.3], [566, .22, .8], [1240, .12, .4]]) T(to, t, s, g, 'triangle', f, f * .985); H(to, t, .06, .7, 'bandpass', 2400, .8, 900); H(to, t + .30, .22, .30, 'bandpass', 700, .8, 420); }
+    else if (what === 'lid') { H(to, t, .16, .5, 'bandpass', 520, .8, 260); T(to, t + .1, .3, .4, 'triangle', 128, 92); }
+    else if (what === 'steam') { H(to, t, 1.5, .42, 'highpass', 2600, .5, 1900); H(to, t + .3, 5.5, .20, 'bandpass', 3400, .5, 1500); }
+    else if (what === 'cracker') { for (let i = 0; i < 3; i++) { const u = t + i * (.04 + R() * .05); H(to, u, .05, 1, 'highpass', 1500); T(to, u, .07, .5, 'square', 260, 90); } }
+    else if (what === 'coin') { for (const [u, f] of [[0, 2960], [.07, 3730], [.19, 3320]]) T(to, t + u, .16, .13, 'sine', f, f * .99); }
+    else if (what === 'cash') { H(to, t, .05, .25, 'bandpass', 4200, 1.4); H(to, t + .06, .05, .20, 'bandpass', 5200, 1.4); T(to, t + .10, .16, .11, 'triangle', 1318); }
+    else if (what === 'no') T(to, t, .16, .14, 'triangle', 196, 174);
+    else if (what === 'ready') { T(to, t, .10, .13, 'triangle', 587); T(to, t + .08, .20, .13, 'triangle', 880); }
+    else if (what === 'done') { for (const [u, f] of [[0, 659], [.09, 988]]) T(to, t + u, .30, .15, 'triangle', f); }
+    else if (what === 'open') { for (const [u, f] of [[0, 523], [.10, 659], [.20, 784], [.30, 1046]]) T(to, t + u, .42, .14, 'triangle', f); }
+    else if (what === 'look') { T(to, t, .5, .10, 'sine', 740, 760, .05); T(to, t + .22, .7, .10, 'sine', 988, 1000, .05); }
+    else if (what === 'screens') { H(to, t, .5, .16, 'bandpass', 1300, .7, 3800); T(to, t, .5, .10, 'sawtooth', 96, 190, .08); }
+    else if (what === 'cloth') { H(to, t, .22, .4, 'bandpass', 1700, .8, 900); H(to, t + .2, .20, .3, 'bandpass', 2300, .8, 1200); }
+    else if (what === 'gulp') { T(to, t, .10, .3, 'sine', 210, 330, .02); T(to, t + .20, .10, .3, 'sine', 230, 350, .02); }
+  }
   /** Two strokes, then rest. The picture feels it too (pulse), for whoever plays without sound. */
   beat(dt, o, loud) {
     if (o.near <= .02) { this.next.beat = .3; return; } this.next.beat -= dt; if (this.next.beat > 0) return; this.next.beat = 1.05 - .57 * o.near; this.pulse = 1;
