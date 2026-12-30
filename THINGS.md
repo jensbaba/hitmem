@@ -11,7 +11,7 @@
 | **Umbrellas** | now and then it rains and most people open one. A runner without one stands out |
 | **Music** | dance along among the dancers. When it stops, stand still. The hitman can stop it |
 | **Hydrant** | open it: the water pushes people over the pavement |
-| **Balloon** | a goldfish of 5 m, carried up and down the avenue by four people. A fifth rope is free |
+| **Balloon** | a big goldfish, carried up and down the avenue by four people. A fifth rope is free |
 | **Wardrobe** | two movers carry it from door to door. Climb in and be carried past, or open it |
 | **Toy car** | drive it from where you stand; it marks the one you look for. It has a battery |
 | **Cradle** | call the window cleaner down, ride up, look over the street |
