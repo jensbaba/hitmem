@@ -87,6 +87,11 @@ export class Sound {
   end(won) { if (!this.ok) return; const t = this.ctx.currentTime + .35, to = this.out(.30, 0, .9, 2600); if (won) [[110, 0], [164.8, .05], [220, .5], [277.2, .95], [329.6, 1.4]].forEach(([f, u]) => { this.tone(to, t + u, 4.6 - u, .30, 'triangle', f, 0, .12); this.tone(to, t + u, 4.2 - u, .10, 'sine', f * 2, 0, .2); }); else [[98, 0], [103.8, .1], [146.8, .6], [155.6, 1.2]].forEach(([f, u]) => this.tone(to, t + u, 4.8 - u, .30, 'triangle', f, f * .94, .25)); }
   begin() { if (!this.ok) return; const t = this.ctx.currentTime, to = this.out(.4, 0, .7); this.tone(to, t, 1.8, .9, 'sine', 65, 49, .02); this.tone(to, t + .5, 2.2, .4, 'triangle', 130.8, 0, .05); this.tone(to, t + .5, 2.2, .3, 'triangle', 155.6, 0, .05); }
   horn(pan = R() * 1.8 - .9) { const t = this.ctx.currentTime, base = [311, 349, 370, 415][Math.floor(R() * 4)], to = this.out(.05 + R() * .05, pan, 1.1, 1100), n = R() < .35 ? 2 : 1; for (let i = 0; i < n; i++) for (const m of [1, 1.26]) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), a = t + i * .28, d = n > 1 ? .16 : .25 + R() * .4; o.type = 'sawtooth'; o.frequency.value = base * m; g.gain.setValueAtTime(.0001, a); g.gain.linearRampToValueAtTime(.7, a + .02); g.gain.setValueAtTime(.7, a + d); g.gain.linearRampToValueAtTime(.0001, a + d + .05); o.connect(g); g.connect(to); o.start(a); o.stop(a + d + .08); } }
+  /** The horn of a Laxi: two reeds that no longer agree, and one that sags. d metres away, long 0..1. */
+  laxi(d, pan = 0, long = 0) {
+    if (!this.ok || d > 60) return; const t = this.ctx.currentTime, to = this.out(.13 / (1 + d / 9), pan, Math.min(.6, .08 + d / 55), 5200 / (1 + d / 16)), n = long > .5 ? 1 : 2 + (R() < .4), len = long > .5 ? 1.1 : .15, low = .97 + R() * .06;
+    for (let i = 0; i < n; i++) for (const [f, k] of [[392, .5], [466, .42], [198, .3]]) this.tone(to, t + i * .24, len, k, 'sawtooth', f * low, f * low * (long > .5 ? .93 : .985), .015);
+  }
   step(run, pan) { const t = this.ctx.currentTime, to = this.out((run ? 1.3 : .75) * (.8 + R() * .4), pan * .15, .06); this.tone(to, t, .07, .10, 'sine', 120, 62, .003); this.hiss(to, t, .10, .75, 'lowpass', 900 + R() * 400, .8, 260); this.hiss(to, t + .014, .05, .16, 'bandpass', 2300 + R() * 900, 1); }
 
   /** Every frame. o: { room 0..1 (inside), crowd 0..1, tense 0..1, near 0..1 (how close the killer is), speed, feet } */
@@ -126,7 +131,6 @@ export class Sound {
     else if (what === 'winch') { T(to, t, .85, .07, 'sawtooth', 88, 94, .12); T(to, t, .85, .04, 'square', 176, 188, .12); }
     else if (what === 'whir') { T(to, t, .52, .05, 'sawtooth', 420, 455, .06); T(to, t, .52, .03, 'square', 840, 905, .06); }
     else if (what === 'jet') { H(to, t, 1.15, .34, 'bandpass', 1900, .5, 2100); H(to, t, 1.15, .20, 'highpass', 5200, .5, 4800); }
-    else if (what === 'rain') { H(to, t, 1.5, .15, 'highpass', 4600, .4, 4300); H(to, t, 1.5, .10, 'bandpass', 1500, .4, 1300); for (let i = 0; i < 5; i++) H(to, t + R() * 1.2, .025, .20, 'bandpass', 2600 + R() * 2400, 2); }
     else if (what === 'scratch') { H(to, t, .16, .55, 'bandpass', 900, 1.6, 3800); H(to, t + .15, .20, .5, 'bandpass', 3200, 1.6, 500); }
     else if (what === 'sole') H(to, t, .13, .24, 'bandpass', 760, .8, 380);
     else if (what === 'kick') T(to, t, .17, .75, 'sine', 128, 44, .003);

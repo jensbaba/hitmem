@@ -5,13 +5,14 @@ import { rng } from '../kit.js';
 import { GEAR, HIT, RING } from './rules.js';
 import { RACKS, fits, mine } from './wear.js';
 import { make, mark, say } from './board.js';
+import { icon } from '../icons.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches;
 export class Shop {
   constructor(game) {
     this.g = game; this.box = $('vsShop'); this.list = $('vsShopList'); this.open = false; this.items = []; this.i = 0; this.at = 0;
     addEventListener('keydown', (e) => { if (!this.open || !game.play.player.on) return; const d = /^(ArrowDown|KeyS)$/.test(e.code) ? 1 : /^(ArrowUp|KeyW)$/.test(e.code) ? -1 : 0; if (d) { e.preventDefault(); this.pick(this.i + d); } else if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (this.items[k]) { this.pick(k); this.buy(); } } else if (/^(KeyQ|KeyA|KeyD|Backspace)$/.test(e.code)) this.close(); });
-    addEventListener('wheel', (e) => { if (this.open && Math.abs(e.deltaY) > 4 && performance.now() - this.at > 90) { this.at = performance.now(); this.pick(this.i + Math.sign(e.deltaY)); } }, { passive: true }); $('vsShopOut').addEventListener('click', () => this.close()); if (matchMedia('(pointer: coarse)').matches) say($('vsShopOut'), 'Leave');
+    addEventListener('wheel', (e) => { if (this.open && Math.abs(e.deltaY) > 4 && performance.now() - this.at > 90) { this.at = performance.now(); this.pick(this.i + Math.sign(e.deltaY)); } }, { passive: true }); $('vsShopOut').addEventListener('click', () => this.close()); if (touch) say($('vsShopOut'), 'Leave');
   }
   /** What lies there: the same for everybody who asks at this table in this round. */
   stock(spot) {
@@ -20,14 +21,14 @@ export class Shop {
     for (let n = 0; n < 3 && all.length; n++) { const k = all.splice(Math.floor(q() * all.length), 1)[0]; k.have = C.owns(k.rack, k.i); L.push(k); } return L;
   }
   show(spot) {
-    this.spot = spot; this.items = this.stock(spot); this.open = true; this.list.replaceChildren(...this.items.map((o, i) => { const b = make('button'); b.type = 'button'; b.append(make('b', '', o.name), make('span', '', o.about), make('i')); o.el = b; b.addEventListener('pointerenter', () => this.pick(i)); b.addEventListener('click', () => { this.pick(i); this.buy(); }); return b; })); mark(this.box, 'on', true); this.i = -1; this.pick(0); this.paint();
+    this.spot = spot; this.items = this.stock(spot); this.open = true; this.list.replaceChildren(...this.items.map((o, i) => { const b = make('button'); b.type = 'button'; b.append(icon(o.gear ? (o.gear.key === 'photo' ? 'picture' : o.gear.key) : o.rack), make('b', '', o.name), make('span', '', o.about), make('i')); o.el = b; let lit = false; b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.pick(i); }); b.addEventListener('pointerdown', () => { lit = this.i === i; }); b.addEventListener('click', (e) => { const sure = lit || !e.detail; this.pick(i); if (sure) this.buy(); }); return b; })); mark(this.box, 'on', true); this.i = -1; this.pick(0); this.paint();
   }
   close() { if (!this.open) return; this.open = false; mark(this.box, 'on', false); }
-  pick(i) { const n = this.items.length; if (!n) return; i = (i + n) % n; if (i === this.i) return; this.i = i; this.items.forEach((o, k) => mark(o.el, 'lit', k === i)); }
+  pick(i) { const n = this.items.length; if (!n) return; i = (i + n) % n; if (i === this.i) return; this.i = i; this.items.forEach((o, k) => mark(o.el, 'lit', k === i)); this.items[i].el.scrollIntoView({ block: 'nearest' }); this.paint(); }
   full(o) { const B = this.g.bag; return o.gear ? o.gear.key === 'vest' ? B.vest : o.gear.key === 'crack' ? B.crack >= 3 : o.gear.key === 'mag' ? B.mags >= 4 : false : false; }
-  paint() { const g = this.g; for (const o of this.items) { say(o.el.lastChild, o.have ? 'Yours' : this.full(o) ? 'Full' : '$' + o.price); mark(o.el, 'poor', !o.have && o.price > g.cash || this.full(o)); } say($('vsShopCash'), '$' + g.cash); }
+  paint() { const g = this.g; for (const [i, o] of this.items.entries()) { const on = o.have && mine()[o.rack] === o.i; say(o.el.lastChild, on ? 'On' : o.have ? 'Wear' : this.full(o) ? 'Full' : i === this.i && touch ? `Buy $${o.price}` : this.full(o) ? 'Full' : '$' + o.price); mark(o.el, 'poor', !o.have && o.price > g.cash || this.full(o)); } say($('vsShopCash'), '$' + g.cash); }
   buy() {
-    const g = this.g, o = this.items[this.i], S = g.play.sound, B = g.bag; if (!o || this.full(o)) { S.thing('no'); return; } if (!o.have && !g.pay(o.price)) { this.paint(); return; }
+    const g = this.g, o = this.items[this.i], S = g.play.sound, B = g.bag; if (!o || this.full(o) || o.have && mine()[o.rack] === o.i) { S.thing('no'); return; } if (!o.have && !g.pay(o.price)) { this.paint(); return; }
     if (o.gear) { const k = o.gear.key; if (k === 'mag') B.mags++; else if (k === 'crack') B.crack += 2; else if (k === 'vest') B.vest = true; else if (k === 'photo') g.newPicture(); else if (k === 'clothes') { g.change(); this.close(); } }
     else { const C = mine(); if (!o.have) C.gain(o.rack, o.i); o.have = true; C[o.rack] = o.i; C.save(); if (o.rack === 'hat' || o.rack === 'face') g.puton(o.rack, o.i); g.play.dressHands?.(); S.thing('cloth'); } this.paint();
   }

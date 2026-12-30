@@ -3,6 +3,7 @@
 // The adverts are finished pictures (ads.js); between them hangs cut-paper poster art drawn here from PAL.
 import * as THREE from 'three';
 import { PAL, U, GLSL_COMMON } from '../style.js';
+import { Q, releaseCanvas } from '../quality.js';
 import { BUILDINGS, DRUM, CURB } from '../layout.js';
 import { Builder, FONT, mix } from '../kit.js';
 import { take } from './ads.js';
@@ -379,7 +380,7 @@ const inkId = (c) => { const i = INKS.indexOf(c); return i < 0 ? INKS.push(c) - 
 
 function drawAtlas(low) {
   return PAGES.map((rows, page) => {
-    const S = SHEETS[page], size = low ? S / 2 : S, cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const S = SHEETS[page], size = S * Q.signs, cv = document.createElement('canvas'); cv.width = cv.height = size;
     const g = cv.getContext('2d'); g.scale(size / S, size / S); g.imageSmoothingQuality = 'high'; g.fillStyle = css('ink'); g.fillRect(0, 0, S, S);
     const paper = new Paper(g); let y = 0;
     for (const row of rows) {
@@ -406,7 +407,7 @@ function drawAtlas(low) {
     }
     // Premultiplied, so that the holes for the moving patterns filter cleanly at their edges.
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.anisotropy = low ? 4 : 8;
-    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; releaseCanvas(t);
     return t;
   });
 }

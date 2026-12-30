@@ -5,26 +5,27 @@ import { paint, skinDepth } from './style.js';
 import { measured, rigOf } from './body.js';
 import { groundY } from './layout.js';
 import { coarse, fresh } from './kit.js';
+import { Q, release } from './quality.js';
 import { Loose, Manner, newFrame } from './manner.js';
 
 const baked = new Map(); // characters sharing one `clips` object and one `bones` array share one baked texture
-const LIVE = 184, WALK_LIVE = 160; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
-const SEEN = 19; // metres: up to here everybody moves in their own way, and it fades out over the next 8
-const REACHES = [13, 24, 48]; // metres: the detailed model, the same with fewer triangles, the simple model, and that one with fewer triangles for everybody beyond
+const WALK_LIVE = Q.tiny ? 48 : 160, LIVE = WALK_LIVE + 24; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
+const SEEN = Q.tiny ? 9 : Q.low ? 12 : 19, NEAR = Q.tiny ? 7 : 12; // metres: up to here everybody moves in their own way, and it fades out over the next 8
+const REACHES = Q.tiny ? [10, 10, 26] : Q.low ? [22, 22, 40] : [13, 24, 48]; // metres: the detailed model, the same with fewer triangles, the simple model, and that one with fewer triangles for everybody beyond
 
 function bake(person, geometry = null) {
   const known = baked.get(person.clips); if (known && known.bones === person.bones) return known;
   const B = person.bones, nB = B.length, index = Object.fromEntries(B.map((b, i) => [b.name, i]));
   const clips = {}; let rows = 0;
-  for (const [k, c] of Object.entries(person.clips)) { clips[k] = { start: rows, frames: c.frames, dur: c.dur, stride: c.stride, once: !!c.once, touch: c.touch || false }; rows += c.frames; }
+  for (const [k, c] of Object.entries(person.clips)) { const F = Math.max(Math.min(c.frames, 6), Math.ceil(c.frames * Q.frames)); clips[k] = { start: rows, frames: F, dur: c.dur, stride: c.stride, once: !!c.once, touch: c.touch || false }; rows += F; }
   // Four rows lie side by side in the texture (see SKIN_GLSL). After the clips come LIVE rows: skeletons that are bent on the spot, frame by frame.
   const first = Math.ceil(rows / 4) * 4, total = first + LIVE; if (total > 32768) console.warn('animation texture is', total / 4, 'rows high; some graphics cards stop at 8192');
   const data = new Float32Array(nB * 12 * total), one = new THREE.Vector3(1, 1, 1);
   const W = B.map(() => new THREE.Matrix4()), L = new THREE.Matrix4(), S = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
-  for (const [k, c] of Object.entries(person.clips)) for (let f = 0; f < c.frames; f++) {
+  for (const [k, c] of Object.entries(person.clips)) for (let F = clips[k].frames, f = 0; f < F; f++) {
     const rot = B.map(() => [0, 0, 0]), mov = B.map(() => [0, 0, 0]);
     const id = (n) => { if (!(n in index)) throw new Error(`unknown bone ${n}`); return index[n]; };
-    c.pose(c.once ? f / (c.frames - 1) : f / c.frames, { rot(n, x = 0, y = 0, z = 0) { const r = rot[id(n)]; r[0] += x; r[1] += y; r[2] += z; }, move(n, x = 0, y = 0, z = 0) { const m = mov[id(n)]; m[0] += x; m[1] += y; m[2] += z; } });
+    c.pose(c.once ? f / (F - 1) : f / F, { rot(n, x = 0, y = 0, z = 0) { const r = rot[id(n)]; r[0] += x; r[1] += y; r[2] += z; }, move(n, x = 0, y = 0, z = 0) { const m = mov[id(n)]; m[0] += x; m[1] += y; m[2] += z; } });
     for (let i = 0; i < nB; i++) {
       const b = B[i], p = b.parent == null ? -1 : index[b.parent], o = p < 0 ? [0, 0, 0] : B[p].pos;
       v.set(b.pos[0] - o[0] + mov[i][0], b.pos[1] - o[1] + mov[i][1], b.pos[2] - o[2] + mov[i][2]);
@@ -34,7 +35,9 @@ function bake(person, geometry = null) {
       for (let r = 0; r < 3; r++) for (let col = 0; col < 4; col++) data[at + r * 4 + col] = m[col * 4 + r];
     }
   }
-  const rig = rigOf(person, geometry); try { rig.settle(data, clips); } catch (e) { console.error('bodies left as they were posed:', e); }
+  // On a phone the street is not relaxed beforehand: who stands close by is kept out of himself while he moves (alive), and further off nobody sees it.
+  const idle = { rot() {}, move() {} }; if (Q.frames < 1) for (const c of Object.values(person.clips)) if (!c.once) c.pose(1 - 1 / c.frames, idle); // some clips let go of their notes after the last frame, which was just skipped
+  const rig = rigOf(person, geometry); if (!Q.tiny || !geometry) try { rig.settle(data, clips); } catch (e) { console.error('bodies left as they were posed:', e); }
   const t = new THREE.DataTexture(data, nB * 12, total / 4, THREE.RGBAFormat, THREE.FloatType), n = nB * 12; t.needsUpdate = true;
   const out = { tex: t, clips, bones: person.bones, rig, data, first, dirty: new Uint8Array(LIVE), up: false, spare: Array.from({ length: LIVE - WALK_LIVE }, (_, i) => LIVE - 1 - i),
     /** P into live row `slot`. Gives the row number for aA. Only that strip of the texture is sent again. */
@@ -58,22 +61,25 @@ export class Crowd {
     this.world = world; this.t = 0; this.turn = 0; this.grid = new Map(); this.next = []; this.near = []; this.cars = []; this.folk = [];
     this.kinds = {}; this.frames = 0; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere(new THREE.Vector3(), 1.3); this.v = {};
     this.later = []; // work that can wait until the street is there: on the start screen, or else a piece now and then
-    for (const [name, person] of Object.entries(people)) {
-      const full = person.build(0).geometry(), plain = person.build(1).geometry(), B = bake(person, full), { tex, clips } = B, mat = paint({ skin: tex }), depth = skinDepth(tex);
-      const lod = (g, shadow) => {
-        const max = Math.min(cap, person.cap || cap), mesh = new THREE.InstancedMesh(g, mat, max);
-        const A = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
-        A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        g.setAttribute('aA', A); g.setAttribute('aB', B);
-        mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = shadow; mesh.customDepthMaterial = depth; scene.add(mesh);
-        return { mesh, A: A.array, B: B.array, aA: A, aB: B, n: 0 };
-      };
-      B.used = 0; const near = lod(full, true), far = lod(plain, false), lods = [near, near, far, far]; // until their turn comes, the ones in between borrow from the one before
-      this.kinds[name] = { clips, lods, all: [near, far], bake: B, rig: measured(person), // the clips are shared, the clothes are not
-         gait: person.gait?.walk || 'walk', temper: !!person.temper, radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
-      const K = this.kinds[name], add = (i, g, shadow) => { K.all.push(lods[i] = lod(g, shadow)); }; if (!K.rig) this.later.push(() => { K.rig = rigOf(person, full); }); this.later.push(() => add(1, coarse(full, .018), true), () => add(3, coarse(plain, .05), false));
-    }
-    this.later.reverse();
+    this.cap = cap; this.scene = scene; for (const [name, person] of Object.entries(people)) this.add(name, person);
+  }
+  /** One more kind of person. Takes a while, so main.js calls it kind by kind and lets the page breathe in between. */
+  add(name, person) {
+    const cap = this.cap, scene = this.scene, full = person.build(0).geometry(), plain = person.build(1).geometry(), B = bake(person, full), { tex, clips } = B, mat = paint({ skin: tex }), depth = skinDepth(tex);
+    const lod = (g, shadow) => {
+      const max = Math.min(cap, person.cap || cap), mesh = new THREE.InstancedMesh(g, mat, max);
+      const A = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+      A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aA', A); g.setAttribute('aB', B);
+      mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = shadow; mesh.customDepthMaterial = depth; scene.add(mesh);
+      return { mesh, A: A.array, B: B.array, aA: A, aB: B, n: 0 };
+    };
+    B.used = 0; const near = lod(Q.body ? coarse(full, Q.body) : full, true), far = lod(plain, false), lods = [near, near, far, far]; // until their turn comes, the ones in between borrow from the one before
+    if (Q.body) lods[3] = lod(coarse(plain, .05), false); // a small device never holds on to the full model, so nothing is left for later
+    this.kinds[name] = { clips, lods, all: [...new Set(lods)], bake: B, rig: measured(person), // the clips are shared, the clothes are not
+       gait: person.gait?.walk || 'walk', temper: !!person.temper, radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
+    const K = this.kinds[name]; if (Q.body) { K.rig ||= B.rig; for (const l of K.all) release(l.mesh.geometry); return; }
+    const add = (i, g, shadow) => { K.all.push(lods[i] = lod(g, shadow)); }; if (!K.rig) this.later.push(() => { K.rig = rigOf(person, full); }); this.later.push(() => add(1, coarse(full, .018), true), () => add(3, coarse(plain, .05), false));
   }
   /** list: walkers with at(t, out) filling {x,y,z,yaw,clip,phase,clip2,phase2,mix}. phase is 0..1 through the clip.
    *  Optional: out.hide = true skips it this frame, out.s = size, out.lean = sideways tilt over the feet in radians (+ = to their right).
@@ -99,9 +105,9 @@ export class Crowd {
       const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;
       const m = L.mesh.instanceMatrix.array, j = i * 16, s = Math.sin(o.yaw) * o.s, q = Math.cos(o.yaw) * o.s, lc = Math.cos(o.lean), ls = Math.sin(o.lean);
       m[j] = q * lc; m[j + 1] = o.s * ls; m[j + 2] = -s * lc; m[j + 3] = 0; m[j + 4] = -q * ls; m[j + 5] = o.s * lc; m[j + 6] = s * ls; m[j + 7] = 0; m[j + 8] = s; m[j + 9] = 0; m[j + 10] = q; m[j + 11] = 0; m[j + 12] = o.x; m[j + 13] = o.y; m[j + 14] = o.z; m[j + 15] = 1;
-      this.now = m; this.nowJ = j; const two = o.clip2 && K.clips[o.clip2] || null, man = b.man ||= new Manner(w.no ?? w.h ?? b.id), far = this.world.low ? SEEN - 7 : SEEN; if (d < far + 8) man.feel(o.x, o.z, o.yaw, t); o.phase = man.time(o.clip, K.clips[o.clip], o.phase, t); if (two) o.phase2 = man.time(o.clip2, two, o.phase2, t);
+      this.now = m; this.nowJ = j; const two = o.clip2 && K.clips[o.clip2] || null, man = b.man ||= new Manner(w.no ?? w.h ?? b.id), far = SEEN; if (d < far + 8) man.feel(o.x, o.z, o.yaw, t); o.phase = man.time(o.clip, K.clips[o.clip], o.phase, t); if (two) o.phase2 = man.time(o.clip2, two, o.phase2, t);
       this.rows(A4, 0, K.clips[o.clip], o.phase, two ? o.mix : 0); if (two) this.rows(B4, 0, two, o.phase2, 0);
-      if (K.bake.used < WALK_LIVE && (d < 12 && K.rig?.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : (d < far + 8 || two && o.mix > .01 && d < 60) && this.turned(b, K, w, o, two, t, d < far ? 1 : 1 - (d - far) / 8))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
+      if (K.bake.used < WALK_LIVE && (d < NEAR && K.rig?.ok ? this.alive(w, b, o, K, two, t, dt, m, j) : (d < far + 8 || two && o.mix > .01 && d < 60) && this.turned(b, K, w, o, two, t, d < far ? 1 : 1 - (d - far) / 8))) { const r = K.bake.write(K.bake.used++, b.P); A4[0] = A4[1] = r; A4[2] = A4[3] = 0; }
       for (let k = 0; k < 4; k++) { b.a[k] = L.A[i * 4 + k] = A4[k]; b.b[k] = L.B[i * 4 + k] = B4[k]; } b.row = 0; for (let k = 0; k < 16; k++) b.m[k] = m[j + k];
     }
     for (const k in this.kinds) for (const l of this.kinds[k].all) { l.mesh.count = l.n; l.mesh.visible = l.n > 0; if (l.n) { fresh(l.mesh.instanceMatrix, l.n); fresh(l.aA, l.n); fresh(l.aB, l.n); } }
@@ -116,7 +122,7 @@ export class Crowd {
   /** The same movement, the way this one person does it (manner.js). Whoever plays with things of his own keeps his hands on them. */
   manner(w, b, o, K, two, t, P, k) { if (!K.rig) return; if (!K.rig.ok) { const c = two && o.mix > .5 ? two : K.clips[o.clip]; (K.bake.loose ||= new Loose(K.bake.bones)).live(P, K.bake.data, c, b.man, t, k); return; } b.man.live(P, K.rig, K.bake.data, K.clips[o.clip], o.clip, o.phase, two, o.clip2, o.phase2, two ? o.mix : 0, t, k, w.person.includes(':')); }
   /** Also called while the briefing plays. */
-  catchUp() { if (!this.later.length) return; const P = this.world.player, from = performance.now(); if (P && P.on && ++this.turn % 5) return; do { const job = this.later.pop(); try { job(); } catch (e) { console.error(e); } } while (this.later.length && P && !P.on && performance.now() - from < 7); }
+  catchUp() { if (!this.later.length) return; const P = this.world.player, from = performance.now(); if (P && P.on && ++this.turn % 5) return; do { const job = this.later.shift(); try { job(); } catch (e) { console.error(e); } } while (this.later.length && P && !P.on && performance.now() - from < 7); }
   rows(a, i, c, ph, mix) {
     if (c.once) { const f = Math.max(0, Math.min(1, ph)) * (c.frames - 1), k = Math.min(c.frames - 2, Math.floor(f)); a[i] = c.start + k; a[i + 1] = c.start + k + 1; a[i + 2] = f - k; a[i + 3] = mix; return; }
     const f = (ph - Math.floor(ph)) * c.frames, k = Math.floor(f) % c.frames; a[i] = c.start + k; a[i + 1] = c.start + (k + 1) % c.frames; a[i + 2] = f - Math.floor(f); a[i + 3] = mix; }

@@ -10,7 +10,7 @@ The line-up decides which one it is. Everybody may ask for a side; `deal()` in r
 | more hitmen than runners (2 v 1, 3 v 1) | **Hunt** | sees now and then where the runner is | runs, drives, hides, until a cab comes |
 | only hitmen | **Ring** | has the picture of the next one, while somebody has theirs | |
 
-Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is back in the line-up with half the money left and 5 for every point, to spend on clothes.
+Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is back in the line-up with half the money left and 5 for every point, to spend on clothes. In the line-up an arrow can be held, the arrow keys work, gloves and pistols are looked at in your own hands, and what was only tried on goes back when you start.
 
 ## In the street
 - **Street sale**: magazines, firecrackers, vest, new clothes, new picture. Also hats, glasses, gloves and pistol colours; those stay yours (`wear.js`, kept in the browser).

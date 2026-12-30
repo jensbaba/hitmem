@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { Builder, rng } from '../kit.js';
 import { groundY } from '../layout.js';
 import { Folk } from '../versus/folk.js';
+import { mine } from '../versus/wear.js';
 import { MODEL } from './models.js';
 import { STANDING } from './standing.js';
 import { GOING } from './going.js';
@@ -71,7 +72,7 @@ export class Things {
   sound(what, x, z, k = 1) { const p = this.play.player, d = Math.hypot(x - p.x, z - p.z) / k; if (d < 60) this.play.sound.thing(what, d, this.play.side(x, z)); }
   tell(s, sec = 2) { if (this.rival) this.rival.board.tell(s, sec); else this.play.tell(s, sec); }
   heat(d) { const R = this.rival; if (R && R.side === 2) R.heat = clamp(R.heat + d); }
-  earn(n) { if (this.rival) this.rival.cash += n; }
+  earn(n) { if (this.rival) this.rival.cash += n; else mine().earn(n); }
   pose(name, sec = 0) { const R = this.rival; if (R) { R.pose(name, this.t); if (sec) R.poseEnd = this.t + sec; } }
   get folk() { return this.rival ? this.rival.folk : this.town ||= new Folk(this.play.walkers); }
   pay(n) { return this.rival ? this.rival.pay(n) : true; }
@@ -114,9 +115,11 @@ export class Things {
   // ───────────── outside a match: prompt and button ─────────────
   /** { label, run } of what the hand can do, or null. */
   seek() {
-    if (!this.on || this.rival) return null; const p = this.play.player, at = (label, run, o = {}) => ({ label, run, ...o }); if (this.ride) return this.ride.toy.riding?.(this.ride, at, this.t) || at('Get off', () => this.leave()); let best = null, d0 = 9;
-    for (const k of this.kinds) for (const o of k.list) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < o.r && d < d0 && !(o.wait > this.t)) { const a = k.use(o, at, null, this.t); if (a) { best = a; d0 = d; } } } return best;
+    if (!this.on || this.rival) return null; const p = this.play.player, at = (label, run, o = {}) => ({ label, run, ...o }); if (this.ride) return Object.assign(this.ride.toy.riding?.(this.ride, at, this.t) || at('Get off', () => this.leave()), { icon: 'out' }); let best = null, d0 = 9;
+    for (const k of this.kinds) for (const o of k.list) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < o.r && d < d0 && !(o.wait > this.t)) { const a = k.use(o, at, null, this.t); if (a) { a.icon = k.type; best = a; d0 = d; } } } return best;
   }
+  /** What somebody who rides looks like to the others when there are no rivals: [out of sight, clip or '']. */
+  shown() { const o = this.ride; return [o?.hide ? 1 : 0, o?.type === 'toy' ? 'phone' : o?.type === 'music' && o.playing && !o.still ? 'dance' : '']; }
   /** Small numbers for the others, a few times a second: where the toy car is that somebody steers. */
   state() { const o = this.ride; return o?.toy.state ? [o.id, ...o.toy.state(o)] : null; }
   hears(who, a) { const o = a && this.at(a[0]); if (o?.toy?.told) o.toy.told(o, who, a); }

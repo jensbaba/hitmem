@@ -61,7 +61,7 @@ export function build(ctx) {
       };
       for (let x = Math.min(-62, westLine(st.z) - 4) - 4; x >= -88; x -= 6.5) spot(x); for (let x = Math.max(62, eastLine(st.z) + 4) + 4; x <= 92; x += 6.5) spot(x);
     }
-    const cabs = parked.filter((p) => p.key === 'taxi'); for (const i of [3, 11, 20]) if (cabs[i]) cabs[i].key = 'laxi';
+    const cabs = parked.filter((p) => p.key === 'taxi'); for (const i of [1, 3, 7, 11, 15, 20, 24]) if (cabs[i]) { const c = cabs[i], w = (i % 2 ? 1 : -1) * (.10 + .05 * hash(i, 3)); c.key = 'laxi'; c.yaw += w; c.z -= Math.sign(c.z - STREETS.reduce((a, s) => (Math.abs(s.z - c.z) < Math.abs(a - c.z) ? s.z : a), 1e9)) * .2; } // parked the way they drive: more or less
     for (let i = 0; i < parked.length; i++) { const p = parked[i], c = new Car(i + 1, p.key, null, i * 37 + 5); c.x = p.x; c.z = p.z; c.yaw = p.yaw; c.home = p; c.on = true; parked[i] = c; byId.set(c.id, c); stand(c); }
   }
   /** A parked car is part of the walls, until somebody drives off with it. */
@@ -114,10 +114,12 @@ export function build(ctx) {
     for (const h of alien) if (h !== c) { const hl = h.hl ?? 2.4, hw = h.hw ?? .95; if (Math.abs(h.z - z) < c.hl + hl + 1 && touch(x, z, yaw, c.hl + .10, c.hw + .10, h.x, h.z, h.yaw, hl, hw)) return true; }
     const s = Math.sin(yaw), k = Math.cos(yaw); for (const w of folk) { const dx = w.x - x, dz = w.z - z; if (Math.abs(dx) + Math.abs(dz) < c.hl + 2 && Math.abs(dx * s + dz * k) < c.hl + .34 && Math.abs(dx * k - dz * s) < c.hw + .30) return true; } return false;
   };
-  function toot(c, t, how, clip) { if (t < c.honkAt) return; c.horns++; c.hornFrom = t; c.hornTill = t + how; c.honkAt = t + how + (c.c.wild ? 1.6 : 3.2) + hash(c.seed, c.horns) * 5; if (clip) { c.actClip = clip; c.actT = t; } }
+  function toot(c, t, how, clip) { if (t < c.honkAt) return; c.horns++; c.hornFrom = t; c.hornTill = t + how; c.honkAt = t + how + (c.c.wild ? .7 + hash(c.seed, c.horns) * 1.8 : 3.2 + hash(c.seed, c.horns) * 5); if (clip) { c.actClip = clip; c.actT = t; } }
   const TEMPER = [['seatPalm', 'seatWave', 'seatHonk'], ['seatHonk', 'seatPalm', 'seatFist', 'seatLeanOut'], ['seatFist', 'seatLeanOut', 'seatHonk', 'seatPalm']];
 
   // ───────────────────────── what they make of you ─────────────────────────
+  const heard = []; // Laxis that started to honk since somebody last listened, each with how long
+  let lastLoud = -9;
   const asks = [], rogues = []; // cars that want into the lane beside them; cars one of the party drives
   const act1 = (c, t, clip, then = null) => { if (!clip || c.actClip && t < c.actT + .9) { if (clip && !c.then) { c.then = clip; c.thenT = t + 1.1; } return; } c.actClip = clip; c.actT = t; c.then = then; c.thenT = t + (clip === 'seatFlinch' ? .95 : 1.7); };
   // [mild, middling, hot]: first the fright, then the opinion
@@ -138,7 +140,7 @@ export function build(ctx) {
       const dx = r.x - c.x, dz = r.z - c.z; if (Math.abs(dz) > 26 || Math.abs(dx) > 9) continue; const s = Math.sin(r.yaw), k = Math.cos(r.yaw), vx = s * r.v, vz = k * r.v, gx = Math.abs(dx) - c.hw - r.hw * Math.abs(k) - r.hl * Math.abs(s), gz = Math.abs(dz) - c.hl - r.hl * Math.abs(k) - r.hw * Math.abs(s), rel = Math.hypot(vx, vz - c.vv); near = Math.min(near, gz < 14 ? gx : 9); let e = null;
       if (gx < .16 && gz < .16 && rel > 1.2) e = 'hit'; else if (vz < -2.5 && dz > 0 && gz < 20 && gx < .6) e = 'head'; else if (dz > 0 && gz < Math.max(4, c.vv * 1.1) && gx < .3 && c.near0 >= .3 && c.vv > 1.5) e = 'cut'; else if (who === r && r.dec > 4 && c.vv > 2.4 && g < c.vv * 1.4 + 1) e = 'brake'; else if (gx < .5 && gz < 0 && (rel > 5 || Math.abs(vx) > 1.6 && vx * dx < 0) && c.vv > .5) e = 'near';
       if (e && (t > c.evAt + 4.5 || WEIGHT[e] > (c.evW || 0) + .15 && t > c.evAt + .5)) react(c, e, r, t, dx);
-    } c.near0 = near; if (t < c.tail && who && who.claimed && g < 7 && c.vv > 1 && t > c.flashTill + 1.3) c.flashTill = t + .55; // a hint in your mirror
+    } c.near0 = near; if ((t < c.tail || c.c.wild) && who && who.claimed && g < 7 && c.vv > 1 && t > c.flashTill + 1.3) c.flashTill = t + .55; // a hint in your mirror
   }
   /** A way round whatever stands there: the lane beside, or as much of the road as there is. Some leave you room and a blinker, some come past slowly with a look, some with the horn. */
   function way(c, who, what, t, held, g) {
@@ -156,7 +158,7 @@ export function build(ctx) {
     const dir = c.rv < -.02 ? -1 : 1, vr = Math.abs(c.rv), C = c.c, isOdd = c.odd; const over = c.offU < 1; let g = over ? look(c, clamp(c.rx + c.offT, -5.6, 4.6), c.z, 0, dir) : look(c, c.x, c.z, c.yaw, dir), who = hitBy, what = hitWhat, hv = hitV;
     const rl = c.z + c.hl < lineZ(c.b) + 1.2 ? lineZ(c.b) : lineZ(c.b + 1), rt = t - Math.floor(t / CYCLE) * CYCLE, red = rt > 21 && c.z + c.hl < rl + 1 && c.z + c.hl > rl - 70; // nobody hurries you at a red light
     const wait = C.wild ? 1 : .9 + C.calm * 2.7 - c.mood * .7, creep = C.calm < .6 && what === 2 && hv < .5 ? Math.min(2, Math.floor(c.blocked / 1.1)) * .45 : 0; // the impatient roll up a little, and a little more
-    let stop = what === 1 ? (C.wild ? 1.0 : 2.9 + C.calm * .6) : what === 2 ? (C.wild ? 4.2 : hv > 1.5 ? (t < c.tail ? 1.7 : 3.2) : 4.7) - creep : .75; // room enough to steer round it; a Laxi would rather breathe on your knees
+    let stop = what === 1 ? (C.wild ? 1.2 - .2 * Math.min(3, Math.floor(c.blocked / .9)) : 2.9 + C.calm * .6) : what === 2 ? (C.wild ? (hv > 1.5 ? 1.2 : 4.2) : hv > 1.5 ? (t < c.tail ? 1.7 : 3.2) : 4.7) - creep : .75; // room enough to steer round it; a Laxi breathes on your knees, and comes a little closer every time it has honked
     const front = c.z + c.hl, L = lineZ(c.b), real = t - Math.floor(t / CYCLE) * CYCLE; if (c.lag > .6 && front < L + 1.2 && front > L - 30 && real > 20.5 && L - front < g) { g = Math.max(0, L - front); who = null; what = 4; hv = 0; stop = .2; } // too late for this light: wait for the next
     for (const h of asks) if (h !== c && what !== 2 && C.calm > .3 && !C.wild && Math.abs(c.x - h.askX) < 1.6 && h.z > c.z + 1) { const d = h.z - h.hl - 1.3 - front; if (d > -1.6 && d < g && d < 16) { g = Math.max(0, d); who = null; what = 5; hv = d > .3 ? Math.max(0, h.vv) : Math.max(0, h.vv - .7); stop = 0; if (c.nice < t) { c.nice = t + 14; c.flashTill = t + .5; if (C.calm > .5) act1(c, t, 'seatGo'); } } } // somebody ahead has to get round something: let them in
     let most = Math.sqrt(2 * 4.4 * Math.max(0, g - stop) + hv * hv); if (t < c.waitTill) most = 0; if (t < c.tap) most = Math.min(most, Math.max(1.4, vr * .4));
@@ -188,7 +190,7 @@ export function build(ctx) {
     if (c.offT === 0 && c.offU >= 1 && !back && (what === 1 || what === 2) && Math.abs(c.yaw) < .05 && t > c.waitTill && !red && (held && hv < 1.6 && c.blocked > wait || c.slow > wait * .8 + .4)) { // round it, then
       const need = (what === 1 ? 2.2 : 3.3) + (c.key === 'bus' ? 1.6 : 0); if (g < need && held && c.backs < 3) { c.backs++; c.backTill = t + 2.6; } else if (t > (c.tryAt || 0) || t < c.tryAt - 9) { c.tryAt = t + .35; way(c, who, what, t, held, g); }
     } else if (c.offT !== 0 && c.offU >= 1) {
-      const to = c.rx, p = c.pass, sharp = p && !p.kind && p.car; if (c.vv > .8 && strip(c, to, c.z - c.hl - (sharp ? 1.5 : 2.6), c.z + c.hl + 9, true)) { c.off0 = c.off; c.offT = 0; c.offU = 0; c.offD = Math.max(sharp ? 7 : 9, c.vv * (sharp ? 1.3 : 1.9)); c.sig = sharp ? 0 : Math.sign(c.rx - c.x); if (sharp && !p.hot && hash(c.seed, c.horns, 23) < .6) c.tap = t + 1.7; c.pass = null; c.backs = 0; } // right in front of your bumper, and a touch of the brake
+      const to = c.rx, p = c.pass, sharp = p && !p.kind && p.car; if (c.vv > .8 && strip(c, to, c.z - c.hl - (sharp ? 1.5 : 2.6), c.z + c.hl + 9, true)) { c.off0 = c.off; c.offT = 0; c.offU = 0; c.offD = Math.max(sharp ? 7 : 9, c.vv * (sharp ? 1.3 : 1.9)); c.sig = sharp ? 0 : Math.sign(c.rx - c.x); if (sharp && (C.wild || !p.hot && hash(c.seed, c.horns, 23) < .6)) { c.tap = t + 1.7; if (C.wild) act1(c, t, 'seatWave'); } c.pass = null; c.backs = 0; } // right in front of your bumper, and a touch of the brake
     } if (c.offU >= 1 && t > c.ask + .3) c.sig = 0;
     const p = c.pass; if (p && !p.seen && p.who.z - c.z < c.hl * .5 + 1) { p.seen = true; c.eyeOn = p.who; c.eyeTill = t + (p.kind ? 1.1 : 2.8); const left = p.who.x > c.x; if (p.hot) { toot(c, Math.max(t, c.honkAt), .7, left ? 'seatFist' : 'seatPalm'); } else act1(c, t, p.kind ? (hash(c.seed, c.horns, 25) < .35 ? 'seatThanks' : null) : 'seatGlare'); }
     // Hopelessly late and nobody looks: be where one should be
@@ -210,6 +212,7 @@ export function build(ctx) {
     }
     const D = c.doors; if (own || c.loose || !R) { D[0] += (d0 - D[0]) * k(12); D[1] += (0 - D[1]) * k(6); D[2] += (0 - D[2]) * k(6); if (D[0] < .003) D[0] = 0; if (D[1] < .003) D[1] = 0; if (D[2] < .003) D[2] = 0; } else { D[0] = d0; D[1] = d1; D[2] = d2; }
     c.win = clamp(c.win + clamp(open - c.win, -dt * .45, dt * 1.25)); c.fold = clamp(c.fold + (c.bits & F.FOLD && !own && !c.loose ? dt * 2.2 : -dt * 1.6));
+    if (c.c?.wild && !own && c.on && !c.loose && c.dist < 60) { const h = t < c.hornTill || !!(c.bits & F.FLASH); if (h && !c.loud && (t > (c.loudAt || 0) || t < c.loudAt - 9) && (t > lastLoud + .8 || t < lastLoud)) { c.loudAt = t + 2.2; lastLoud = t; if (heard.length < 12) heard.push(c, t < c.hornTill ? 1 : .35); } c.loud = h; } // everybody flashes; a Laxi you hear as well
     c.horn = own ? c.pose.horn : t < c.hornTill; c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; c.pv = v;
   }
 
@@ -219,7 +222,7 @@ export function build(ctx) {
   const put = (m, X) => { if (m && m.count < m.instanceMatrix.count) X.toArray(m.instanceMatrix.array, m.count++ * 16); };
   const local = (x, y, z, rx, ry, rz) => { T1.makeRotationFromEuler(E.set(rx, ry, rz)); T1.elements[12] = x; T1.elements[13] = y; T1.elements[14] = z; return T1; };
   function lamp(c, far, t) {
-    const b = c.loose || c.parked ? 0 : c.bits, on = (t * 1.35 + (c.seed % 97) * .37) % 1 < .55, haz = b & F.HAZARD || t < c.waitTill && !c.claimed; let brake = c.brake, left = on && (b & F.LEFT || haz || c.sig > 0), right = on && (b & F.RIGHT || haz || c.sig < 0), back = c.claimed ? c.v < -.2 : b & F.REVERSE || c.v < -.2 && t < c.backTill, flash = b & F.FLASH || c.horn || t < c.flashTill && ((c.flashTill - t) * 3.4) % 1 > .45;
+    const b = c.loose || c.parked ? 0 : c.bits, on = (t * 1.35 + (c.seed % 97) * .37) % 1 < .55, haz = b & F.HAZARD || (t < c.waitTill || c.c?.wild && t < c.tap) && !c.claimed; let brake = c.brake, left = on && (b & F.LEFT || haz || c.sig > 0), right = on && (b & F.RIGHT || haz || c.sig < 0), back = c.claimed ? c.v < -.2 : b & F.REVERSE || c.v < -.2 && t < c.backTill, flash = b & F.FLASH || c.horn || t < c.flashTill && ((c.flashTill - t) * 3.4) % 1 > .45;
     if (c.claimed) { left = right = false; flash = c.horn; } else if (c.horn && !(((t - c.hornFrom) / .42) % 1 < .62)) flash = false; if (!brake && !left && !right && !back && !flash) return;
     for (const l of c.S.lamps) {
       const n = l[0], rear = n === 'brake' || n === 'turn' || n === 'reverse'; if (n === 'brake' ? !brake : n === 'reverse' ? !back : n === 'flash' ? !flash : !left && !right) continue; const C = LAMP[n];
@@ -355,6 +358,8 @@ export function build(ctx) {
   const find = (id) => { let c = byId.get(id); if (c) return c; const d = Number.isInteger(id) ? carById(id) : null; if (!d) return null; c = new Car(d.id, d.key, d, d.seed); byId.set(c.id, c); act.push(c); return c; }; // a friend drives one that has long left this screen's street
   ctx.traffic = {
     cars, nearest: near,
+    /** Every Laxi that began to honk since the last call: hear(x, z, how long 0..1). */
+    honks(hear) { for (let i = 0; i < heard.length; i += 2) hear(heard[i].x, heard[i].z, heard[i + 1]); heard.length = 0; },
     claim(id) {
       const c = find(id); if (!c || c.claimed || c.kind === 'bus') return null; const moving = c.moves && !c.loose && c.on && c.near; let back = null; if (moving) back = backSeat(c); lift(c);
       if (moving) { try { oust(c, c.c.who, 1, now); oust(c, back, -1, now); } catch (e) { console.error(e); } } c.claimed = true; c.loose = false; c.on = true; c.lag = c.off = c.offT = 0; c.offU = 1; c.parked = false; c.y = groundY(c.x, c.z); c.pose.x = undefined; if (!cars.includes(c)) cars.push(c); return c;
@@ -377,7 +382,7 @@ export function build(ctx) {
     if (frames < 2) { frames++; return; } const cam = camera.position, n = Math.floor(t / CYCLE); if (Math.abs(t - now) > 2) { for (const s of shows) { s.w.inCar = false; if (s.fn && s.w.over === s.fn) s.w.over = null; } shows.length = 0; for (const c of act) { if (c.R) for (const T of c.R.tracks) T.show = undefined; c.lag = 0; c.away = false; c.honkAt = 0; c.hornTill = c.evAt = c.eyeTill = c.flashTill = c.waitTill = c.tail = c.tap = c.ask = c.backTill = c.jTill = -9; c.actT = -99; c.then = c.pass = c.held = null; c.nice = c.sig = c.jx = c.jv = c.jt = 0; c.fresh = true; } } now = t; dt = clamp(dt, 0, .1);
     if (n !== cycle) { muster(n); ready = false; }
     // Plan ahead: everything that is missing now, a few milliseconds a frame; what the next light brings, in between.
-    if (!ready) { const t0 = performance.now(); while (!(ready = !prepare(n)) && performance.now() - t0 < 9); } else if (++turn % 5 === 0) prepare(n + 1);
+    if (!ready) { const t0 = performance.now(); while (!(ready = !prepare(n)) && performance.now() - t0 < 9); } else if (++turn % 5 === 0) prepare(n + 1, 3);
     pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
 
     folk.length = alien.length = odd.length = 0; const P = ctx.player;

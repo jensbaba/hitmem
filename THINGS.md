@@ -4,8 +4,8 @@
 | Thing | What happens |
 |---|---|
 | **Fruit stall** | tip it over: 60 pieces roll over the pavement and off the kerb, and whoever runs through them slips |
-| **Three cups** | follow the pea and choose: it costs 10 and pays 25. Alone, the dealer points to where the target went |
-| **Dog** | takes up the trail of whoever passed and runs it, sniffing, to its end. A runner who feeds it buys half a minute |
+| **Three cups** | follow the pea and choose: it costs 10 and pays 25, outside Against it is free and pays 10. Alone, the dealer points to where the target went |
+| **Dog** | takes up the trail of whoever passed and runs it, sniffing, to its end; outside Against he smells the target from 170 m and runs the first 95 m. A runner who feeds it buys half a minute |
 | **Column** | a hitman puts up the picture. Passers by point at whoever looks like it. The runner tears it off |
 | **Seed** | throw it and pigeons come down. They fly up at whoever runs or draws, for everybody to see |
 | **Umbrellas** | now and then it rains and most people open one. A runner without one stands out |

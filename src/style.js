@@ -7,6 +7,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BUILDINGS, STREETS } from './layout.js';
+import { Q } from './quality.js';
+
+const LITE = Q.low; // phones and tablets: the same light, worked out more cheaply
 
 // The only colours allowed. Mix or shade these; never bring in a new hue.
 export const PAL = {
@@ -47,6 +50,18 @@ for (const b of Object.values(BUILDINGS)) {
 }
 const NL = NEON.length;
 
+// For small devices the light of all signs is worked out beforehand on a map of the square: once near the ground, once higher up the walls.
+const GLOW = { x: -100, z: -240, w: 200, l: 480, nx: 48, nz: 112, y: [2, 18] };
+function glowMap() {
+  const { nx, nz } = GLOW, d = new Uint16Array(nx * 2 * nz * 4), half = THREE.DataUtils.toHalfFloat;
+  for (let k = 0; k < 2; k++) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = GLOW.x + (i + .5) / nx * GLOW.w, z = GLOW.z + (j + .5) / nz * GLOW.l; let r = 0, g = 0, b = 0;
+    for (const [p, c] of NEON) { const q = .62 / (1 + ((p.x - x) ** 2 + (p.y - GLOW.y[k]) ** 2 + (p.z - z) ** 2) / 320); r += c.x * q; g += c.y * q; b += c.z * q; }
+    const o = (j * nx * 2 + k * nx + i) * 4; d[o] = half(r); d[o + 1] = half(g); d[o + 2] = half(b); d[o + 3] = half(1);
+  }
+  const t = new THREE.DataTexture(d, nx * 2, nz, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
 export const U = {
   uNeonP: { value: NEON.map((n) => n[0]) }, uNeonC: { value: NEON.map((n) => n[1]) },
   uTime: { value: 0 },
@@ -55,6 +70,7 @@ export const U = {
   // Sunlit slots of air, one per cross street, as [min,max] along z (sheared to the sun's heading).
   uSlabs: { value: STREETS.map((s) => new THREE.Vector2(s.z - s.half - 0.5, s.z + s.half - 5.3)) },
 };
+if (LITE) U.uGlow = { value: glowMap() };
 const NS = STREETS.length;
 
 // Shared GLSL. Any custom ShaderMaterial must include this, spread U into its uniforms, and finish
@@ -77,11 +93,11 @@ vec3 skyColor(vec3 d){
   c=mix(c,vec3(.050,.125,.300),smoothstep(.20,.95,h));
   return c + vec3(1.,.62,.36)*(pow(mu,5.)*.10+pow(mu,40.)*.30); }
 float shafts(vec3 rd, float d, float mu){
-  float D=min(d,280.), uo=uCam.z+uCam.x*${SHEAR.toFixed(5)}, ud=rd.z+rd.x*${SHEAR.toFixed(5)}, s=0.;
+${LITE ? '  return (1.-exp(-min(d,280.)*.0032))*(.55+2.2*mu*mu*mu*mu)*.55; }' : `  float D=min(d,280.), uo=uCam.z+uCam.x*${SHEAR.toFixed(5)}, ud=rd.z+rd.x*${SHEAR.toFixed(5)}, s=0.;
   ud = abs(ud)<1e-4 ? 1e-4 : ud;
   for(int i=0;i<${NS};i++){ float a=(uSlabs[i].x-uo)/ud, b=(uSlabs[i].y-uo)/ud;
     float t0=max(min(a,b),0.), t1=min(max(a,b),D); s+=max(t1-t0,0.)*exp(-t0*.005); }
-  return 1.-exp(-s*.010*(.55+2.2*pow(mu,4.))); }
+  return 1.-exp(-s*.010*(.55+2.2*pow(mu,4.))); }`}
 vec3 aerial(vec3 c, vec3 wp){
   vec3 rd=wp-uCam; float d=max(length(rd),.001); rd/=d; float mu=max(dot(rd,uSunDir),0.);
   float low=exp(-max(min(wp.y,uCam.y+60.),0.)*.006);
@@ -96,7 +112,7 @@ uniform highp sampler2D uBones; attribute vec4 aSkin; attribute vec4 aSkin2; att
 // Four rows of the animation lie side by side in one row of the texture, so a rig can have four times as many as a texture is high.
 mat4 pBone(float b,float row){ int r=int(row+.5), x=int(b+.5)*3+(r%4)*(textureSize(uBones,0).x/4), y=r/4;
   return transpose(mat4(texelFetch(uBones,ivec2(x,y),0),texelFetch(uBones,ivec2(x+1,y),0),texelFetch(uBones,ivec2(x+2,y),0),vec4(0.,0.,0.,1.))); }
-mat4 pPose(float b,vec4 a){ return pBone(b,a.x)*(1.-a.z)+pBone(b,a.y)*a.z; }
+mat4 pPose(float b,vec4 a){ if(a.z<.002) return pBone(b,a.x); return pBone(b,a.x)*(1.-a.z)+pBone(b,a.y)*a.z; }
 mat4 pClip(vec4 a){ mat4 m=pPose(aSkin.x,a)*aSkin.z; if(aSkin.w>.001) m+=pPose(aSkin.y,a)*aSkin.w; if(aSkin2.x>.001) m+=pPose(aSkin2.z,a)*aSkin2.x; if(aSkin2.y>.001) m+=pPose(aSkin2.w,a)*aSkin2.y; return m; }
 mat4 pSkin(){ mat4 m=pClip(aA); if(aA.w>.001) m=m*(1.-aA.w)+pClip(aB)*aA.w; return m; }
 #endif
@@ -146,7 +162,11 @@ vPp = vWp; vPn = vWn; vStill = 1.;
 varying vec2 vFx; varying vec3 vWp; varying vec3 vPp; varying vec3 vWn; varying vec3 vPn; varying float vStill;
 uniform vec3 uNeonP[${NL}]; uniform vec3 uNeonC[${NL}];
 ${GLSL_COMMON}
-// Light from the signs on a surface, and the long streaks they leave on damp ground.
+${LITE ? `uniform sampler2D uGlow;
+vec3 glowAt(vec3 p){ vec2 q=clamp((p.xz-vec2(${GLOW.x}.,${GLOW.z}.))/vec2(${GLOW.w}.,${GLOW.l}.),vec2(${(.5 / GLOW.nx).toFixed(5)}),vec2(${(1 - .5 / GLOW.nx).toFixed(5)})); q.x*=.5;
+  float h=clamp((p.y-${GLOW.y[0]}.)/${GLOW.y[1] - GLOW.y[0]}.,0.,1.), up=max(p.y-${GLOW.y[1]}.,0.); return mix(texture2D(uGlow,q).rgb,texture2D(uGlow,q+vec2(.5,0.)).rgb,h)/(1.+up*up*.0031); }
+void neon(vec3 p, vec3 n, vec3 R, float shiny, out vec3 fall, out vec3 back, out vec3 streak){
+  fall=glowAt(p); back=fall*.5; streak=shiny<.004?vec3(0.):glowAt(p+vec3(R.x,max(R.y,0.),R.z)*13.)*.6; }` : `// Light from the signs on a surface, and the long streaks they leave on damp ground.
 void neon(vec3 p, vec3 n, vec3 R, float shiny, out vec3 fall, out vec3 back, out vec3 streak){
   fall=vec3(0.); back=vec3(0.); streak=vec3(0.); vec2 rh=R.xz/max(length(R.xz),.05);
   for(int i=0;i<${NL};i++){
@@ -156,7 +176,7 @@ void neon(vec3 p, vec3 n, vec3 R, float shiny, out vec3 fall, out vec3 back, out
     float side=max(dot(rh,L.xz/max(length(L.xz),.05)),0.), dy=(R.y-L.y)*2.4;
     streak+=c*pow(side,70.)*exp(-dy*dy);
   }
-}`)
+}`}`)
       .replace('#include <lights_lambert_pars_fragment>', `
 varying vec3 vViewPosition; float gSun = 1.;
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
@@ -168,22 +188,22 @@ vec3 wn = normalize(vWn);
 wn *= faceDirection;
 #endif
 vec3 V = normalize(uCam-vWp); float dist = length(uCam-vWp);
-float br = brush(vPp,vPn)*(1.-smoothstep(20.,90.,dist));
+float br = ${LITE ? '0.' : 'brush(vPp,vPn)*(1.-smoothstep(20.,90.,dist))'};
 float lit = smoothstep(-.05,.85,dot(wn,uSunDir))*gSun;
 // Thin clouds pass: the sun on the street comes and goes, over a minute or so.
-if(lit>.01){ vec2 cq=(vWp.xz-uSunDir.xz*(vWp.y/uSunDir.y))*.0075+vec2(uTime*.016,-uTime*.007); lit*=mix(.55,1.,smoothstep(.30,.62,pNoise(cq)*.72+pNoise(cq*2.7+5.)*.28)); }
+${LITE ? 'lit*=.94;' : `if(lit>.01){ vec2 cq=(vWp.xz-uSunDir.xz*(vWp.y/uSunDir.y))*.0075+vec2(uTime*.016,-uTime*.007); lit*=mix(.55,1.,smoothstep(.30,.62,pNoise(cq)*.72+pNoise(cq*2.7+5.)*.28)); }`}
 vec3 alb = material.diffuseColor*(1.+br*.07);
 // Pale paint stays paint: whatever is nearly white gives back less than it could, so nothing in the street is as bright as the sky.
 float pale = dot(alb,vec3(.2126,.7152,.0722)); alb *= 1.-(.42+.24*step(.9,wn.y)*vStill)*smoothstep(.26,.95,pale);
 float wallish = 1.-step(.7,abs(wn.y));
-// Fine brick courses on warm masonry, close enough to read as brick.
+${Q.tiny ? '' : `// Fine brick courses on warm masonry, close enough to read as brick.
 float warm = vStill*wallish*smoothstep(.05,.13,alb.r-alb.b)*(1.-smoothstep(.42,.60,alb.b))*step(vFx.x+vFx.y,.01)*smoothstep(5.5,7.,vWp.y)*(1.-smoothstep(22.,60.,dist));
 if(warm>.01){
   vec2 bq=vec2(abs(wn.x)>abs(wn.z)?vWp.z:vWp.x,vWp.y)/vec2(.46,.16); bq.x+=mod(floor(bq.y),2.)*.5;
   vec2 bw=fwidth(bq), bf=abs(fract(bq)-.5); float bk=pHash(mod(floor(bq),512.)+3.1), fine=1.-smoothstep(.25,.6,max(bw.x,bw.y));
   float joint=max(smoothstep(.46-bw.x,.48+bw.x,bf.x),smoothstep(.40-bw.y,.44+bw.y,bf.y));
   alb*=1.+warm*fine*((bk-.5)*.16-joint*.20);
-}
+}`}
 float up = wn.y*.5+.5;
 vec3 amb = mix(vec3(.175,.150,.142),vec3(.250,.318,.420),up);
 amb += vec3(.10,.070,.045)*max(-dot(wn.xz,normalize(uSunDir.xz)),0.); // what the sunny side sends back
@@ -197,7 +217,7 @@ vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*vec3(1.14,.93,.68)*lit
 outgoingLight += (alb*.7+.03)*nBack*smoothstep(.45,.95,1.-max(dot(V,wn),0.))*1.5;
 #endif
 if(ground>.01){
-  float damp=smoothstep(.34,.72,pNoise(vWp.xz*.16)*.7+pNoise(vWp.xz*.63+9.)*.3), fg=.10+.90*pow(1.-max(dot(V,wn),0.),4.);
+  float damp=smoothstep(.34,.72,pNoise(vWp.xz*.16)${LITE ? '' : '*.7+pNoise(vWp.xz*.63+9.)*.3'}), fg=.10+.90*pow(1.-max(dot(V,wn),0.),4.);
   outgoingLight*=1.-ground*damp*.16;
   outgoingLight+=ground*mix(.16,1.,damp)*fg*(nStreak*.75+skyColor(vec3(R.x,max(R.y,.02),R.z))*.16);
 }
@@ -256,7 +276,7 @@ export function makeSun(scene, low) {
     l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.radius = 1.6;
     scene.add(l, l.target); return l;
   };
-  const city = mk(low ? 2048 : 4096), near = mk(low ? 1024 : 2048);
+  const city = mk(Q.city), near = mk(Q.near); let beat = 0; if (Q.tiny) near.shadow.autoUpdate = false;
   const aim = (l, x, y, z, w, up, down, back, far, nb) => {
     l.target.position.set(x, y, z); l.position.set(x, y, z).addScaledVector(SUN_DIR, back);
     const c = l.shadow.camera; c.left = -w; c.right = w; c.top = up; c.bottom = -down; c.near = 1; c.far = far;
@@ -265,9 +285,10 @@ export function makeSun(scene, low) {
   };
   aim(city, 0, 60, 20, 330, 270, 215, 420, 900, 0.35);
   city.shadow.autoUpdate = false; city.shadow.needsUpdate = true;
-  const W = low ? 26 : 34, step = (W * 2) / (low ? 1024 : 2048), R = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), T = SUN_DIR.clone().cross(R);
+  const W = Q.tiny ? 17 : low ? 26 : 34, step = (W * 2) / Q.near, R = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), T = SUN_DIR.clone().cross(R);
   return {
     follow(x, z) {
+      if (Q.tiny) { if (beat++ % 2) return; near.shadow.needsUpdate = true; } // every other picture
       // It moves in whole texels of its own, so the edges of a shadow do not crawl when you walk.
       const a = Math.round((x * R.x + z * R.z) / step / 16) * step * 16, b = Math.round((x * T.x + z * T.z) / step / 16) * step * 16, d = -(a * R.y + b * T.y) / SUN_DIR.y;
       aim(near, a * R.x + b * T.x + d * SUN_DIR.x, a * R.y + b * T.y + d * SUN_DIR.y, a * R.z + b * T.z + d * SUN_DIR.z, W, W, W, 90, 180, 0.02); near.shadow.bias = -0.00012; near.shadow.radius = .8;
@@ -277,7 +298,9 @@ export function makeSun(scene, low) {
 
 // Camera finish: soft contact shadows, a clean bloom round the neon, cool blacks, warm whites, fine moving grain.
 export function makePost(renderer, scene, camera, low) {
-  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+  // Without the contact shade nobody reads the depth again, and a small device draws in half the bytes a dot where it can.
+  const light = low && renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType };
+  const rt = new THREE.WebGLRenderTarget(4, 4, { ...light, samples: low ? 2 : 4, ...(low ? {} : { depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }) });
   const composer = new EffectComposer(renderer, rt); { const flat = composer.renderTarget1; flat.samples = 0; flat.depthBuffer = false; flat.depthTexture?.dispose(); flat.depthTexture = null; } // the city is drawn into the second one; the first only ever holds a finished picture
   composer.addPass(new RenderPass(scene, camera));
   // Contact shade. 1/depth is linear across any flat surface, so wherever the average of two opposite neighbours is nearer
@@ -291,24 +314,24 @@ void main(){
   vec4 c=texture2D(tDiffuse,vUv); float a=iz(vUv), z=1./a, far=1.-smoothstep(25.,60.,z);
   if(far>.001){
     float o=0.;
-    for(int r=0;r<${low ? 1 : 2};r++){
+    for(int r=0;r<2;r++){
       float W=r==0?.16:.45; vec2 s=min(uProj*W*a,vec2(.07));
-      for(int i=0;i<${low ? 4 : 6};i++){
-        float t=(float(i)+float(r)*.5)*${(Math.PI / (low ? 4 : 6)).toFixed(5)}; vec2 k=vec2(cos(t),sin(t))*s;
+      for(int i=0;i<6;i++){
+        float t=(float(i)+float(r)*.5)*${(Math.PI / 6).toFixed(5)}; vec2 k=vec2(cos(t),sin(t))*s;
         float dz=z*((iz(vUv+k)+iz(vUv-k))*.5/a-1.);
         o+=clamp(dz/W*2.2-.05,0.,1.)*(1.-smoothstep(W*.35,W*.75,dz)); // nearer than that is an object in front, not a corner
       }
     }
-    c.rgb*=mix(vec3(1.),vec3(.20,.20,.28),min(o*${low ? '.25' : '.0834'}*1.1,1.)*far*.5);
+    c.rgb*=mix(vec3(1.),vec3(.20,.20,.28),min(o*.0834*1.1,1.)*far*.5);
   }
   gl_FragColor=c; }`,
   });
   const shadeRender = shade.render.bind(shade);
   shade.render = (r, write, read, dt, mask) => { const e = camera.projectionMatrix.elements; shade.uniforms.uProj.value.set(e[0] * .5, e[5] * .5); shade.uniforms.tDepth.value = read.depthTexture; shadeRender(r, write, read, dt, mask); };
-  composer.addPass(shade);
+  if (!low) composer.addPass(shade);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.17, 0.60, 0.95);
   [[1, .97, .95], [1, .93, .92], [1, .87, .90], [.96, .80, .92], [.90, .74, .95]].forEach((c, i) => bloom.bloomTintColors[i].set(...c));
-  composer.addPass(bloom);
+  if (low) { const full = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => full(w / 2, h / 2); } if (!Q.tiny) composer.addPass(bloom); else bloom.dispose();
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -327,6 +350,7 @@ void main(){
   c+=(h(floor(vUv*uRes)+uT)-.5)*.014;
   gl_FragColor=vec4(c,1.); }`,
   });
+  if (low) grade.needsSwap = false; // the buffers change places with every pass that swaps: an odd number would draw every other picture into the one without depth
   composer.addPass(grade);
   return {
     composer, share: 1, w: 4, h: 4, pr: 1,

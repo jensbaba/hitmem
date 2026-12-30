@@ -56,10 +56,12 @@ export function platoon(p) {
       at += S.len + .95 + r() * 1.5 + (r() < .12 ? 1.8 : 0);
     }
   }
-  if (hash(p >> 1, 5) < .5 === ((p & 1) === 0)) { // one Laxi in every two platoons: never more than three in sight
-    const T = cars.filter((c) => c.key === 'taxi'), c = T[Math.floor(hash(p, 6) * T.length)]; if (c) Object.assign(c, { key: 'laxi', kind: 'laxi', wild: 1, pace: 7.4, pull: 3.1, brake: 3.1, tau: .22, gap: .62, lag: .04, wait: .7, wide: .62, polite: false, open: true, calm: 0 });
+  for (let k = 0; k < (hash(p, 5) < .45 ? 2 : 1); k++) { // a Laxi in every platoon, and in nearly half of them a colleague: there is always one in sight
+    const T = cars.filter((c) => c.key === 'taxi'), c = T[Math.floor(hash(p, 6, k) * T.length)]; if (c && T.length > 1) Object.assign(c, { key: 'laxi', kind: 'laxi', wild: 1, pace: 8, pull: 3.4, brake: 3.3, tau: .18, gap: .52, lag: .04, wait: .5, wide: .58, polite: false, open: true, calm: 0 });
   }
-  P = { p, cars, laxi: cars.find((c) => c.wild) || null }; if (platoons.size > 60) platoons.delete(platoons.keys().next().value); platoons.set(p, P); return P;
+  // Somebody who drives like that needs room to do it in: a lane that is packed to the end loses its last car.
+  if (cars.some((c) => c.wild)) { for (let l = 0; l < 3; l++) { const L = cars.filter((c) => c.lane === l), z = L[L.length - 1]; if (L.length > 2 && -z.z0 + z.hl > 36 && !z.wild) cars.splice(cars.indexOf(z), 1); } cars.forEach((c, i) => { c.i = i; c.id = 100 + p * 32 + i; }); }
+  P = { p, cars, laxis: cars.filter((c) => c.wild) }; if (platoons.size > 60) platoons.delete(platoons.keys().next().value); platoons.set(p, P); return P;
 }
 /** The car with this number, or null. */
 export const carById = (id) => { if (!(id >= 100)) return null; const k = id - 100, P = platoon(Math.floor(k / 32)); return P.cars[k % 32] || null; };
@@ -73,9 +75,9 @@ export function kerbFree(side, z) {
 
 class Sim {
   constructor(P, b, n, start, level, dice) {
-    this.P = P; this.b = b; this.n = n; this.level = level; this.L = lineZ(b); this.M = lineZ(b + 1); this.D = this.M - this.L; this.prev = lineZ(b - 1); this.t0 = n * CYCLE; this.r = rng(31007 + P.p * 101 + b * 7 + dice * 3); this.acts = []; this.doors = []; this.tracks = []; this.eyes = []; this.evs = []; this.ext = []; this.nExt = 0; this.bad = null; this.mood = null; this.fares = 0; this.arms = [];
+    this.P = P; this.b = b; this.n = n; this.level = level; this.L = lineZ(b); this.M = lineZ(b + 1); this.D = this.M - this.L; this.prev = lineZ(b - 1); this.t0 = n * CYCLE; this.r = rng(31007 + P.p * 101 + b * 7 + dice * 3); this.acts = []; this.doors = []; this.tracks = []; this.eyes = []; this.evs = []; this.ext = []; this.nExt = 0; this.bad = null; this.mood = null; this.fares = 0; this.arms = []; this.cab = 0; /* the Laxi whose habit is being arranged */
     if (level === 0 && b >= 3) for (const h of HAILERS) if (h.z > this.L + over(b) + 10 && h.z < this.M - 32 && kerbFree(h.side, h.z + .95)) this.arms.push({ h, E: null, wild: false });
-    this.q = P.cars.map((c, i) => { const s = start[i]; return { i, c, x: s.x, z: s.z, v: s.v, yaw: 0, hl: c.hl, hw: c.hw, lane: laneOf(s.x), lat: null, rest: 0, lag: c.lag * (.4 + this.r() * 1.1), held: 0, honks: 0, cool: 1.5 + this.r() * 5, turn: 0, turnTill: 0, flash0: -9, flashN: 0, stop: null, cap: 99, push: 1, late: 0, special: false, wish: false, own: null, fold: 0, lean: 0, hazard: false, back: 0, pass: s.pass, a: 0, quiet: 0, ghost: 0, over: 0, stood: 0, keep: false, moving: 0 }; });
+    this.q = P.cars.map((c, i) => { const s = start[i]; return { i, c, x: s.x, z: s.z, v: s.v, yaw: 0, hl: c.hl, hw: c.hw, lane: laneOf(s.x), lat: null, rest: 0, lag: c.lag * (.4 + this.r() * 1.1), held: 0, honks: 0, cool: 1.5 + this.r() * 5, turn: 0, turnTill: 0, flash0: -9, flashN: 0, stop: null, cap: 99, push: 1, late: 0, special: false, wish: false, own: null, fold: 0, lean: 0, hazard: false, back: 0, pass: s.pass, a: 0, quiet: 0, ghost: 0, over: 0, stood: 0, keep: false, moving: 0, mad: 2 + this.r() * 3, soon: 0, dive: 0, way: 1 }; });
     this.o = this.q.slice();
   }
   front(q) { return q.z + q.hl; }
@@ -115,6 +117,15 @@ class Sim {
     const step = Math.abs(x - q.x), len = D || clamp((6.5 + q.v * 1.75) * q.c.wide * (step > 5 ? 1.55 : 1), 9, 24); this.shift(q, x, len); if (q.c.polite || this.r() < .4) this.blink(q, Math.sign(x - q.x), c, 2.2); q.lane = l; q.cool = 5 + this.r() * 6; q.wish = false; return true;
   }
 
+  /** Into lane l, room or no room: whoever drives there has to brake for it. Asked again and again; true the moment it goes. this.host = the one it is done to. half: only as far as the line. */
+  barge(q, l, c, half = false) {
+    if (q.lat || l < 0 || l > 2 || l === q.lane) return false; const f = this.front(q), x = half ? (laneX(l) + laneX(q.lane)) / 2 : laneX(l) + q.c.off; if (f > this.M - 21 || this.tail(q) < this.L + 1 || this.load(l) + q.hl * 2 > QUEUE - 1.5) return false;
+    let k = null, a = null; for (const j of this.q) { if (j === q || (j.lat ? Math.abs(j.lat.x1 - laneX(l)) > 1.6 && Math.abs(j.x - laneX(l)) > 2.4 : Math.abs(j.x - laneX(l)) > 1.6)) continue; if (j.z > q.z + 1.2) { if (!a || j.z < a.z) a = j; } else if (!k || j.z > k.z) k = j; } if (k && k.own || k && k.c.key === 'bus' && q.z - k.z < k.hl) return false;
+    const gb = k ? this.tail(q) - this.front(k) : 99, ga = a ? this.tail(a) - f : 99, need = 1.1 + q.v * .16; this.host = k;
+    if (gb < 1.2 + Math.max(0, k ? k.v - q.v : 0) * .7) { k.cap = Math.min(k.cap, Math.max(.7, q.v - 2.6)); k.soon = c + .5; } if (ga < need && ga > -5) { q.cap = Math.min(q.cap, Math.max(1, a.v - 1.6)); q.soon = c + .3; }
+    if (gb < .75 || ga < need || !this.room(q, x, .7, 1)) return false; this.shift(q, x, clamp(6.5 + q.v * .8, 8, 12)); if (!half) q.lane = l; q.cool = 3; q.wish = false; if (k) { k.cap = Math.min(k.cap, Math.max(.7, q.v - 1)); k.soon = c + 1; } return true;
+  }
+
   /** The nearest thing ahead on the strip this car is on, or is moving to. */
   ahead(q) {
     const w = q.hw + .12, xa = Math.min(q.x, q.lat ? q.lat.x1 : q.x) - w, xb = Math.max(q.x, q.lat ? q.lat.x1 : q.x) + w; let g = 999, v = 0, who = null;
@@ -136,7 +147,7 @@ class Sim {
     this.ahead(q); let g = this.g, gv = this.gv; const j = this.gj, B = C.brake;
     // How fast they would like to go
     let top = Math.min(C.pace * q.push, q.cap), A = C.pull * (q.push > 1.05 ? 1.25 : 1); if (slow) { top = Math.max(top, 6.9); A = Math.max(A, 2.7); } if (q.lat) top = Math.min(top, 7.4);
-    const toLine = this.M - f; if (c < 22 && toLine < 42 && toLine > .5 && g > toLine) top = Math.min(top, Math.max(1.35, toLine / Math.max(.9, 21.9 - c) * 1.18)); // nobody hurries towards a light that is about to change
+    const toLine = this.M - f; if (c < 22 && !(C.wild && this.level < 2) && toLine < 42 && toLine > .5 && g > toLine) top = Math.min(top, Math.max(1.35, toLine / Math.max(.9, 21.9 - c) * 1.18)); // nobody hurries towards a light that is about to change
     let a = q.v <= top ? A * (1 - Math.pow(q.v / Math.max(top, .1), 4)) : -Math.min(B, (q.v - top) * 1.8);
     const follow = (gap, v, s0, tau) => { const want = s0 + Math.max(0, q.v * tau + q.v * (q.v - v) / (2 * Math.sqrt(A * B))), r = want / Math.max(gap, .08); a = Math.min(a, A * (1 - r * r)); };
     if (g < 60) follow(g, gv, j && j.special ? Math.max(C.gap, 4.9 - (C.wild ? 1.2 : 0)) : C.gap, C.tau);
@@ -155,6 +166,11 @@ class Sim {
     // Patience
     const queueing = !j || c > 23 || !(j.special || j.held > 0 || c < 14 && j.stood > 1.2 && c > 2 + (this.L - this.tail(j)) * .1); q.cool -= DT;
     if (!queueing && q.v < .8 && this.g < 9) { q.held += DT; if (q.held > C.wait * (1 + q.honks * 1.2) && !q.own) { if (q.honks < 4) this.honk(q, c, C.calm < .4 ? 3 : 2); q.wish = true; if (q.cool > 1) q.cool = 1; } } else if (q.v > 1.5) q.held = 0;
+    if (C.wild && this.level < 2 && j && this.g < 7 && c > q.mad && c < 41 && !q.special) { // whoever is in front of a Laxi hears about it, whatever the reason
+      q.mad = c + (c > 23 ? 5 : 2.4) + this.r() * 3.5; this.flash(q, c, this.r() < .4 ? 4 : 2); const w = this.r(); if (w < .7) this.say(q, w < .22 ? 'seatFist' : w < .42 ? 'seatPalm' : w < .56 ? 'seatHonk' : 'seatLeanOut', c); if (!j.c.wild && this.r() < .4) this.say(j, j.c.calm > .5 ? 'seatLookBack' : 'seatPalm', c + .8);
+      if (!q.own && c > 3 && c < 17 && this.r() < .55) { q.dive = c + 3; q.way = q.lane === 1 ? (this.r() < .5 ? 1 : -1) : 1 - q.lane; }
+    }
+    if (q.dive > c && !q.own && !q.lat && this.barge(q, q.lane + q.way, c)) q.dive = 0;
     if (this.level < 2 && !q.lat && !q.own && q.cool <= 0 && c > 5 && c < 33) {
       const hurry = q.wish || C.wild || j && j.special; q.cool = .4;
       if ((q.v > 1.8 || hurry) && f > this.L + 24 && f < this.M - 24 && this.g < 26 && (q.v > .6 || this.g > 3.9 && q.v >= 0)) {
@@ -172,13 +188,15 @@ class Sim {
     const u = c - q.flash0; if (u >= 0 && u < q.flashN * .62 && u % .62 < .38) f |= F.FLASH; if (q.back) f |= F.REVERSE; if (q.hazard) f |= F.HAZARD; if (c < q.fold) f |= F.FOLD; if (c < q.lean) f |= F.LEAN; return f;
   }
 
-  run() {
-    const N = this.q.length, X = new Float32Array(N * ROWS), Z = new Float32Array(N * ROWS), W = new Float32Array(N * ROWS), V = new Float32Array(N * ROWS), B = new Uint8Array(N * ROWS), Le = lineZ(this.b) + over(this.b), M = this.M;
-    if (this.level === 0) this.stage();
-    for (let k = 0; k <= STEPS; k++) {
+  /** The whole drive, or as much of it as fits before the clock says `till`: the result, null when it went wrong, undefined when there is more to do. */
+  run(till = Infinity) {
+    const N = this.q.length, Le = lineZ(this.b) + over(this.b), M = this.M; if (!this.out) { this.out = { X: new Float32Array(N * ROWS), Z: new Float32Array(N * ROWS), W: new Float32Array(N * ROWS), V: new Float32Array(N * ROWS), B: new Uint8Array(N * ROWS) }; this.at = 0; if (this.level === 0) this.stage(); }
+    const { X, Z, W, V, B } = this.out;
+    for (let k = this.at; k <= STEPS; k++) {
+      if (k > this.at && k % 12 === 0 && performance.now() > till) { this.at = k; return undefined; }
       const c = k * DT; if (k % KEEP === 0) { const h = k / KEEP; for (let i = 0; i < N; i++) { const q = this.q[i], e = i * ROWS + h; X[e] = q.x; Z[e] = q.z; W[e] = q.yaw; V[e] = q.moving || 0; B[e] = this.bits(q, c); } }
       if (k === STEPS) break;
-      this.nExt = onRoad(this.t0 + c, this.ext); if (this.arms.length && k % 5 === 0) watch(this, c); for (const e of this.evs) if (!e.done) e.step(this, c);
+      this.nExt = onRoad(this.t0 + c, this.ext); if (this.arms.length && k % 5 === 0) watch(this, c); for (const e of this.evs) if (!e.done) e.step(this, c); for (const q of this.q) if (q.soon && c > q.soon) { q.cap = 99; q.soon = 0; }
       const o = this.o; for (let i = 1; i < N; i++) { const q = o[i]; let j = i - 1; while (j >= 0 && o[j].z < q.z) { o[j + 1] = o[j]; j--; } o[j + 1] = q; }
       for (let i = 0; i < N; i++) this.move(o[i], c);
       // The rules nobody may break
@@ -196,7 +214,10 @@ class Sim {
 
   /** What will happen on this block, if anything does. */
   stage() {
-    const P = this.P, h = hash(P.p, this.b, 11), seen = this.b >= 3; if (!seen) return; const laxi = P.laxi && hash(P.p, this.b, 12) < .72, book = laxi ? LAXI_HABITS : HABITS; if (!laxi && h > .62) return;
+    const P = this.P, h = hash(P.p, this.b, 11), seen = this.b >= 3; if (!seen) return; const L = P.laxis; let told = false;
+    for (let i = 0; i < L.length; i++) if (hash(P.p, this.b, 12 + i) < (i ? .6 : .9)) { this.cab = L[i].i; this.pickFrom(LAXI_HABITS); told = true; } if (h < (told ? .24 : .62)) this.pickFrom(HABITS);
+  }
+  pickFrom(book) {
     let sum = 0; for (const e of book) sum += e.w; for (let tries = 0; tries < 6; tries++) { let k = this.r() * sum; for (const e of book) if ((k -= e.w) <= 0) { if (e.go(this) !== false) return; break; } }
   }
 }
@@ -213,19 +234,25 @@ function march(P, b, n, start) {
   return { X, Z, W, V, B, acts: [], doors: [], tracks: [], eyes: [], end, march: true };
 }
 
-const plans = new Map();
+const plans = new Map(), TRIES = 5; let job = null; // job: the plan that is being worked on a little at a time
 /** Cycle n on block b: { p, b, n, X, Z, W, V, B (ROWS samples for every car), acts, doors, tracks, end }. Worked out when first asked for. */
 export function plan(n, b) {
-  n = wrapN(n); const key = n * 16 + b; let R = plans.get(key); if (R) return R; const P = platoon(n - b);
-  const start = b <= LIVELY0 ? P.cars.map((c) => ({ x: laneX(c.lane) + c.off, z: lineZ(b) + c.z0, v: 0, pass: c.pass })) : plan(n - 1, b - 1).end;
-  if (b >= LIVELY0 && b <= LIVELY1) for (let k = 0; k < 4 && !R; k++) R = new Sim(P, b, n, start, k < 2 ? 0 : k - 1, k).run(); // a story; another one; only driving; everyone keeps lane
-  if (!R) R = march(P, b, n, start); R.pass0 = start.map((s) => s.pass); R.p = P.p; R.P = P; R.b = b; R.n = n; plans.set(key, R); return R;
+  n = wrapN(n); const key = n * 16 + b; let R = plans.get(key); if (R) return R; const P = platoon(n - b); if (job && job.key === key) while (R === undefined) R = work(Infinity); if (R) return R;
+  R = null; const start = b <= LIVELY0 ? P.cars.map((c) => ({ x: laneX(c.lane) + c.off, z: lineZ(b) + c.z0, v: 0, pass: c.pass })) : plan(n - 1, b - 1).end;
+  if (b >= LIVELY0 && b <= LIVELY1) for (let k = 0; k < TRIES && !R; k++) R = new Sim(P, b, n, start, Math.max(0, k - 2), k).run(); // a story; another one, twice; only driving; everyone keeps lane
+  return keep(R || march(P, b, n, start), P, b, n, start);
+}
+const keep = (R, P, b, n, start) => { R.pass0 = start.map((s) => s.pass); R.p = P.p; R.P = P; R.b = b; R.n = n; plans.set(n * 16 + b, R); return R; };
+/** Goes on with the job. The plan when it is finished, undefined when not yet. The same dice in the same order as in plan(). */
+function work(till) {
+  const J = job; J.sim ||= new Sim(J.P, J.b, J.n, J.start, Math.max(0, J.k - 2), J.k); let R = J.sim.run(till); if (R === undefined) return undefined; if (!R) { J.sim = null; if (++J.k < TRIES) return undefined; R = march(J.P, J.b, J.n, J.start); } job = null; return keep(R, J.P, J.b, J.n, J.start);
 }
 /** Is it there already? The plan, or undefined. */
 export const planned = (n, b) => plans.get(wrapN(n) * 16 + b);
-/** One step of the work that is still missing for cycle n: true when there was something to do. */
-export function prepare(n) {
-  for (let k = 0; k <= LAST; k++) { let b = (k + 5) % (LAST + 1), m = n; if (planned(m, b)) continue; while (b > LIVELY0 && !planned(m - 1, b - 1)) { b--; m--; } plan(m, b); return true; } return false; // the square first
+/** One step of the work that is still missing for cycle n: true when there was something to do. ms: for no longer than that, the rest another time. */
+export function prepare(n, ms = 0) {
+  if (ms && job) { work(performance.now() + ms); return true; }
+  for (let k = 0; k <= LAST; k++) { let b = (k + 5) % (LAST + 1), m = n; if (planned(m, b)) continue; while (b > LIVELY0 && !planned(m - 1, b - 1)) { b--; m--; } if (ms && b > LIVELY0 && b <= LIVELY1 && planned(m - 1, b - 1)) { m = wrapN(m); job = { key: m * 16 + b, P: platoon(m - b), b, n: m, k: 0, start: planned(m - 1, b - 1).end, sim: null }; work(performance.now() + ms); } else plan(m, b); return true; } return false; // the square first
 }
 /** Forget what is over. now = the running cycle. */
 export function tidy(now) { for (const [k, R] of plans) { const d = wrapN(now - R.n); if (d > 4 && d < DAYS - 3) plans.delete(k); } }
