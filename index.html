@@ -57,6 +57,8 @@ h1::before{content:"";position:absolute;right:calc(100% + 14px);top:.42em;width:
 @media (max-height:480px){#keys{gap:4px 24px;padding:14px 18px}#keys p{font-size:12px;margin-bottom:3px}#keys b{flex-basis:70px}#about{display:none}#code{font-size:38px}#coop .pair{margin-top:8px}#go{height:46px}}
 .in #start{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
 .in #coop,.in #about,.in #foot,.in #keys{visibility:hidden}
+#dares{left:18px;top:54px;font-size:14px;font-weight:700;line-height:1.6;opacity:0;transition:opacity .4s}#dares.on{opacity:.92}#dares p{margin:0}#dares p::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor}#dares p.done{opacity:.55;text-decoration:line-through}#dares p.done::before{background:currentColor}.touch #dares{left:14px;top:68px;font-size:12px}
+#emotes{right:calc(150px + env(safe-area-inset-right,0px));top:calc(80px + env(safe-area-inset-top,0px));display:none;grid-template-columns:auto auto;gap:6px;pointer-events:auto}#emotes.on{display:grid}#emotes button{min-width:84px;padding:11px 12px;border:0;border-radius:18px;font-size:13px;font-weight:800;line-height:1;color:#f5efe2;background:rgba(18,19,23,.74);touch-action:none}
 #party{position:fixed;z-index:9;pointer-events:none;left:18px;top:16px;opacity:.85;text-shadow:0 1px 3px #000}
 #hud{position:fixed;inset:0;z-index:8;pointer-events:none;visibility:hidden;text-shadow:0 1px 3px #000}
 .in #hud{visibility:visible}
@@ -102,7 +104,7 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
 .pad:active{background:#f0ad17;color:#191b20;transform:scale(.94)}
 .touch .pad.on{display:flex}
 #padFire,#padHorn,#padPress{--w:88px;--r:20px;--b:22px;font-size:13px}#padFire{background:rgba(207,47,29,.72)}#padGun,#padView{--r:122px;--b:22px}#padCar{--w:74px;--r:24px;--b:124px;font-size:12px}.versus #padPress,#padPress.use{--w:78px;--r:112px;--b:100px;box-shadow:inset 0 0 0 3px #f0ad17}
-#padPic,#padMark{--w:58px;bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}#padMark{--r:84px}
+#padPic,#padMark,#padEmote{--w:58px;bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}#padMark{--r:84px}#padEmote{--r:152px}
 #stick{display:none;left:calc(92px + env(safe-area-inset-left,0px));top:calc(100% - 104px - env(safe-area-inset-bottom,0px));width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;background:rgba(18,19,23,.28);box-shadow:inset 0 0 0 2px rgba(245,239,226,.32);opacity:.6;transition:opacity .2s}
 #stick b{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:rgba(245,239,226,.6)}#stick.on{opacity:1}#stick.on.run{box-shadow:inset 0 0 0 3px #f0ad17}#stick.on.run b{background:#f0ad17}.touch #stick.idle{display:block}
 .touch #pic{top:84px}@media (max-height:480px){.touch #pic{right:160px;top:14px;width:auto;height:calc(100vh - 60px);max-width:34vw;object-fit:contain}}
@@ -306,10 +308,10 @@ body:has(#bars.on) #word{top:13vh;font-size:clamp(28px,5vw,60px)}body:has(#bars.
   </form>
   <div id="foot"><button class="text" id="help" type="button" aria-expanded="false" aria-controls="keys">Controls</button><button class="text" id="closet" type="button">Wardrobe</button></div>
   <div id="keys">
-    <div class="th"><h2>Everywhere</h2><p><b data-i="walk"></b>Left thumb: walk. To the edge: run</p><p><b data-i="view"></b>Right thumb: look around</p><p><b data-i="use"></b>Use what is near you</p><p><b data-i="drive"></b>Drive a car</p></div>
+    <div class="th"><h2>Everywhere</h2><p><b data-i="walk"></b>Left thumb: walk. To the edge: run</p><p><b data-i="view"></b>Right thumb: look around</p><p><b data-i="use"></b>Use what is near you</p><p><b data-i="drive"></b>Drive a car</p><p><b data-i="gest"></b>Wave, dance and more</p></div>
     <div class="th"><h2>Hitman</h2><p><b data-i="gun"></b>Gun</p><p><b data-i="fire"></b>Fire</p><p><b data-i="picture"></b>Hold: show the picture</p><p><b data-i="point"></b>Point something out</p></div>
     <div class="th"><h2>Runner</h2><p><b data-i="use"></b>Do as the others do</p><p><b data-i="push"></b>Push</p><p><b data-i="picture"></b>Hold: their picture of you</p><p><b data-i="crack"></b>Throw</p></div>
-    <div class="kb"><h2>Everywhere</h2><p><b>WASD</b>Walk</p><p><b>Shift</b>Run</p><p><b>E</b>Use, drive</p><p><b>T</b>Point something out</p><p><b>M</b>Sound</p><p><b>Escape</b>Pause</p></div>
+    <div class="kb"><h2>Everywhere</h2><p><b>WASD</b>Walk</p><p><b>Shift</b>Run</p><p><b>E</b>Use, drive</p><p><b>T</b>Point something out</p><p><b>1 to 5</b>Wave, cheer, dance, point, bow</p><p><b>M</b>Sound</p><p><b>Escape</b>Pause</p></div>
     <div class="kb"><h2>Hitman</h2><p><b>Q</b>Gun, also right mouse</p><p><b>Click</b>Fire</p><p><b>R</b>Reload</p><p><b>Tab</b>Show the picture</p><p><b>G</b>Throw</p></div>
     <div class="kb"><h2>Runner</h2><p><b>E</b>Do as the others do</p><p><b>Click</b>Push</p><p><b>Tab</b>Their picture of you</p><p><b>G</b>Throw</p><h2>Car</h2><p><b>Space</b>Handbrake</p><p><b>C</b>View</p></div>
   </div>

@@ -380,8 +380,11 @@ export class Play {
     if (!best && this.R) for (const f of this.friends.values()) { const r = f.g?.r, k = this.ids.indexOf(f.id); if (r && r[1] === round && r[0] !== this.R[0] && k >= 0 && k < mine) { best = r; break; } } return best;
   }
 
+  /** Do something with your hands that the others see. */
+  strike(name, sec) { this.posed = { name, until: clock() + sec }; }
   // ---- buttons ---------------------------------------------------------------------------------------------
   act(name, down) {
+    if (name.startsWith('emo')) { if (down) this.things?.gesture(Number(name.slice(3)) - 1); return; }
     if (this.rival) { this.rival.act(name, down); return; }
     if (name === 'picture') { this.picture = down; if (down && this.mode === 'hunt' && !this.over && !this.wheel.on) { this.sound.paper(); this.show(); } return; } if (!down) return; const D = this.wheel;
     if (name === 'view') { if (D.on) D.swap(); return; }
@@ -421,7 +424,7 @@ export class Play {
     if (on) {
       for (const f of this.friends.values()) { if (!this.same(f)) continue; if (f.s === 'h' || f.s === 'd') put(f.px, f.py + (f.s === 'd' ? .9 : 1.98), f.pz, this.colour(f.id), f.s === 'd' ? ' need' : ''); }
       for (const m of this.marks) if (now < m.until) { if (m.w && m.w.x !== undefined) { m.x = m.w.x; m.z = m.w.z; } put(m.x, groundY(m.x, m.z) + 2.25, m.z, m.c, ' mark'); }
-      const Z = this.mode === 'hunt' && !this.drawn && !this.wheel.on && this.things?.on && !this.things.ride ? this.things.kinds : []; let k = 0; for (const K of Z) for (const o of K.list) { if (k > 2 || o.who) continue; const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < 14 && d > o.r) { k++; put(o.bx ?? o.x, o.y + 2.15, o.z, 'rgba(255,207,135,.9)', ' thing', K.name, K.type); } }
+      const Z = this.mode === 'hunt' && !this.drawn && !this.wheel.on && this.things?.on && !this.things.ride ? this.things.kinds : []; let k = 0; for (const K of Z) for (const o of K.list) { if (k > 2 || o.who || o.untagged) continue; const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < 14 && d > o.r) { k++; put(o.bx ?? o.x, o.y + 2.15, o.z, 'rgba(255,207,135,.9)', ' thing', K.name, K.type); } }
     }
     for (; n < L.length; n++) if (L[n].on) { L[n].on = false; L[n].e.style.display = 'none'; }
   }

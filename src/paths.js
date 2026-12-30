@@ -650,10 +650,10 @@ const MOODS = ['walk', 'walkEasy', 'walkBrisk', 'walkHeavy', 'walkProud', 'walkP
 
 /** Outfits dealt like cards: every look of a person comes round once before any returns, and never close behind itself. Has its own dice, so the routes stay as they are. */
 function wardrobe(seed) {
-  const pick = rng(seed), all = (base) => Object.keys(LOOKS).filter((k) => k.split('#')[0] === base && PEOPLE[k] && !LOOKS[k].rare), piles = {};
+  const pick = rng(seed), all = (base, few = false) => Object.keys(LOOKS).filter((k) => k.split('#')[0] === base && PEOPLE[k] && !LOOKS[k].rare && !LOOKS[k].few === !few), piles = {}; let dealt = 0;
   /** how: 'jog' = somebody dressed for it; 'quick' = anybody but those with a stick. */
   return (base, how = '') => {
-    const p = piles[base] ||= { cards: all(base), next: [], last: [] }; if (!p.cards.length) return base;
+    const few = how !== 'jog' && ++dealt % 14 === 0, key = few ? base + '+' : base, p = piles[key] ||= { cards: all(base, few), next: [], last: [] }; if (!p.cards.length) return base; // every fourteenth is in costume
     if (!p.next.length) { // shuffle; the last ones worn go to the bottom
       const c = p.cards.slice(); for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(pick() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
       p.next = [...c.filter((k) => p.last.includes(k)), ...c.filter((k) => !p.last.includes(k))];

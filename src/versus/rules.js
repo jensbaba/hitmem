@@ -15,7 +15,7 @@ export const CARD = 6.5, SHOW = 9; // seconds for the cards at the start, and fo
 /** Codes in ['vs', code, t, ...]. */
 export const E = { shot: 1, wrong: 2, react: 3, thing: 4, lift: 5, swap: 6, crack: 7, tip: 8, feed: 9, job: 10, shove: 11, mag: 12, coin: 13, coined: 14, call: 15, ask: 16, moment: 17, cash: 18, hush: 19, down: 20, slip: 21, hit: 22, end: 23 };
 /** What somebody visibly does. Sent as a number, drawn by foe.js. */
-export const POSES = ['', 'lookUp', 'film', 'applaud', 'waveHi', 'photo', 'statue', 'hidden', 'phoneCall', 'c_pickUp', 'readMap', 'c_shove', 'grab', 'a_toss', 'checkBag', 'patPockets', 'hail', 'bumpL', 'a_statueNod', 'a_statueWake', 'c_dustHands', 'talkA', 'dance', 'phone', 'a_lift', 'trip'];
+export const POSES = ['', 'lookUp', 'film', 'applaud', 'waveHi', 'photo', 'statue', 'hidden', 'phoneCall', 'c_pickUp', 'readMap', 'c_shove', 'grab', 'a_toss', 'checkBag', 'patPockets', 'hail', 'bumpL', 'a_statueNod', 'a_statueWake', 'c_dustHands', 'talkA', 'dance', 'phone', 'a_lift', 'trip', 'point', 'h_bow'];
 export const POSE = Object.fromEntries(POSES.map((p, i) => [p || 'none', i]));
 
 export const modeOf = (h, r) => (r === 0 ? RING : h > r ? CHASE : FIND);
@@ -45,7 +45,7 @@ export const MOMENT = { warn: .9, ask: 1.9, hold: 2.8 };
 
 /** Being noticed (snitch.js). see / lose: from how far they notice you, and how far you have to get. one, each: how fast it rises for the first pair of eyes and for every other.
  *  alone, among, walk: how fast it goes away. call: seconds on the phone. rest, more, most: seconds of peace afterwards. spread: how far off the word is. */
-export const SNITCH = { see: 13, lose: 19, one: .07, each: .02, alone: .14, among: .15, walk: .07, call: 5, blink: 1.1, rest: 30, more: 10, most: 60, again: 14, lid: .7, after: .15, spread: 8 };
+export const SNITCH = { see: 13, lose: 19, one: .09, each: .028, alone: .12, among: .14, walk: .06, call: 5, blink: 1.1, rest: 26, more: 9, most: 55, again: 14, lid: .7, after: .15, spread: 8 };
 
 /** Prices in the street. gear lasts one round; what is worn is yours for good (wear.js). */
 export const GEAR = [

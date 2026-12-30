@@ -18,11 +18,13 @@ import { mine } from '../versus/wear.js';
 import { MODEL } from './models.js';
 import { STANDING } from './standing.js';
 import { GOING } from './going.js';
+import { FUN } from './fun.js';
+import { Dares } from './dares.js';
 
 const PI = Math.PI, TAU = PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), r2 = (v) => Math.round(v * 100) / 100, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _d = new THREE.Vector3();
 /** Most of them at once in one picture. */
-const CAP = { orange: 60, apple: 60, lemon: 60, melon: 12, cord: 60, rope: 60, wire: 24, stream: 40, grain: 90, feather: 40, toywheel: 12, drop: 460, splash: 90, bead: 420, brolly: 40, brolly2: 40, brolly3: 40, brolly4: 40, shaft: 150, cone: 6, roll: 20, beaker: 9, door: 6 }, FLAT = new Set(['grain', 'feather', 'drop', 'splash', 'bead', 'cord', 'rope', 'wire', 'pea', 'stream']);
+const CAP = { orange: 60, apple: 60, lemon: 60, melon: 12, cord: 60, rope: 60, wire: 24, stream: 40, grain: 90, feather: 40, toywheel: 12, drop: 460, splash: 90, bead: 420, brolly: 40, brolly2: 40, brolly3: 40, brolly4: 40, shaft: 150, cone: 6, roll: 20, beaker: 9, door: 6, star: 24, ball: 4, goal: 4, wheelpost: 4, wheeldisc: 4, pointer: 4, bananas: 4, peel: 14 }, FLAT = new Set(['grain', 'feather', 'drop', 'splash', 'bead', 'cord', 'rope', 'wire', 'pea', 'stream']);
 
 /** A weight on a spring. */
 export class Spring { constructor(k, c, x = 0) { this.k = k; this.c = c; this.x = x; this.v = 0; } step(to, dt) { const n = Math.max(1, Math.ceil(dt / .016)), h = Math.min(dt, .08) / n; for (let i = 0; i < n; i++) { this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; } }
@@ -40,7 +42,7 @@ export class Rope {
 
 export class Things {
   constructor(ctx, play) {
-    this.ctx = ctx; this.play = play; this.group = new THREE.Group(); this.group.name = 'things'; ctx.scene.add(this.group); this.piles = {}; this.list = []; this.t = 0; this.ride = null; this.rival = null; this.stunned = 0; this.self = { self: true, id: 'me', px: 0, py: 0, pz: 0, yaw: 0, speed: 0, s: 'h' }; this.all = []; this.close = []; this.kinds = [...STANDING, ...GOING].map((K) => new K(this)); this.by = Object.fromEntries(this.kinds.map((k) => [k.type, k])); this.bad = new Set(); this.on = false;
+    this.ctx = ctx; this.play = play; this.group = new THREE.Group(); this.group.name = 'things'; ctx.scene.add(this.group); this.piles = {}; this.list = []; this.t = 0; this.ride = null; this.rival = null; this.stunned = 0; this.self = { self: true, id: 'me', px: 0, py: 0, pz: 0, yaw: 0, speed: 0, s: 'h' }; this.all = []; this.close = []; this.kinds = [...STANDING, ...GOING, ...FUN].map((K) => new K(this)); this.by = Object.fromEntries(this.kinds.map((k) => [k.type, k])); this.bad = new Set(); this.on = false; this.dares = new Dares(this);
   }
   get low() { return !!this.ctx.low; }
   get cam() { return this.play.camera.position; }
@@ -73,7 +75,13 @@ export class Things {
   tell(s, sec = 2) { if (this.rival) this.rival.board.tell(s, sec); else this.play.tell(s, sec); }
   heat(d) { const R = this.rival; if (R && R.side === 2) R.heat = clamp(R.heat + d); }
   earn(n) { if (this.rival) this.rival.cash += n; else mine().earn(n); }
-  pose(name, sec = 0) { const R = this.rival; if (R) { R.pose(name, this.t); if (sec) R.poseEnd = this.t + sec; } }
+  pose(name, sec = 0) { const R = this.rival; if (R) { R.pose(name, this.t); if (sec) R.poseEnd = this.t + sec; } else if (sec) this.play.strike(name, sec); }
+  /** On your feet in the street, and in the game. */
+  get playing() { const R = this.rival; return (R ? R.phase === 'play' && R.s === 'h' && !R.over : this.play.mode === 'hunt' && !this.play.over) && !this.play.wheel.on; }
+  gesture(k) { if (this.on && !this.rival?.shop.open) this.by.gest.make(k); }
+  note(type, key, n) { this.dares.note(type, key, n); }
+  /** What the hand can do with what it carries, wherever you are. */
+  hand(at) { const a = this.on ? this.by.peels.hand(at) : null; if (a) a.icon = 'peels'; return a; }
   get folk() { return this.rival ? this.rival.folk : this.town ||= new Folk(this.play.walkers); }
   pay(n) { return this.rival ? this.rival.pay(n) : true; }
   cry(what, kind, x, z) { const p = this.play.player; this.play.sound.animal(what, kind, Math.hypot(x - p.x, z - p.z), this.play.side(x, z)); }
@@ -81,21 +89,22 @@ export class Things {
   /** Your feet go from under you. */
   slip(word) { const P = this.play, p = P.player; if (this.t < this.stunned + 1.6 && this.t > this.stunned - 3) return false; this.stunned = this.t + .9; p.vx *= .35; p.vz *= .35; P.whip.r += Math.random() < .5 ? 1.5 : -1.5; P.whip.p += .8; P.jolt = Math.max(P.jolt, .7); if (this.rival) { this.rival.stun = .95; this.rival.pose('trip', this.t); this.rival.poseEnd = this.t + 1.1; this.heat(.2); } P.sound.smack('shove', 0, .7); if (word) this.tell(word, 1.4); return true; }
   /** Something is done here: at once on this screen, and told to the others. */
-  do(o, what, ...a) { const T = r2(this.t); o.toy.happen(o, this.me, what, a, T); if (this.rival) this.rival.say(5000, o.id, what, ...a); else { const P = this.play; P.events.push({ at: performance.now() / 1000, e: [++P.n, 'toy', T, o.id, what, ...a] }); if (P.events.length > 8) P.events.shift(); } }
+  do(o, what, ...a) { const T = r2(this.t); o.toy.happen(o, this.me, what, a, T); this.note(o.type, what); if (this.rival) this.rival.say(5000, o.id, what, ...a); else { const P = this.play; P.events.push({ at: performance.now() / 1000, e: [++P.n, 'toy', T, o.id, what, ...a] }); if (P.events.length > 8) P.events.shift(); } }
   heard(who, id, what, a, T) { const o = this.at(id); if (o?.toy && who) try { o.toy.happen(o, who, what, a, T); } catch (e) { this.oops(o.type, e); } }
   at(id) { return this.spots?.list[id]; }
   oops(k, e) { if (!this.bad.has(k)) { this.bad.add(k); console.error(`Things: ${k}.`, e); } }
 
   // ───────────── a round ─────────────
   /** D: { seed, span, mid, area, inside, take, add, stay, solid, walls, open, flat } from spots.js. */
-  deal(spots, D, rival) { this.clear(); this.stunned = -9; this.spots = spots; this.rival = rival; this.seed = D.seed; const K = { ...D, add: (toy, x, z, yaw, more) => this.add(D, toy, x, z, yaw, more) }; for (const k of this.kinds) try { k.list = []; k.deal(rng(D.seed ^ (k.type.charCodeAt(0) * 7919 + k.type.length * 131)), K); } catch (e) { this.oops(k.type, e); } this.on = true; }
+  deal(spots, D, rival) { this.clear(); this.stunned = -9; this.spots = spots; this.rival = rival; this.seed = D.seed; this.t = D.t0 || 0; const K = { ...D, add: (toy, x, z, yaw, more) => this.add(D, toy, x, z, yaw, more) }; for (const k of this.kinds) try { k.list = []; k.deal(rng(D.seed ^ (k.type.charCodeAt(0) * 7919 + k.type.length * 131)), K); } catch (e) { this.oops(k.type, e); } this.dares.deal(D.seed, (type) => this.by[type]?.list.length > 0); this.on = true; }
   /** A new thing in the list everybody shares. */
   add(D, toy, x, z, yaw, more) { const o = D.add(toy.type, x, z, yaw, { toy, ...more }); toy.list.push(o); return o; }
-  clear() { if (this.ride) this.leave(); for (const k of this.kinds) { try { k.clear?.(); } catch (e) { this.oops(k.type, e); } k.list = []; } for (const k in this.piles) { const p = this.piles[k]; p.n = p.m.count = 0; p.m.visible = false; } if (this.on && !this.rival) this.town?.close(); this.on = false; this.list = []; if (this.play.beasts) this.play.beasts.guests.length = 0; }
+  clear() { if (this.ride) this.leave(); for (const k of this.kinds) { try { k.clear?.(); } catch (e) { this.oops(k.type, e); } k.list = []; } for (const k in this.piles) { const p = this.piles[k]; p.n = p.m.count = 0; p.m.visible = false; } if (this.on && !this.rival) this.town?.close(); this.on = false; this.list = []; if (this.dares.el) this.dares.draw(false); if (this.play.beasts) this.play.beasts.guests.length = 0; }
 
   /** After the city's own things, before the crowd is drawn. */
   update(t, dt) {
     if (!this.on) return; this.t = t; const P = this.play, p = P.player; if (!this.rival) { const s = this.self; s.px = p.x; s.py = p.y; s.pz = p.z; s.yaw = p.yaw; s.speed = p.speed; } if (this.ride && (this.rival ? this.rival.s !== 'h' : P.mode !== 'hunt')) this.leave(); for (const f of this.players()) { const y = (f.g0 || f.g)?.y; if (y && f !== this.me) this.hears(f, y); } for (const k of this.kinds) if (k.list.length || k.always) try { k.update(t, Math.min(dt, .1)); } catch (e) { this.oops(k.type, e); }
+    try { this.dares.draw(this.rival ? this.rival.phase === 'play' : P.mode === 'hunt' || P.mode === 'down'); } catch (e) { this.oops('dares', e); }
   }
   /** After the crowd was drawn: what hangs from hands, and then everything goes to the screen. */
   after(t, dt) {
@@ -104,7 +113,7 @@ export class Things {
   }
 
   // ───────────── being carried along ─────────────
-  board(o) { this.ride = o; const p = this.play.player; p.vx = p.vz = p.speed = 0; if (this.rival) { this.rival.inside = o; o.at0 = this.t; } }
+  board(o) { this.ride = o; this.note(o.type, 'board'); const p = this.play.player; p.vx = p.vz = p.speed = 0; if (this.rival) { this.rival.inside = o; o.at0 = this.t; } }
   /** Every frame for whoever rides: moves the player, and the eyes when it wants to. */
   carry(t, dt) { const o = this.ride, p = this.play.player; if (!o) return; try { o.toy.move?.(o, t, dt, p, p.want(this.w ||= { r: 0, f: 0, run: false })); } catch (e) { this.oops(o.type, e); this.leave(); } }
   view(C, t, dt) { const o = this.ride; return !!o?.toy.view?.(o, C, t, dt); }
@@ -116,7 +125,7 @@ export class Things {
   /** { label, run } of what the hand can do, or null. */
   seek() {
     if (!this.on || this.rival) return null; const p = this.play.player, at = (label, run, o = {}) => ({ label, run, ...o }); if (this.ride) return Object.assign(this.ride.toy.riding?.(this.ride, at, this.t) || at('Get off', () => this.leave()), { icon: 'out' }); let best = null, d0 = 9;
-    for (const k of this.kinds) for (const o of k.list) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < o.r && d < d0 && !(o.wait > this.t)) { const a = k.use(o, at, null, this.t); if (a) { a.icon = k.type; best = a; d0 = d; } } } return best;
+    for (const k of this.kinds) for (const o of k.list) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < o.r && d < d0 && !(o.wait > this.t)) { const a = k.use(o, at, null, this.t); if (a) { a.icon = k.type; best = a; d0 = d; } } } return best || this.hand(at);
   }
   /** What somebody who rides looks like to the others when there are no rivals: [out of sight, clip or '']. */
   shown() { const o = this.ride; return [o?.hide ? 1 : 0, o?.type === 'toy' ? 'phone' : o?.type === 'music' && o.playing && !o.still ? 'dance' : '']; }
