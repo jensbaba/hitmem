@@ -12,7 +12,7 @@ import { costume } from './costume.js';
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 
 export function wear(K) {
-  const { curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt } = K, open = { capStart: false, capEnd: false };
+  const { curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt } = K, open = { capStart: false, capEnd: false };
 
   // ───────────────────────── hats ─────────────────────────
   /** A brim all the way round: out(a) wide, falling by drop(a), growing from the edge line. */
@@ -181,9 +181,13 @@ export function wear(K) {
     if (L.stetho) { b.paint(PAL.soot, { gloss: .3 }); for (const s of [1, -1]) strap(b, D.coat, [[s * .070 * q, T - .030, true], [s * .082 * q, h(1.440), true], [s * .066 * q, h(1.340), true], [s * .050 * q, h(s > 0 ? 1.255 : 1.215), true]], .0058, .0130, lod); b.paint(PAL.steel, { gloss: .6 }); const p = front(.050 * q, h(1.243)); b.at({ x: p[0], y: p[1], z: p[2] + .006, rx: HALF }, () => b.lathe([[.018, 0], [.019, .008], [.014, .012], [.004, .013]], lod ? 6 : 12)); }
     if (L.buttons && hi) { b.paint(L.buttons, { gloss: .2 }); for (let i = 0; i < (L.apron != null ? 2 : 4); i++) for (const s of [1, -1]) { const u = s * .040 * q, v = h(1.455) - i * (L.apron != null ? .046 : .072); patch(b, front, Array.from({ length: 7 }, (_, k) => [u + Math.cos(k / 7 * TAU) * .0095, v + Math.sin(k / 7 * TAU) * .0095]), { off: .0105, th: .008, bevel: .002 }); } }
     if (L.guitar != null) { // soft case on the back, the neck past the right ear
-      const z = D.coat(-HALF, h(1.30))[2] - .062, n = lod ? 10 : 22, B = [[-.02, .070, .030], [0, .125, .046], [.09, .165, .052], [.20, .155, .052], [.27, .118, .052], [.33, .122, .052], [.42, .112, .050], [.49, .060, .044], [.52, .038, .036], [.80, .036, .034], [.86, .046, .032], [.96, .040, .028], [.975, .024, .018]];
+      const on = D.calm || D.coat, z = on(-HALF, h(1.30))[2] - .062, n = lod ? 10 : 22, B = [[-.02, .070, .030], [0, .125, .046], [.09, .165, .052], [.20, .155, .052], [.27, .118, .052], [.33, .122, .052], [.42, .112, .050], [.49, .060, .044], [.52, .038, .036], [.80, .036, .034], [.86, .046, .032], [.96, .040, .028], [.975, .024, .018]];
       b.paint(L.guitar, { gloss: .08 }); b.at({ x: .055 * q, y: y - .055, z, rz: .17, rx: .03 }, () => { b.loft((lod ? B.filter((_, i) => i % 2 === 0) : B).map(([v, rx, rz]) => ring({ y: v, rx, rz, n, pow: 2.8 }))); if (hi) { b.paint(mix(L.guitar, PAL.steel, .20)); b.loft([[.03, .085, .020], [.05, .100, .026], [.22, .092, .026], [.24, .078, .020]].map(([v, rx, rz]) => ring({ y: v, z: -.034, rx, rz, n, pow: 3.4 }))); } });
-      b.paint(PAL.ink); for (const s of [1, -1]) strap(b, D.coat, [[.080, 1.350, false], [.104, 1.470, false], [.116, 1.500, true], [.120, 1.450, true], [.128, 1.330, true], [.152, 1.200, true], [.150, 1.130, false], [.110, 1.080, false]].map(([x, v, f]) => [s * x * q, h(v), f]), .017 * q, .0115, lod);
+      b.paint(PAL.ink); for (const s of [1, -1]) {
+        strap(b, on, [[.080, 1.350, false], [.104, 1.470, false], [.116, 1.500, true], [.120, 1.450, true], [.128, 1.330, true], [.152, 1.200, true], [.146, 1.160, false]].map(([x, v, f]) => [s * x * q, h(v), f]), .017 * q, .0115, lod);
+        // The case stands off the waist: from where the strap comes round, a last length of it runs across to the case.
+        const p = on(angleOn(on, s * .146 * q, h(1.160), false), h(1.160)), v = h(1.085) - (y - .055), end = [.055 * q - .17 * v + s * .060, y - .055 + v, z + .03 * v]; b.tube([p, p.map((a, i) => (a + end[i]) / 2), end], .010 * q, lod ? 4 : 6, { capStart: false });
+      }
     }
   }
   const stage = costume({ curve, lerp, ss, add, unit, worn, patch, densify, strap, CROWN, frontOf, backOf, armAt, brim }); Object.assign(hats, stage.hats);

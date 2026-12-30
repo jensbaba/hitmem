@@ -7,7 +7,8 @@
 
 import { PEOPLE } from '../people.js';
 import { isRoad } from '../layout.js';
-import { FACES, HATS, KINDS, fits } from './wear.js';
+import { FACES, HATS, KINDS, eyewear, fits } from './wear.js';
+import { lookalikes } from './alike.js';
 import { MOMENT, SNITCH } from './rules.js';
 
 const dice = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); }, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -41,11 +42,16 @@ export class Folk {
   open(seed, t) { this.close(); for (const w of this.walkers) { const a = dice(w.no + 1, seed % 997), b = dice(w.no + 1, seed % 991 + 3); w.hat = a < .13 ? 1 + Math.floor(a / .13 * (HATS.length - 1)) : 0; w.face = b < .08 ? 1 + Math.floor(b / .08 * (FACES.length - 1)) : 0; if (!fits(w.person, w.hat)) w.hat = 0; } this.t = t; }
   /** Seller, lookouts, contacts: they have a number of their own, and they fall like anybody. */
   guests(L) { this.extra = L; L.forEach((w, i) => { w.no = 5000 + i; this.by.set(w.no, w); }); }
-  dress(w, person, hat, face) { if (!this.redressed.has(w)) this.redressed.set(w, w.person); w.person = person; w.hat = fits(person, hat) ? hat : 0; w.face = face; w.body = undefined; }
-  /** n others who look like this from now on: whoever holds a picture has to look twice. Only people who are not near (x, z). */
+  dress(w, person, hat, face) { if (!this.redressed.has(w)) this.redressed.set(w, w.person); w.worn = this.redressed.get(w); w.person = person; w.hat = fits(person, hat) ? hat : 0; w.face = eyewear(face) && PEOPLE[person]?.look?.glasses ? 0 : face; w.body = undefined; }
+  /** n others who look almost like this from now on (alike.js): whoever holds a picture has to look twice. Only people who are not near (x, z).
+   *  What each of them gets goes by their own number, so screens that disagree about who is near still agree about the rest. */
   doubles(person, hat, face, n, seed, t, x = 1e3, z = 1e3, mid = 0, span = 999) {
     const L = [], o = this.o; for (const w of this.walkers) { const P = PEOPLE[w.person]; if (!P || P.cane || P.jog || P.rare || w.person.includes(':') || w.no === undefined || this.redressed.has(w) || this.bent.get(w)?.kind === 'fell') continue; o.hide = false; o.x = o.z = 0; w.at(t, o, null); if (o.hide || Math.hypot(o.x - x, o.z - z) < 26 || Math.abs(o.z - mid) > span / 2 + 20) continue; L.push([dice(w.no, seed % 1009), w]); }
-    L.sort((a, b) => a[0] - b[0]); n = Math.min(L.length, Math.max(n, Math.round(L.length * .09))); for (let i = 0; i < n; i++) this.dress(L[i][1], person, i % 5 < 3 ? hat : 0, i % 5 < 3 ? face : 0);
+    L.sort((a, b) => a[0] - b[0]); n = Math.min(L.length, Math.max(n, Math.round(L.length * .09))); const V = lookalikes(person, seed);
+    for (let i = 0; i < n; i++) {
+      const w = L[i][1], d = (k) => dice(w.no + k, seed % 983), some = (mine, k, list) => (d(k) < (mine ? .6 : .88) ? mine : mine ? 0 : 1 + Math.floor(d(k + 1) * (list.length - 1))); // mostly the runner's own, or nothing where they have nothing
+      this.dress(w, V[Math.floor(d(2) * V.length)] || person, some(hat, 3, HATS), some(face, 5, FACES));
+    }
   }
 
   // ───────────── what they do ─────────────
@@ -81,6 +87,6 @@ export class Folk {
   all(w, on, seed) { const d = dice((w.no || 0) + 11, seed % 613), self = this, clip = ['', 'lookUp', 'film', 'applaud', 'waveHi', 'photo'][on.pose], c = PEOPLE[w.person]?.clips[clip]; if (!c || PEOPLE[w.person].jog) return; const b = { kind: 'moment', T: on.at + MOMENT.warn + d * .45, H: MOMENT.hold, L: [[clip, MOMENT.hold]], face: null, step: 0, L0: 0, d }; b.fn = (t, o) => self.over(w, t, o); w.over = b.fn; this.bent.set(w, b); }
 
   /** The street as it was. */
-  close() { for (const [w, b] of this.bent) { if (w.over === b.fn) w.over = null; } this.bent.clear(); for (const [w, p] of this.redressed) { w.person = p; w.body = undefined; } for (const w of this.extra || []) this.by.delete(w.no); this.extra = null; this.redressed.clear(); for (const w of this.walkers) { w.hat = w.face = 0; if (w.down) w.down = undefined; } this.moment = null; }
+  close() { for (const [w, b] of this.bent) { if (w.over === b.fn) w.over = null; } this.bent.clear(); for (const [w, p] of this.redressed) { w.person = p; w.body = w.worn = undefined; } for (const w of this.extra || []) this.by.delete(w.no); this.extra = null; this.redressed.clear(); for (const w of this.walkers) { w.hat = w.face = 0; if (w.down) w.down = undefined; } this.moment = null; }
 }
 export const someKind = (n) => { const K = KINDS(); return K[((n % K.length) + K.length) % K.length]; };
