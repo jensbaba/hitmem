@@ -140,7 +140,7 @@ export class Rig {
   }
   /** Between the poses A and B, k of the way, into P. Every joint turns, nothing shrinks; the feet stay where the two poses have them on average, so nobody slides or sinks. */
   blend(P, A, B, k, root = null) {
-    this.split(A, JA); this.split(B, JB, root); const n = this.n * 7, L = this.legs ||= ['l', 'r'].filter((s) => ['Thigh', 'Shin', 'Foot'].every((b) => s + b in this.index)).map((s) => { const [a, b, c] = ['Thigh', 'Shin', 'Foot'].map((q) => this.index[s + q]), d = (i, j) => Math.hypot(...[0, 1, 2].map((q) => this.bones[i].pos[q] - this.bones[j].pos[q])); return { a, b, c, A: d(a, b), B: d(b, c) }; });
+    this.split(A, JA); this.split(B, JB, root); const n = this.n * 7, L = this.legsOf();
     for (let q = 0; q < L.length; q++) { const l = L[q]; joint(A, l.c, this.bones[l.c].pos, a3); joint(B, l.c, this.bones[l.c].pos, b3); if (root) { const x = b3[0], z = b3[2]; b3[0] = root[3] * x + root[2] * z + root[0]; b3[2] = -root[2] * x + root[3] * z + root[1]; } for (let r = 0; r < 3; r++) FT[q * 3 + r] = a3[r] + (b3[r] - a3[r]) * k; }
     for (let o = 0; o < n; o += 7) { slerp(JA, o, JA[o], JA[o + 1], JA[o + 2], JA[o + 3], JB[o], JB[o + 1], JB[o + 2], JB[o + 3], k); for (let r = 4; r < 7; r++) JA[o + r] += (JB[o + r] - JA[o + r]) * k; } this.join(JA, P);
     for (let q = 0; q < L.length; q++) {
@@ -148,6 +148,11 @@ export class Rig {
       for (let r = 0; r < 3; r++) { d3[r] = (FT[q * 3 + r] - W1[r]) * f; W1[r] += d3[r]; E1[r] += d3[r] * .5; } for (let r = 0; r < 12; r++) _hold[r] = P[l.c * 12 + r]; fold(S, E1, W1, l.A, l.B, false); this.limb(P, l.a, l.b, l.c, E1, W1, _hold);
     } return P;
   }
+  /** Thigh, shin and foot of every leg there is, and how long they are. */
+  legsOf() { return this.legs ||= ['l', 'r'].filter((s) => ['Thigh', 'Shin', 'Foot'].every((b) => s + b in this.index)).map((s) => { const [a, b, c] = ['Thigh', 'Shin', 'Foot'].map((q) => this.index[s + q]), d = (i, j) => Math.hypot(...[0, 1, 2].map((q) => this.bones[i].pos[q] - this.bones[j].pos[q])); return { a, b, c, A: d(a, b), B: d(b, c) }; }); }
+  /** Knee and ankle, elbow and wrist: brought to where a leg or an arm of this length can have them. */
+  bendTo(L, Hip, Knee, Ankle) { fold(Hip, Knee, Ankle, L.A, L.B, false); }
+  elbowTo(R, Sh, El, Wr) { fold(Sh, El, Wr, R.A, R.B); }
   /** A two-bone limb a-b-c to elbow or knee El and end Wr. H (optional) = the matrix whose turn the end keeps. */
   limb(P, a, b, c, El, Wr, H = null) {
     const p = this.bones; joint(P, a, p[a].pos, S); joint(P, b, p[b].pos, a3); for (let q = 0; q < 3; q++) { b3[q] = a3[q] - S[q]; d3[q] = El[q] - S[q]; } if (between(b3, d3)) for (const i of this.under[a]) spin(P, i, R9, S);
@@ -362,6 +367,10 @@ export class Rig {
       for (let q = 0; q < 3; q++) { W1[q] += (T[q] - q3[q]) * k; E1[q] += (T[q] - q3[q]) * k * .45 + (q === 1 ? -.05 * k : 0); } fold(S, E1, W1, A.A, A.B);
       for (let q = 0; q < 12; q++) _hold[q] = P[A.hand * 12 + q]; this.set(P, p, E1, W1); if (palm) this._keep(P, A, _hold);
     }
+  }
+  /** The ankle of leg p on T (own space); the foot keeps its turn. */
+  step(P, p, T, k) {
+    const L = this.legsOf()[p === 'l' ? 0 : 1]; if (!L) return; joint(P, L.a, this.bones[L.a].pos, S); joint(P, L.b, this.bones[L.b].pos, E1); joint(P, L.c, this.bones[L.c].pos, W1); for (let q = 0; q < 3; q++) { const d = (T[q] - W1[q]) * k; W1[q] += d; E1[q] += d * .5; } E1[2] += .05 * k; fold(S, E1, W1, L.A, L.B, false); for (let q = 0; q < 12; q++) _hold[q] = P[L.c * 12 + q]; this.limb(P, L.a, L.b, L.c, E1, W1, _hold);
   }
   /** Gives the hand its former turn back after the arm moved. */
   _keep(P, A, K, at = A.hand) {

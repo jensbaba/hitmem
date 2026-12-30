@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { paint, skinDepth } from '../style.js';
 import { coarse, fresh } from '../kit.js';
 import { curve, normals, shade } from '../sculpt.js';
+import { Loose, Manner } from '../manner.js';
 
 const _o = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
 export const PI = Math.PI, TAU = PI * 2;
@@ -28,11 +29,12 @@ export function reach(a, b, y, z, sgn) {
   _r[0] = u; _r[1] = Math.atan2(z / l * d - a * Math.sin(u), y / l * d - a * Math.cos(u)); return _r;
 }
 
+const LIVE = 64, LP = new Float32Array(12 * 64), RA = [0, 0, 0, 0], RB = [0, 0, 0, 0]; // rows for animals that are bent on the spot: the ones close by, dealt anew every frame
 /** All movements of one skeleton. bones: [{ name, parent, pos }], moves: { name: { dur, frames, once, travel, at(k) } }, solve(row, L) fills L[i] = { q, m, s } (turn, shift, size) in the parent's frame. */
 export function bake(bones, moves, solve) {
   const n = bones.length, up = bones.map((b) => (b.parent == null ? -1 : bones.findIndex((c) => c.name === b.parent))), clips = {}; let rows = 0;
   for (const k in moves) { const c = moves[k]; clips[k] = { start: rows, frames: c.frames, dur: c.dur, once: !!c.once, travel: c.travel || 0, air: !!c.air }; rows += c.frames; }
-  const total = Math.ceil(rows / 4) * 4, data = new Float32Array(n * 12 * total), L = bones.map(() => ({ q: new THREE.Quaternion(), m: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1) })), W = bones.map(() => new THREE.Matrix4()), one = new THREE.Vector3(1, 1, 1), S = new THREE.Matrix4();
+  const first = Math.ceil(rows / 4) * 4, total = first + LIVE, data = new Float32Array(n * 12 * total), L = bones.map(() => ({ q: new THREE.Quaternion(), m: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1) })), W = bones.map(() => new THREE.Matrix4()), one = new THREE.Vector3(1, 1, 1), S = new THREE.Matrix4();
   for (const k in moves) for (let f = 0; f < clips[k].frames; f++) {
     const c = moves[k]; for (const l of L) { l.q.identity(); l.m.set(0, 0, 0); l.s.set(1, 1, 1); } solve(c.at(c.once ? f / (c.frames - 1) : f / c.frames), L);
     for (let i = 0; i < n; i++) {
@@ -41,7 +43,7 @@ export function bake(bones, moves, solve) {
       S.copy(W[i]).scale(L[i].s).multiply(_m.makeTranslation(-b[0], -b[1], -b[2])); const e = S.elements, at = ((clips[k].start + f) * n + i) * 12; for (let r = 0; r < 3; r++) for (let q = 0; q < 4; q++) data[at + r * 4 + q] = e[q * 4 + r]; // the size of a bone is its own: it is not handed on
     }
   }
-  const tex = new THREE.DataTexture(data, n * 12, total / 4, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true; return { tex, clips };
+  const tex = new THREE.DataTexture(data, n * 12, total / 4, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true; const w = n * 12, sent = new Uint8Array(LIVE), out = { tex, clips, bones, data, first, up: false, used: 0, loose: new Loose(bones), write(P) { const s = out.used++, row = first + s; data.set(P, row * w); if (!sent[s]) { sent[s] = 1; if (out.up) tex.addUpdateRange(row * w, w); } tex.needsUpdate = true; return row; } }; tex.onUpdate = () => { out.up = true; sent.fill(0); }; return out;
 }
 
 /** Collects the skins of one animal: positions, bones, and which part of the coat each point belongs to. */
@@ -92,20 +94,25 @@ export function wardrobe(coats) {
 /** All animals of one species on the screen, in one draw call. */
 export class Herd {
   constructor(scene, { name, model, baked, coats, cap, shadow = true }) {
-    const full = model.geometry(), mat = paint({ skin: baked.tex, coat: wardrobe(coats) }), depth = skinDepth(baked.tex); this.clips = baked.clips; this.cap = cap; this.tris = model.tris;
+    const full = model.geometry(), mat = paint({ skin: baked.tex, coat: wardrobe(coats) }), depth = skinDepth(baked.tex); this.clips = baked.clips; this.baked = baked; this.cap = cap; this.tris = model.tris;
     this.lods = [full, coarse(full, .018)].map((g, k) => {
       const I = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }, aA = I('aA', 4), aB = I('aB', 4), aC = I('aCoat', 1);
       const m = new THREE.InstancedMesh(g, mat, cap); m.name = 'animals-' + name + (k ? '-far' : ''); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.customDepthMaterial = depth; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false; scene.add(m); return { m, aA, aB, aC, n: 0 };
     }); this.mesh = this.lods[0].m;
   }
-  begin() { for (const l of this.lods) l.n = 0; }
+  begin() { this.baked.used = 0; for (const l of this.lods) l.n = 0; }
   row(a, i, c, ph, mix) {
     if (c.once) { const f = Math.max(0, Math.min(1, ph)) * (c.frames - 1), k = Math.min(c.frames - 2, Math.floor(f)); a[i] = c.start + k; a[i + 1] = c.start + k + 1; a[i + 2] = f - k; } else { const f = (ph - Math.floor(ph)) * c.frames, k = Math.floor(f) % c.frames; a[i] = c.start + k; a[i + 1] = c.start + (k + 1) % c.frames; a[i + 2] = f - Math.floor(f); } a[i + 3] = mix;
   }
   /** o: { x, y, z, yaw, pitch, roll, spin, s, clip, phase, clip2, phase2, mix, coat }. y = ground under the feet. off = metres from the eye: from 14 on the model has fewer triangles. */
-  put(o, off = 0) {
+  put(o, off = 0, t = 0) {
     const c = this.clips[o.clip], L = this.lods[off > 14 ? 1 : 0]; if (!c || L.n >= this.cap) return; const i = L.n++; _e.set(o.pitch || 0, o.yaw, o.roll || 0); _q.setFromEuler(_e); if (o.spin) _q.multiply(_t.setFromAxisAngle(_y, o.spin)); L.m.instanceMatrix.array.set(_m.compose(_o.set(o.x, o.y, o.z), _q, _s.setScalar(o.s)).elements, i * 16);
-    const d = o.clip2 && o.mix > .001 ? this.clips[o.clip2] : null; this.row(L.aA.array, i * 4, c, o.phase, d ? o.mix : 0); if (d) this.row(L.aB.array, i * 4, d, o.phase2, 0); L.aC.array[i] = o.coat;
+    const d = o.clip2 && o.mix > .001 ? this.clips[o.clip2] : null, K = this.baked; this.row(RA, 0, c, o.phase, d ? o.mix : 0); if (d) this.row(RB, 0, d, o.phase2, 0);
+    if (off < 22 && K.used < LIVE) { // close by: every one its own way of doing it (manner.js)
+      const w = K.bones.length * 12, D = K.data, m = d ? o.mix : 0, a0 = RA[0] * w, a1 = RA[1] * w, b0 = RB[0] * w, b1 = RB[1] * w; for (let q = 0; q < w; q++) { LP[q] = D[a0 + q] * (1 - RA[2]) + D[a1 + q] * RA[2]; if (m) LP[q] += (D[b0 + q] * (1 - RB[2]) + D[b1 + q] * RB[2] - LP[q]) * m; }
+      if (K.loose.live(LP, D, m > .5 ? d : c, o.man ||= new Manner((o.seed || 0) * 977), t, Math.min(1, (22 - off) / 6))) { RA[0] = RA[1] = K.write(LP); RA[2] = RA[3] = 0; }
+    }
+    for (let q = 0; q < 4; q++) { L.aA.array[i * 4 + q] = RA[q]; L.aB.array[i * 4 + q] = RB[q]; } L.aC.array[i] = o.coat;
   }
   end() { for (const { m, aA, aB, aC, n } of this.lods) { m.count = n; m.visible = n > 0; if (n) { fresh(m.instanceMatrix, n); fresh(aA, n); fresh(aB, n); fresh(aC, n); } } }
 }

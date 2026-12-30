@@ -5,7 +5,8 @@ import { Builder, Decals } from './kit.js';
 import { BUILDINGS, Collide } from './layout.js';
 import { Crowd } from './crowd.js';
 import { Player } from './player.js';
-import { join, cleanCode } from './net.js';
+import { join } from './net.js';
+import { Menu } from './menu.js';
 import { PEOPLE } from './people.js';
 import { buildWalkers } from './paths.js';
 import { Pause, lost } from './game/pause.js';
@@ -13,7 +14,7 @@ import { Pace } from './pace.js';
 import { shared } from './together.js';
 import { Play } from './game/play.js'; // brings the wardrobe and the clips of the happenings with it, before anybody is baked
 
-const $ = (id) => document.getElementById(id), bar = $('bar'), note = $('note');
+const $ = (id) => document.getElementById(id), bar = $('bar'), note = $('boot');
 const low = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
 // Everything fixed to a building leans with the city; loose things in the street stay upright.
 const LOOSE = new Set(['props', 'traffic', 'streetlife', 'trash', 'deliveries']);
@@ -90,17 +91,16 @@ async function boot() {
     shared.step(dt, !player.on || play.mode === 'wait');
     try { play.frame(clock(), dt); } catch (e) { if (!broken) { broken = true; console.error(e); } }
     if (player.on) pace.step(real);
-    if (seen < 5 && ++seen === 5) document.body.classList.add('ready'); // the street has thrown its shadows; now it may be hidden
+    if (seen < 5 && ++seen === 5) { document.body.classList.add('ready'); menu.ready(); } // the street has thrown its shadows; now it may be hidden
   }
 
-  $('solo').onclick = () => { if (!player.on) play.begin(); };
-  $('coop').onsubmit = async (e) => {
-    e.preventDefault(); if (player.on) return; const code = cleanCode($('code').value); if (!code) { note.textContent = 'Type a party code. Friends type the same one.'; return; }
-    note.textContent = 'Joining…'; $('go').disabled = $('solo').disabled = true;
-    try { let gone = false, left = false; const party = await join(code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }, (on) => { if (!left) play.onGap(on); }); play.left = () => { left = true; play.left = null; }; note.textContent = ''; $('code').blur(); play.begin(gone ? null : party, code); }
-    catch (err) { note.textContent = err.message; }
-    $('go').disabled = $('solo').disabled = false;
-  };
+  const menu = new Menu(async (kind, code) => {
+    if (player.on) return; if (kind === 'alone') { play.begin(); return; } const against = kind === 'against'; if (against && !play.versus) throw new Error('This part of the game could not be loaded');
+    // Whoever hunts together and whoever plays against each other never meet, even with the same code.
+    let gone = false, left = false; const party = await join(against ? 'vs' + code : code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }, (on) => { if (!left) play.onGap(on); }); play.left = () => { left = true; play.left = null; };
+    if (gone && against) throw new Error('The connection was lost'); play.begin(gone ? null : party, code, against);
+  });
+  play.onMenu = (word) => { menu.back(); if (word) { menu.ask('against', play.code.toUpperCase()); $('note').textContent = word; } };
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); note.textContent = 'The game could not start: ' + e.message; document.body.classList.add('failed'); });
