@@ -4,7 +4,7 @@ import { PEOPLE } from '../people.js';
 import { Track } from '../together.js';
 import { lost } from '../game/pause.js';
 import { POSES, RUN } from './rules.js';
-import { KINDS } from './wear.js';
+import { GUNS, kindOf } from './wear.js';
 
 const PI = Math.PI, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), clock = () => performance.now() / 1000 - lost.here;
 const GAITS = ['walkEasy', 'walk', 'walkBrisk', 'walkLight', 'walkPockets', 'walkProud'], IDLE = ['stand2', 'look', 'stand3', 'phone', 'look3', 'waitShift', 'stand4', 'foldArms'];
@@ -16,7 +16,7 @@ export class Body {
     this.px = this.pz = this.yaw = 0; this.py = .15; this.speed = 0; this.ph = this.pr = 0; this.w = 1; this.run = 0; this.a = 0; this.pose = 0; this.poseT = 0; this.poseK = 0; this.old = 0; this.oldT = 0; this.flags = 0; this.drawn = false; this.s = 'y'; this.downAt = 0; this.shotAt = -9; this.points = -9; this.stillFor = 0; this.side = 0; this.stage = null; this.holds = null; this.ride = null; this.brolly = null;
     this.track = null; this.m = null; this.fresh = clock(); this.heard = -1; this.trail = []; this.trailAt = 0; this.gazeAt = { x: 0, y: 1.6, z: 0 }; this.look = null; this.name = ''; this.a5 = []; this.b20 = [];
   }
-  wear(look, hat, face) { const K = KINDS(); this.kind = K[Math.min(K.length - 1, Math.max(0, look | 0))]; this.hat = hat | 0; this.face = face | 0; }
+  wear(look, hat, face) { this.kind = kindOf(look); this.hat = hat | 0; this.face = face | 0; }
   /** On a plinth you are bronze from head to foot. */
   get person() { return this.flags & F.statue && !this.stage && PEOPLE['act:bronze'] ? 'act:bronze' : this.kind; }
   /** A message from somebody else. */
@@ -32,7 +32,7 @@ export class Body {
   }
   move(x, y, z, yaw, speed, dt) {
     const C = PEOPLE[this.person].clips, d = Math.hypot(x - this.px, z - this.pz); this.px = x; this.py = y; this.pz = z; this.yaw = yaw; this.speed = speed; if (d < 4) { this.ph += d / (C[this.gait]?.stride || 1.4); this.pr += d / (C.run.stride || 2.4); }
-    const e = 1 - Math.exp(-dt * 8); this.w += ((speed > .3 ? 0 : 1) - this.w) * e; this.run += ((speed > 3 ? 1 : 0) - this.run) * e; this.a += ((this.drawn ? 1 : 0) - this.a) * (1 - Math.exp(-dt * 6)); this.poseK = Math.min(1, this.poseK + dt / .22); this.stillFor = speed > .3 ? 0 : this.stillFor + dt; this.holds = this.drawn && this.s === 'h' ? 'pistol' + (this.a5[7] > 0 && this.a5[7] < 5 ? this.a5[7] | 0 : '') : null;
+    const e = 1 - Math.exp(-dt * 8); this.w += ((speed > .3 ? 0 : 1) - this.w) * e; this.run += ((speed > 3 ? 1 : 0) - this.run) * e; this.a += ((this.drawn ? 1 : 0) - this.a) * (1 - Math.exp(-dt * 6)); this.poseK = Math.min(1, this.poseK + dt / .22); this.stillFor = speed > .3 ? 0 : this.stillFor + dt; this.holds = this.drawn && this.s === 'h' ? 'pistol' + (GUNS[this.a5[7]] && this.a5[7] ? this.a5[7] | 0 : '') : null;
   }
   /** Where he was `ago` seconds back, or null. */
   before(t, ago) { let b = null; for (const q of this.trail) if (t - q[0] >= ago) b = q; return b; }

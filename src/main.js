@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { join } from './net.js';
 import { Menu } from './menu.js';
 import { PEOPLE } from './people.js';
+import { slimmer } from './slim.js';
 import { buildWalkers } from './paths.js';
 import { Pause, lost } from './game/pause.js';
 import { Pace } from './pace.js';
@@ -18,7 +19,7 @@ import { Play } from './game/play.js'; // brings the wardrobe and the clips of t
 const $ = (id) => document.getElementById(id), bar = $('bar'), note = $('boot');
 const low = Q.low;
 // Everything fixed to a building leans with the city; loose things in the street stay upright.
-const LOOSE = new Set(['props', 'traffic', 'streetlife', 'trash', 'deliveries']);
+const LOOSE = new Set(['props', 'traffic', 'streetlife', 'trash', 'deliveries', 'stalls']);
 const idle = () => new Promise((r) => setTimeout(r, 0)), progress = (k) => { bar.style.transform = `scaleX(${k})`; };
 
 /** Characters that may be left out: when their file is missing or broken, the rest of the game goes on without them. */
@@ -48,7 +49,7 @@ async function boot() {
   };
   for (const b of Object.values(BUILDINGS)) collide.poly(b.poly);
 
-  const parts = ['ground', 'landmarks', 'west', 'east', 'backdrop', 'signs', 'storefronts', 'props', 'hideout', 'traffic', 'streetlife', 'trash', 'deliveries', 'fame'];
+  const parts = ['ground', 'landmarks', 'west', 'east', 'backdrop', 'signs', 'storefronts', 'props', 'hideout', 'traffic', 'streetlife', 'trash', 'deliveries', 'stalls', 'fame'];
   let solids = [];
   for (let i = 0; i < parts.length; i++) {
     progress((i + .5) / parts.length * .6); await idle();
@@ -69,7 +70,8 @@ async function boot() {
   const walkers = ctx.walkers = buildWalkers({ low }); if (!Q.bare) await guests('./game/artists.js', 'registerArtists'); let strays = Q.bare ? null : await guests('./game/strays.js', 'registerStrays'), visitors = Q.bare ? null : await guests('./game/visitors.js', 'registerVisitors'), crowd;
   progress(.66); await idle();
   { const before = new Set(world.children), cap = walkers.length + 150;
-    const gather = async () => { const c = new Crowd(world, {}, cap, ctx), all = Object.entries(PEOPLE); let from = performance.now(); for (let i = 0; i < all.length; i++) { c.add(...all[i]); if (performance.now() - from > 40) { progress(.66 + .2 * i / all.length); await idle(); from = performance.now(); } } return c; };
+    const gather = async () => { const c = new Crowd(world, {}, cap, ctx), here = new Set(walkers.map((w) => w.person)), all = Object.entries(PEOPLE).filter(([k]) => !Q.tiny || here.has(k)); c.people = PEOPLE; let from = performance.now(); for (let i = 0; i < all.length; i++) { c.add(...all[i]); if (performance.now() - from > 40) { progress(.66 + .2 * i / all.length); await idle(); from = performance.now(); } } if (Q.tiny) c.later.unshift(...Object.keys(PEOPLE).filter((k) => !here.has(k)).map((k) => () => { if (!c.kinds[k]) c.add(k, PEOPLE[k]); })); return c; }; // a phone starts with who is in the street; the rest is made on the start screen
+    await slimmer;
     try { crowd = await gather(); }
     catch (e) { // one of the guests cannot be built: the street without them
       if (!Object.keys(PEOPLE).some((k) => k.includes(':'))) throw e; console.error('Left out: artists, strays and visitors.', e); strays = visitors = null; for (const k of Object.keys(PEOPLE)) if (k.includes(':')) delete PEOPLE[k];
@@ -109,6 +111,7 @@ async function boot() {
     let gone = false, left = false; const party = await join(against ? 'vs' + code : code, (m, ids) => { if (!left) play.onPlayers(m, ids); }, () => { if (left) return; gone = true; play.onLost(); }, (on) => { if (!left) play.onGap(on); }); play.left = () => { left = true; play.left = null; };
     if (gone && against) throw new Error('The connection was lost'); play.begin(gone ? null : party, code, against);
   });
+  $('closet').addEventListener('click', () => { if (!player.on && document.body.classList.contains('ready')) play.wardrobe(); });
   play.onMenu = (word) => { menu.back(); if (word) { menu.ask('against', play.code.toUpperCase()); $('note').textContent = word; } };
   requestAnimationFrame(frame);
 }

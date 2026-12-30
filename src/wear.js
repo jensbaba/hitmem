@@ -160,7 +160,7 @@ export function wear(K) {
     }
     if (L.apron != null) { // bib, bow behind the neck, tied round the waist
       const y0 = D.hem + .012, y1 = h(1.355); b.paint(L.apron); patch(b, front, densify([[-.116 * q, y0], [.116 * q, y0], [.120 * q, y + .150], [.080 * q, y1], [-.080 * q, y1], [-.120 * q, y + .150]], lod ? 9 : .040), { off: .0135, th: .017, bevel: .002, inner: hi ? [.9, .78, .64, .5, .34, .17] : [.66, .33] });
-      b.paint(mix(L.apron, PAL.ink, .22)); girth(b, D, y + .142, y + .160, .0155, lod); for (const s of [1, -1]) strap(b, D.coat, [[s * .074 * q, y1 - .012, true], [s * .084 * q, h(1.440), true], [s * .092 * q, h(1.485), true]], .009, .0125, lod);
+      b.paint(mix(L.apron, PAL.ink, .22)); girth(b, D, y + .142, y + .160, .0155, lod, .2); for (const s of [1, -1]) strap(b, D.coat, [[s * .074 * q, y1 - .012, true], [s * .084 * q, h(1.440), true], [s * .092 * q, h(1.485), true]], .009, .0125, lod);
       if (hi) { b.paint(mix(L.apron, PAL.ink, .10)); patch(b, front, densify([[-.075 * q, y + .020], [.075 * q, y + .020], [.075 * q, y + .110], [-.075 * q, y + .110]], .05), { off: .0172, th: .009, bevel: .002 }); }
     }
     if (L.card != null) { // name card on a ribbon

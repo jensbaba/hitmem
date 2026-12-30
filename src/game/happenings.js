@@ -294,7 +294,7 @@ void main(){ float l=length(vQ); if(l>1.) discard;
   if(vC.a<0.){ float w=fwidth(l)*1.5, rim=smoothstep(.62,.97,l), hi=smoothstep(.20,.07,length((vQ-vec2(-.42,.46))*vec2(1.,1.5)))+.55*smoothstep(.13,.04,length((vQ-vec2(.44,-.50))*vec2(1.4,1.))), q=.5+.5*sin(atan(vQ.y,vQ.x)*2.+l*5.+vS*4.);
     float a=clamp(.09+.85*rim*rim+hi,0.,1.)*(1.-smoothstep(1.-w,1.,l))*-vC.a; gl_FragColor=vec4(aerial(mix(mix(uB1,uB2,q)*1.15,vec3(1.5),clamp(hi,0.,1.)),vW),a); return; }
   float n=pNoise(vQ*1.6+vS*7.)*.65+pNoise(vQ*3.7-vS*3.)*.35; float a=vC.a*(1.-smoothstep(.18,1.,l+(n-.5)*.75)); if(a<.008) discard;
-  gl_FragColor=vec4(aerial(vC.rgb*(.72+.45*n+.12*vQ.y),vW),a); }`,
+  gl_FragColor=vec4(aerial(vC.rgb*(.72+.45*n+.12*vQ.y)*mix(vec3(1.),uAir,.8),vW),a); }`,
     });
     this.m = new THREE.Mesh(g, m); this.m.name = 'scene-air'; this.m.frustumCulled = false; this.m.renderOrder = 4; this.m.visible = false; ctx.scene.add(this.m); this.cap = cap; this.n = 0;
     // One card laid over a sign that loses its power, leaning with the building it hangs on.

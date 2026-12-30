@@ -30,9 +30,10 @@ import { buildBunker } from './bunker.js';
 import { renderInto } from './room.js';
 import { lost } from './pause.js';
 import { Drive } from '../drive.js';
+import { lightOf, shine } from '../light.js';
 import { Lineup } from '../versus/lineup.js';
 import { Body } from '../versus/foe.js';
-import { FACES, GLOVES, GUNS, HATS, KINDS, Wardrobe, fits, mine, model, sizeOf } from '../versus/wear.js';
+import { FACES, GLOVES, GUNS, HATS, Wardrobe, fits, kindOf, mine, model, sizeOf } from '../versus/wear.js';
 import { POSE, POSES } from '../versus/rules.js';
 import { icon, pad, set } from '../icons.js';
 import { Hand, Spring, buildVanExterior, pistol, startCaptivity, warmCaptivity, wrap } from './captive.js';
@@ -117,7 +118,7 @@ class Bits {
     this.pile.end();
   }
 }
-const inHand = { ...Object.fromEntries(Object.entries(ITEMS).map(([k, I]) => [k, I.at])), ...Object.fromEntries(['', 1, 2, 3, 4].map((i) => ['pistol' + i, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(.022, -.095, .035)])), phone: new THREE.Matrix4().makeTranslation(.026, -.10, .006), bag: new THREE.Matrix4().makeTranslation(.018, -.095, .01) };
+const inHand = { ...Object.fromEntries(Object.entries(ITEMS).map(([k, I]) => [k, I.at])), ...Object.fromEntries(GUNS.map((_, i) => ['pistol' + (i || ''), new THREE.Matrix4().makeRotationX(PI / 2).setPosition(.022, -.095, .035)])), phone: new THREE.Matrix4().makeTranslation(.026, -.10, .006), bag: new THREE.Matrix4().makeTranslation(.018, -.095, .01) };
 class Street {
   constructor(ctx) {
     const W = ctx.scene, M = ctx.paintMat, make = (fill) => { const b = new Builder(); fill(b); return b.geometry(); };
@@ -276,6 +277,8 @@ export class Play {
     if (against && party) { this.friends.clear(); this.mates.clear(); if (!this.ids.length) this.ids = [this.id]; this.el.party.hidden = true; this.mode = 'versus'; this.rival = this.arena ||= new this.versus(this); this.rival.enter(); if (this.first1) this.rival.players(...this.first1); this.first1 = null; return; }
     if (party) { if (!this.ids.length) this.ids = [this.id]; this.count(); this.line(0); } else this.start(this.seed(), 0);
   }
+  /** Only to dress: the same row with nobody else in it. Play goes on from there on your own. */
+  wardrobe() { this.sound.start(); this.code = ''; this.wins = 0; this.party = null; this.gap = false; this.id = 'me'; this.ids = []; this.player.on = true; document.body.classList.add('in'); this.ctx.canvas?.focus?.(); this.line(0); this.lineup.open(false, true); }
   /** The row before the red steps, where a party gathers: before the first round and after every other one, with what was earned to spend. after: the number of the next round. */
   line(after) {
     if (this.R) this.stop(); this.after = after; this.R = this.next = this.over = null; this.mode = 'wait'; this.waitFrom = clock(); this.veil = 1; this.dark = 0; this.hasPicture = this.picture = this.drawn = this.trigger = false; this.fall = this.help = this.pain = this.jolt = 0; this.grab = null; this.note.until = 0; this.shot1 = null; for (const m of this.marks) m.until = 0; this.arms?.hide(); this.el.party.hidden = true; this.world.visible = true; this.player.eyes = true; this.camera.up.set(0, 1, 0);
@@ -294,7 +297,7 @@ export class Play {
   /** What the player with this number wears: never the clothes of the one everybody is looking for. */
   dress(k) { const L = LOOK.filter((n) => PEOPLE[n] && n !== this.kind); return L.length ? L[Math.max(0, k) % L.length] : 'man'; }
   /** Friends wear what they chose for themselves, unless that is what the killer wears. */
-  clothe(f) { const a = f.g?.q?.a, k = a && KINDS()[a[2]]; if (k && k !== this.kind) { f.person = k; f.hat = fits(k, a[3]) ? a[3] : 0; f.face = a[4]; } else { f.person = this.dress(this.ids.indexOf(f.id)); f.hat = f.face = 0; } }
+  clothe(f) { const a = f.g?.q?.a, k = a && kindOf(a[2]); if (k && k !== this.kind) { f.person = k; f.hat = fits(k, a[3]) ? a[3] : 0; f.face = a[4]; } else { f.person = this.dress(this.ids.indexOf(f.id)); f.hat = f.face = 0; } }
   colour(id) { return COLOURS[Math.max(0, this.ids.indexOf(id)) % COLOURS.length]; }
   seed() { return 1 + Math.floor(Math.random() * 1e9); }
   count() { say(this.el.party, `${this.code.toUpperCase()}  ${Math.max(this.ids.length, this.friends.size + 1)}/4`); }
@@ -316,7 +319,7 @@ export class Play {
 
   start(seed, round) {
     if (this.lineup.on) { this.lineup.shut(); this.el.party.hidden = !this.party; if (!touch && this.player.on) this.player.lock(); } this.stop(); this.R = [seed, round]; this.next = null; this.over = null; this.events.length = 0; this.mag = MAG; this.drawn = this.trigger = this.pressed = false; this.stage = 'calm'; this.hasPicture = false; this.picture = false; this.fall = this.help = this.pain = this.jolt = 0; this.grab = null; this.cue.until = this.pull.until = 0; this.note.until = 0; if (this.party) this.id = this.party.id;
-    try { this.ctx.fame?.place(seed); } catch (e) { console.error(e); }
+    try { this.ctx.fame?.place(seed); } catch (e) { console.error(e); } { const own = this.party ? 0 : mine().light; shine(own ? own - 1 : lightOf(seed)); }
     try { this.kind = pickTarget(seed, round); } catch (e) { console.error(e); this.kind = 'man'; } this.wheel.me.person = this.dress(this.rank()); for (const f of this.friends.values()) this.clothe(f);
     for (const m of this.marks) m.until = 0; this.reply = null; this.asked = 0; this.shot1 = null; this.losses = 0;
     if (this.happenings) try { this.happenings.reseed(seed); } catch (e) { this.fail('happenings', e); }
@@ -574,7 +577,7 @@ export class Play {
 
   /** The party is gathering: everybody in a row before the red steps, until somebody presses start. */
   gather(dt) {
-    const L = this.lineup, list = [], ids = this.ids.length ? this.ids : [this.id], w = L.worn; for (const id of ids) { const me = id === this.id, f = this.friends.get(id), q = f?.g?.q; if (!me && !f) continue; let b = this.row.get(id); if (!b) this.row.set(id, b = new Body(id)); if (me) b.wear(w[0], w[1], w[2]); else if (q) b.wear(q.a[2], q.a[3], q.a[4]); list.push({ body: b, id, mine: me, name: (me ? mine().name : q?.n) || `PLAYER ${ids.indexOf(id) + 1}`, sub: me ? 'You' : '' }); }
+    const L = this.lineup, list = [], ids = this.ids.length ? this.ids : [this.id], w = L.worn; for (const id of ids) { const me = id === this.id, f = this.friends.get(id), q = f?.g?.q; if (!me && !f) continue; let b = this.row.get(id); if (!b) this.row.set(id, b = new Body(id)); if (me) b.wear(w[0], w[1], w[2]); else if (q) b.wear(q.a[2], q.a[3], q.a[4]); list.push({ body: b, id, mine: me, name: (me ? mine().name : q?.n) || (L.alone ? 'YOU' : `PLAYER ${ids.indexOf(id) + 1}`), sub: me && !L.alone ? 'You' : '' }); }
     L.place(list); L.camera(this.camera, dt); this.camera.updateMatrixWorld(); L.names(this.camera, _a); L.words(this.code, list.length, this.gap ? 'Reconnecting…' : '');
   }
   /** Hats and glasses, on the heads the crowd has just drawn. */
@@ -628,7 +631,7 @@ export class Play {
   /** Somebody's picture on a canvas of 320 x 400, with what they wear on the head. False when it could not be taken. */
   portrait(kind, hat, face, canvas, vague = 0) {
     const S = this.inner.bunker?.displays.photos.R.studio; if (!S) return false; const w = 320, h = 400, worn = []; try {
-      const rt = this.photo || (this.photo = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })); S.target(kind, vague); S.update(0); S.aim(S.list[0], w / h, 0);
+      const rt = this.photo || (this.photo = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })); S.target(hat && fits(kind, hat) && PEOPLE[kind]?.hatted || kind, vague); S.update(0); S.aim(S.list[0], w / h, 0);
       for (const [L, i, part] of [[HATS, hat, 'hat'], [FACES, face, 'face']]) { const it = L[i]; if (!it?.make || part === 'hat' && !fits(kind, i) || !S.actor.grip(['head'], _m)) continue; const q = sizeOf(kind), m = new THREE.Mesh((this.shapes ||= {})[part + it.key] ||= model(it), S.mat); m.matrixAutoUpdate = false; m.matrix.copy(_m).multiply(_n.compose(_a.set(0, part === 'hat' ? q.up : 0, 0), _q.identity(), _s.fromArray(q[part]))); m.frustumCulled = false; S.g.add(m); worn.push(m); }
       renderInto(this.renderer, rt, S.g, S.cam); for (const m of worn) S.g.remove(m);
       const raw = this.raw || (this.raw = new Uint16Array(w * h * 4)), half = THREE.DataUtils.fromHalfFloat; this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, raw); const g = canvas.getContext('2d'), im = g.createImageData(w, h), D = im.data; let sum = 0;

@@ -67,6 +67,9 @@ export const U = {
   uTime: { value: 0 },
   uCam: { value: new THREE.Vector3() },
   uSunDir: { value: SUN_DIR },
+  // The light of the day (light.js): these are the values of a bright midday.
+  uSun: { value: new THREE.Vector3(1.0716, .8742, .6392) }, uLow: { value: new THREE.Vector3(.175, .150, .142) }, uHigh: { value: new THREE.Vector3(.250, .318, .420) }, uSky: { value: new THREE.Vector4(1, 1, 1, 1) }, uRim: { value: new THREE.Vector3() }, uAir: { value: new THREE.Vector3(1, 1, 1) },
+  uGlare: { value: 1 }, uSigns: { value: 1 }, uPaper: { value: 1 }, uDay: { value: 1 }, uCover: { value: 0 },
   // Sunlit slots of air, one per cross street, as [min,max] along z (sheared to the sun's heading).
   uSlabs: { value: STREETS.map((s) => new THREE.Vector2(s.z - s.half - 0.5, s.z + s.half - 5.3)) },
 };
@@ -77,6 +80,7 @@ const NS = STREETS.length;
 // with: gl_FragColor = vec4(aerial(color, worldPos), 1.0);  (linear HDR out, no tone mapping)
 export const GLSL_COMMON = /* glsl */`
 uniform float uTime; uniform vec3 uCam; uniform vec3 uSunDir; uniform vec2 uSlabs[${NS}];
+uniform vec4 uSky; uniform vec3 uRim; uniform vec3 uAir; uniform float uGlare; uniform float uPaper;
 float pHash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float pNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(pHash(i),pHash(i+vec2(1,0)),f.x),mix(pHash(i+vec2(0,1)),pHash(i+vec2(1,1)),f.x),f.y); }
@@ -85,13 +89,14 @@ float brush(vec3 p, vec3 n){ vec3 a=abs(n);
   q = mat2(.82,.57,-.57,.82)*q;
   return pNoise(q*vec2(.9,4.2))*.62 + pNoise(q*vec2(3.3,12.)+7.)*.38 - .5; }
 // A sign by day. Dark and middle tones stay as they are; whatever is brighter bends towards a ceiling, so white is paper and not a lamp.
-vec3 daySign(vec3 c, float top){ float l=dot(c,vec3(.2126,.7152,.0722)), k=.13; return l<=k ? c : c*((k+(top-k)*(1.-exp((k-l)/(top-k))))/l); }
+vec3 daySign(vec3 c, float top){ top*=uPaper; float l=dot(c,vec3(.2126,.7152,.0722)), k=.13; return l<=k ? c : c*((k+(top-k)*(1.-exp((k-l)/(top-k))))/l); }
 vec3 skyColor(vec3 d){
   float h=clamp(d.y,0.,1.); float mu=max(dot(d,uSunDir),0.);
   float w=max(dot(d.xz,normalize(uSunDir.xz))*.5+.5,0.); // 1 toward the sun
   vec3 c=mix(mix(vec3(.27,.38,.53),vec3(.50,.49,.50),w*w),mix(vec3(.14,.26,.46),vec3(.22,.32,.49),w),smoothstep(0.,.32,h));
   c=mix(c,vec3(.050,.125,.300),smoothstep(.20,.95,h));
-  return c + vec3(1.,.62,.36)*(pow(mu,5.)*.10+pow(mu,40.)*.30); }
+  c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSky.w)*uSky.rgb+uRim*exp(-h*5.)*(.35+.65*w);
+  return c + vec3(1.,.62,.36)*(pow(mu,5.)*.10+pow(mu,40.)*.30)*uGlare; }
 float shafts(vec3 rd, float d, float mu){
 ${LITE ? '  return (1.-exp(-min(d,280.)*.0032))*(.55+2.2*mu*mu*mu*mu)*.55; }' : `  float D=min(d,280.), uo=uCam.z+uCam.x*${SHEAR.toFixed(5)}, ud=rd.z+rd.x*${SHEAR.toFixed(5)}, s=0.;
   ud = abs(ud)<1e-4 ? 1e-4 : ud;
@@ -102,8 +107,8 @@ vec3 aerial(vec3 c, vec3 wp){
   vec3 rd=wp-uCam; float d=max(length(rd),.001); rd/=d; float mu=max(dot(rd,uSunDir),0.);
   float low=exp(-max(min(wp.y,uCam.y+60.),0.)*.006);
   float f=1.-exp(-(d*.0007+d*d*.0000034)*low);
-  c=mix(c,mix(vec3(.20,.28,.41),vec3(.62,.46,.36),pow(mu,3.)*.7+.05),f);
-  return c+vec3(1.,.80,.60)*.030*shafts(rd,d,mu); }
+  c=mix(c,mix(vec3(.20,.28,.41),vec3(.62,.46,.36),pow(mu,3.)*.7+.05)*uAir,f);
+  return c+vec3(1.,.80,.60)*.030*uGlare*shafts(rd,d,mu); }
 `;
 
 const SKIN_GLSL = /* glsl */`
@@ -160,7 +165,7 @@ vPp = vWp; vPn = vWn; vStill = 1.;
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vFx; varying vec3 vWp; varying vec3 vPp; varying vec3 vWn; varying vec3 vPn; varying float vStill;
-uniform vec3 uNeonP[${NL}]; uniform vec3 uNeonC[${NL}];
+uniform vec3 uNeonP[${NL}]; uniform vec3 uNeonC[${NL}]; uniform vec3 uSun; uniform vec3 uLow; uniform vec3 uHigh; uniform float uSigns; uniform float uDay;
 ${GLSL_COMMON}
 ${LITE ? `uniform sampler2D uGlow;
 vec3 glowAt(vec3 p){ vec2 q=clamp((p.xz-vec2(${GLOW.x}.,${GLOW.z}.))/vec2(${GLOW.w}.,${GLOW.l}.),vec2(${(.5 / GLOW.nx).toFixed(5)}),vec2(${(1 - .5 / GLOW.nx).toFixed(5)})); q.x*=.5;
@@ -205,13 +210,13 @@ if(warm>.01){
   alb*=1.+warm*fine*((bk-.5)*.16-joint*.20);
 }`}
 float up = wn.y*.5+.5;
-vec3 amb = mix(vec3(.175,.150,.142),vec3(.250,.318,.420),up);
-amb += vec3(.10,.070,.045)*max(-dot(wn.xz,normalize(uSunDir.xz)),0.); // what the sunny side sends back
+vec3 amb = mix(uLow,uHigh,up);
+amb += uSun*vec3(.0933,.0801,.0704)*max(-dot(wn.xz,normalize(uSunDir.xz)),0.); // what the sunny side sends back
 float canyon = mix(.84,1.08,smoothstep(0.,80.,vWp.y));
 float contact = mix(1.,mix(.62,1.,smoothstep(0.,1.6,vWp.y)),step(abs(wn.y),.7));
 float ground = vStill*smoothstep(.92,.99,wn.y)*(1.-smoothstep(.30,.60,vWp.y))*step(vFx.x,.01);
-vec3 R = reflect(-V,wn), nFall, nBack, nStreak; neon(vWp,wn,R,max(vFx.y,ground),nFall,nBack,nStreak);
-vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*vec3(1.14,.93,.68)*lit*.94;
+vec3 R = reflect(-V,wn), nFall, nBack, nStreak; neon(vWp,wn,R,max(vFx.y,ground),nFall,nBack,nStreak); nFall*=uSigns; nBack*=uSigns; nStreak*=uSigns;
+vec3 outgoingLight = alb*(amb*canyon+nFall)*contact + alb*uSun*lit;
 #ifdef PAINT_SKIN
 // The signs behind someone catch the edge of their coat.
 outgoingLight += (alb*.7+.03)*nBack*smoothstep(.45,.95,1.-max(dot(V,wn),0.))*1.5;
@@ -223,13 +228,13 @@ if(ground>.01){
 }
 if(vFx.y>.004){
   float fr=mix(.30,1.,pow(1.-max(dot(V,wn),0.),3.));
-  vec3 env=mix(vec3(.05,.06,.09),skyColor(vec3(R.x,max(R.y,0.),R.z)),smoothstep(-.06,.34,R.y))+nStreak*.8+nFall*.10;
+  vec3 env=mix(vec3(.05,.06,.09)*uAir,skyColor(vec3(R.x,max(R.y,0.),R.z)),smoothstep(-.06,.34,R.y))+nStreak*.8+nFall*.10;
   outgoingLight=mix(outgoingLight,env,clamp(vFx.y*fr,0.,1.));
-  outgoingLight+=vec3(1.1,.55,.30)*pow(max(dot(R,uSunDir),0.),70.)*gSun*vFx.y;
+  outgoingLight+=vec3(1.1,.55,.30)*uGlare*pow(max(dot(R,uSunDir),0.),70.)*gSun*vFx.y;
 }
 // A sign by day: its colours are there, its whites are paper and not a lamp.
 { vec3 e = material.diffuseColor*vFx.x; e = daySign(e,.44);
-vec3 hue = material.diffuseColor/max(material.diffuseColor.r,.001); e *= 1.-.42*(1.-smoothstep(.06,.24,length(hue-vec3(1.,.62,.24))))*step(vFx.x,.99); // lamps left on indoors
+vec3 hue = material.diffuseColor/max(material.diffuseColor.r,.001); e *= 1.-.42*uDay*(1.-smoothstep(.06,.24,length(hue-vec3(1.,.62,.24))))*step(vFx.x,.99); // lamps left on indoors
  outgoingLight = outgoingLight*(1.-.35*min(vFx.x,1.)) + e; }
 outgoingLight = aerial(outgoingLight,vWp);`);
   };
@@ -254,14 +259,14 @@ export function makeSky() {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: { ...U },
     vertexShader: `varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-    fragmentShader: `varying vec3 vP; ${GLSL_COMMON}
+    fragmentShader: `varying vec3 vP; uniform float uCover; ${GLSL_COMMON}
 void main(){ vec3 d=normalize(vP-uCam); vec3 c=skyColor(d);
   vec2 q=d.xz/max(d.y+.16,.05); q=mat2(.95,.31,-.31,.95)*q;
   float n=pNoise(q*vec2(.7,2.6)+uTime*.002)*.6+pNoise(q*vec2(1.9,7.)+3.)*.4;
-  float cl=smoothstep(.46,.78,n)*smoothstep(.03,.22,d.y);
+  float cl=smoothstep(.46-uCover,.78-uCover,n)*smoothstep(.03,.22,d.y);
   float mu=max(dot(d,uSunDir),0.);
-  c=mix(c,mix(vec3(.40,.47,.58),vec3(.80,.66,.54),mu*mu),cl*.62);
-  c+=vec3(1.,.80,.60)*.02*shafts(d,280.,mu);
+  c=mix(c,mix(vec3(.40,.47,.58),vec3(.80,.66,.54),mu*mu)*uSky.rgb+uRim*.6,cl*.62);
+  c+=vec3(1.,.80,.60)*.02*uGlare*shafts(d,280.,mu);
   gl_FragColor=vec4(c,1.); }`,
   });
   const s = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 20), m);

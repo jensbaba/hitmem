@@ -14,6 +14,7 @@ Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is b
 
 ## In the street
 - **Street sale**: magazines, firecrackers, vest, new clothes, new picture. Also hats, glasses, gloves and pistol colours; those stay yours (`wear.js`, kept in the browser).
+- **Wardrobe**: the line-up has pages. Wear holds what can be bought; Body, Face, Hair, Top and Legs make somebody of your own (`own.js`) and cost nothing. The start screen opens it for Alone too, with the light of the day as a sixth rack. Q or Tab turns the page, R makes somebody new, dragging beside the racks turns you round.
 - **Being noticed** (runner): running, pushing, stealing and missing a moment make people turn and point. Full bar: somebody tells the hitmen.
 - **Moments**: the screens show the street and everybody looks up, films, claps, waves or takes a photo. Whoever does not, stands out.
 - **Show the picture** (hitman): people point where somebody with that face went, if he came past.
@@ -31,7 +32,7 @@ Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is b
 - `../menu.js` the start screen. `../mesh.js` playing without a server of our own.
 
 ## Over the line
-Every message carries `g.q = { n: name, a: [side asked, ready, look, hat, face, points, wins], b: [hits left, noticed, errands, pose, since, flags, points, look, hat, face, wrong, hits, help], d: { t, m, f, w } }`. `d` is the deal: when, which round, how it ended, who is who. Whoever has been here longest deals and decides when it is over; when they leave, the next one does. Things that happen go as `[n, 'vs', code, time, ...numbers]` in `g.e` and are repeated for 6 s, so a lost message loses nothing.
+Every message carries `g.q = { n: name, a: [side asked, ready, look, hat, face, points, wins], b: [hits left, noticed, errands, pose, since, flags, points, look, hat, face, wrong, hits, help], d: { t, m, f, w } }`. A look is a number in `KINDS()` or the word of somebody of your own. `d` is the deal: when, which round, how it ended, who is who. Whoever has been here longest deals and decides when it is over; when they leave, the next one does. Things that happen go as `[n, 'vs', code, time, ...numbers]` in `g.e` and are repeated for 6 s, so a lost message loses nothing.
 A shot counts when it hit on the screen of whoever fired it. Somebody who joins during a round watches and plays in the next one.
 
 `net.js` asks the server the page came from (`server.mjs`). Is there none, as on plain web space, then `mesh.js` connects the players directly; they find each other by the party code over public brokers, sealed with a key that follows from the code. A link `?against=CODE` or `?together=CODE` opens with that code. To try it on one computer without the brokers: any MQTT broker with WebSocket, and `?broker=ws://localhost:1884` (only honoured on localhost).

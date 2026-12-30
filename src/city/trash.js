@@ -41,7 +41,8 @@ const EAST = {
   ts4: [1.1, '|gvd|vgv|l|vgv|dvv|'], b1500: [1.3, '|vvd|vgv|l|gvg|dVv|'], bowtie: [1.7, '|vvv|vglgv|vvv|'], b1540: [1.4, '|dvv|vgv|l|vVv|gd|'],
   miller: [1.1, '|vdv|vv|'], palace: [1.2, '|vvv|lll|dvv|'], e47: [1.25, '|vdv|vvv|l|vv|gdv|'],
 };
-function doors(id, w, len) {
+/** Where wall w of a building has its doors: [from, to] along it. */
+export function doors(id, w, len) {
   const out = [];
   if (w === 1) for (const [u0, l, bay, kinds] of WEST[id] || []) {
     const n = Math.max(1, Math.round(l / bay)), bw = l / n, half = n === 1 ? l / 2 : 1.5;

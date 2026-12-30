@@ -12,6 +12,7 @@ import { groundY, isRoad } from '../layout.js';
 import { lost } from '../game/pause.js';
 import { CHASE, E, FIND, HELP, HIT, JOBS, LIE, MOMENT, POSE, POSES, PRICE, RING, RUN, SHOW, WRONG, deal, line, modeOf, moments, points, terms } from './rules.js';
 import { Body, F } from './foe.js';
+import { lightOf, shine } from '../light.js';
 import { Folk } from './folk.js';
 import { Spots } from './spots.js';
 import { Screens } from './screens.js';
@@ -19,7 +20,7 @@ import { Shop } from './shop.js';
 import { Board, TINT, mark, say, see } from './board.js';
 import { sideWord } from './lineup.js';
 import { icon, pad, set } from '../icons.js';
-import { KINDS, fits, mine } from './wear.js';
+import { KINDS, codeOf, diceOf, fits, kindOf, mine } from './wear.js';
 
 const PI = Math.PI, DAY = 172800, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), clock = () => performance.now() / 1000 - lost.here, r2 = (v) => Math.round(v * 100) / 100, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 const since = (t, T) => { const d = t - T; return d > DAY / 2 ? d - DAY : d < -DAY / 2 ? d + DAY : d; };
@@ -78,10 +79,10 @@ export class Rival {
     this.begin([1 + Math.floor(Math.random() * 1e9), Math.min(99999, round)], { t: r2(t + .5), m, f: [], w: L.map((id, i) => [id, sides[i], ...W(id).slice(1)]) }, t);
   }
   begin(R, D, t) {
-    this.stop(); this.line.shut(); this.R = R; this.D = { t: D.t, m: D.m, f: D.f.slice(), w: D.w }; this.round = R[1]; const P = this.play, p = P.player, K = KINDS(); this.seats = D.w.map((w, i) => ({ i, id: w[0], side: w[1], look: w[2] | 0, hat: w[3] | 0, face: w[4] | 0 })); const h = this.seats.filter((s) => s.side === HIT).length, T = this.T = terms(D.m, h, this.seats.length - h), seat = this.seat = this.seats.find((s) => s.id === P.id) || null;
+    this.stop(); this.line.shut(); this.R = R; this.D = { t: D.t, m: D.m, f: D.f.slice(), w: D.w }; this.round = R[1]; const P = this.play, p = P.player; this.seats = D.w.map((w, i) => ({ i, id: w[0], side: w[1], look: w[2] || 0, hat: w[3] | 0, face: w[4] | 0 })); const h = this.seats.filter((s) => s.side === HIT).length, T = this.T = terms(D.m, h, this.seats.length - h), seat = this.seat = this.seats.find((s) => s.id === P.id) || null;
     this.fresh(); this.base = new Map([...this.foes].map(([id, f]) => [id, f.a5[5] || 0])); this.phase = 'play'; this.u = since(t, D.t); this.side = seat ? seat.side : 0; this.s = seat ? 'h' : 'o'; this.cash = this.side === RUN ? T.cash[1] : T.cash[0]; P.mag = MAG; P.shot1 = null; P.pain = P.jolt = P.fall = 0; P.hasPicture = false;
-    try { P.ctx.fame?.place(R[0]); } catch (e) { console.error(e); } try { P.happenings?.reseed(R[0]); } catch (e) { P.fail('happenings', e); } this.things.bad.clear(); this.spots.deal(R[0], { ...T, t0: D.t }); this.folk.open(R[0], D.t); this.folk.guests(this.spots.actors); this.looks = moments(R[0], T.time + T.head); this.moment = null;
-    for (const s of this.seats) { const f = this.body(s); if (f) { f.side = s.side; f.wear(s.look, s.hat, s.face); if (f !== this.me) f.trail.length = 0; } if (s.side === RUN || T.mode === RING) this.folk.doubles(K[s.look % K.length], s.hat, s.face, T.crowd, R[0] + s.i * 131, D.t, 1e3, 1e3, this.spots.mid, T.span); this.known.set(s.i, [s.look, s.hat, s.face]); }
+    shine(lightOf(R[0])); try { P.ctx.fame?.place(R[0]); } catch (e) { console.error(e); } try { P.happenings?.reseed(R[0]); } catch (e) { P.fail('happenings', e); } this.things.bad.clear(); this.spots.deal(R[0], { ...T, t0: D.t }); this.folk.open(R[0], D.t); this.folk.guests(this.spots.actors); this.looks = moments(R[0], T.time + T.head); this.moment = null;
+    for (const s of this.seats) { const f = this.body(s); if (f) { f.side = s.side; f.wear(s.look, s.hat, s.face); if (f !== this.me) f.trail.length = 0; } if (s.side === RUN || T.mode === RING) this.folk.doubles(kindOf(s.look), s.hat, s.face, T.crowd, R[0] + s.i * 131, D.t, 1e3, 1e3, this.spots.mid, T.span); this.known.set(s.i, [s.look, s.hat, s.face]); }
     if (seat) { const s = this.where(seat, R[0]); p.place(s[0], s[1], s[2]); p.pitch = .02; p.dyaw = p.dpitch = 0; this.me.px = p.x; this.me.pz = p.z; this.me.yaw = this.turnTo = p.yaw; this.me.trail.length = 0; } P.fit(); P.veil = 1; P.dark = 0; if (!touch) P.catchMouse?.(); P.ctx.canvas?.focus?.({ preventScroll: true }); this.deck(); P.sound.begin();
   }
   /** Far from the other side, near one's own. */
@@ -93,7 +94,7 @@ export class Rival {
     const ring = T.mode === RING, L = S === HIT ? this.quarry() : [this.seat], pics = this.picture(L); let big = WORD[T.mode][S], small = ''; if (S === HIT) { if (L.length === 1) big = `${big} ${this.name(L[0].id)}`; small = ring ? `Somebody has your picture too. First to ${T.goal}` : T.mode === CHASE ? `Before the cab comes. ${WRONG} wrong people and it is over` : `Among everybody else. ${WRONG} wrong people and it is over`; } else small = T.mode === CHASE ? 'A cab comes for you. Stay alive until then' : `${T.jobs} errands, then get out. They have your picture`; this.board.card(big, small, ring ? TINT[0] : TINT[S], pics.map((p) => ({ ...p, name: S === RUN ? 'You' : p.name })), T.head);
   }
   /** Pictures of these seats as they are known, on canvases that stay. */
-  picture(L) { return L.slice(0, 3).map((s, i) => { const o = this.board.photos[i], k = this.known.get(s.i), key = k.join('/'); if (o.key !== key || o.id !== s.id) { const kind = KINDS()[k[0] % KINDS().length]; if (this.play.portrait(kind, k[1], k[2], o.c)) { o.key = key; } o.id = s.id; } o.name = this.name(s.id); this.play.hasPicture = true; return o; }); }
+  picture(L) { return L.slice(0, 3).map((s, i) => { const o = this.board.photos[i], k = this.known.get(s.i), key = k.join('/'); if (o.key !== key || o.id !== s.id) { const kind = kindOf(k[0]); if (this.play.portrait(kind, k[1], k[2], o.c)) { o.key = key; } o.id = s.id; } o.name = this.name(s.id); this.play.hasPicture = true; return o; }); }
   newPicture() { for (const s of this.quarry()) { const f = this.foes.get(s.id); if (f) this.known.set(s.i, f.b20.slice(7, 10)); } this.picture(this.quarry()); this.play.sound.paper(); this.board.tell(touch ? 'New picture' : 'New picture. Tab: look'); }
 
   /** Who is still in it, and is it over? Only the keeper asks. */
@@ -173,7 +174,7 @@ export class Rival {
   get hidden() { return this.inside?.type === 'dump' || !!this.inside?.hide; }
   /** The bodies that f is after. */
   quarryFor(f) { const L = []; for (const s of this.seats || []) { const b = this.body(s); if (b && b !== f && this.stateOf(s) === 'h' && (this.T.mode === RING || s.side !== f?.side)) L.push(b); } return L; }
-  kindOf(i) { const K = KINDS(); return K[(i | 0) % K.length]; }
+  kindOf(i) { return kindOf(i); }
   /** Somebody called: they hear roughly where you are. */
   tell(p, off) { const a = Math.random() * 7, d = Math.random() * off; this.say(E.tip, r2(p.x + Math.cos(a) * d), r2(p.z + Math.sin(a) * d), 0); this.board.tell('Somebody told on you'); this.play.sound.thing('look'); }
   around(x, z, r) { let n = 0; for (const w of this.play.walkers) if (w.x !== undefined && Math.hypot(w.x - x, w.z - z) < r) n++; return n; }
@@ -245,8 +246,8 @@ export class Rival {
     const B = this.busy, o = B.o, p = this.play.player; if (!p.held.has('press') || this.s !== 'h' || this.over) { this.pose('', t); return false; } if (o.near && (o.near.s !== 'd' || Math.hypot(o.near.px - p.x, o.near.pz - p.z) > 2)) { this.pose('', t); return false; } B.k += dt / o.sec; if (B.k < 1) return true; this.busy = null; this.can = null; if (POSE[o.pose] === this.me.pose) this.poseEnd = t + .25; o.run(); return true;
   }
   change() { const K = KINDS(), i = Math.floor(Math.random() * K.length), C = mine(), hat = Math.random() < .4 && fits(K[i], C.hat) ? C.hat : 0; this.wear(i, hat, 0); this.play.sound.thing('cloth'); this.board.tell('New clothes'); }
-  puton(rack, i) { const b = this.me, K = KINDS(); this.wear(K.indexOf(b.kind), rack === 'hat' ? i : b.hat, rack === 'face' ? i : b.face); }
-  wear(look, hat, face) { this.me.wear(look, hat, face); this.look = look; const p = this.play.player, t = this.t; this.say(E.swap, this.seat.i, look, hat, face); if (this.side === RUN || this.T.mode === RING) this.folk.doubles(this.me.kind, hat, face, 8, this.R[0] + look * 17 + 3, t, p.x, p.z, this.spots.mid, this.T.span); }
+  puton(rack, i) { const b = this.me; this.wear(codeOf(b.kind), rack === 'hat' ? i : b.hat, rack === 'face' ? i : b.face); }
+  wear(look, hat, face) { this.me.wear(look, hat, face); this.look = look; const p = this.play.player, t = this.t; this.say(E.swap, this.seat.i, look, hat, face); if (this.side === RUN || this.T.mode === RING) this.folk.doubles(this.me.kind, hat, face, 8, this.R[0] + diceOf(look) * 17 + 3, t, p.x, p.z, this.spots.mid, this.T.span); }
 
   // ───────────────────────── buttons ─────────────────────────
   act(name, down) {
@@ -323,7 +324,7 @@ export class Rival {
       case E.shove: S.smack('shove', pan, 1 / (1 + d / 4)); if (a[0] === me) { P.jolt = 1; P.whip.r += pan > 0 ? -1.2 : 1.2; P.whip.p += .9; const dx = p.x - f.px, dz = p.z - f.pz, l = Math.hypot(dx, dz) || 1; p.vx += dx / l * 5; p.vz += dz / l * 5; this.stun = .8; P.drawn = false; } else if (a[1] >= 0 && w(a[1])) this.folk.bend(w(a[1]), 'shout', T, a[2], a[3]); break;
       case E.mag: if (a[0] === me) { P.mag = 0; this.bag.mags = Math.max(0, this.bag.mags - 1); this.bareAt = clock() + 2.5; } break;
       case E.ask: { const q = w(a[0]); if (q) this.answer(q, !!a[3], a[1], a[2]); break; }
-      case E.swap: { const q = this.seats[a[0]]; if (!q) break; f.wear(a[1], a[2], a[3]); if (q.side === RUN || this.T.mode === RING) this.folk.doubles(f.kind, a[2], a[3], 8, this.R[0] + a[1] * 17 + 3, T, f.px, f.pz, this.spots.mid, this.T.span); if (this.T.mode === RING && this.quarry()[0] === q) { this.known.set(q.i, a.slice(1, 4)); this.picture([q]); this.board.tell(touch ? 'New picture' : 'New picture. Tab: look'); } break; }
+      case E.swap: { const q = this.seats[a[0]]; if (!q) break; f.wear(a[1], a[2], a[3]); if (q.side === RUN || this.T.mode === RING) this.folk.doubles(f.kind, a[2], a[3], 8, this.R[0] + diceOf(a[1]) * 17 + 3, T, f.px, f.pz, this.spots.mid, this.T.span); if (this.T.mode === RING && this.quarry()[0] === q) { this.known.set(q.i, a.slice(1, 4)); this.picture([q]); this.board.tell(touch ? 'New picture' : 'New picture. Tab: look'); } break; }
       case E.slip: this.board.tell(`${this.name(s.id)} got away`, 3); S.thing(other ? 'no' : 'open'); break;
       case E.end: if (this.keeper()) this.close([0, 9, 0]); break;
       case E.coined: break;
@@ -339,7 +340,7 @@ export class Rival {
   send() {
     const P = this.play, G = P.party; if (!G) return; const now = clock(), hot = P.events.length && now - P.events[P.events.length - 1].at < .4; if (now - P.sentAt < (hot ? .05 : .066)) return; const L = P.events; while (L.length && now - L[0].at > 6) L.shift(); const p = P.player, M = P.msg, g = M.g, C = mine(), b = this.me, k = this.line.kept, on = this.phase === 'play' && this.s === 'h', D = this.D;
     M.p[0] = r2(p.x); M.p[1] = r2(p.y); M.p[2] = r2(p.z); M.p[3] = r2(turn(0, this.side === RUN || this.inside ? b.yaw : p.yaw)); M.p[4] = on && p.speed > .3 && (!this.inside || this.inside.toy) ? Math.round(p.speed * 2) / 2 : 0; g.r = this.R || [1, Math.max(0, this.round)]; if (!this.R) g.r = null; g.k = 0; g.s = this.phase === 'line' ? 'y' : this.s === 'y' ? 'o' : this.s; g.d = P.drawn && on ? 1 : 0; g.v = 0; g.e = L.map((q) => q.e); g.w = []; g.c = on ? P.wheel.state() : null; { const y = on && this.things.state(); if (y) g.y = y; else delete g.y; }
-    const v = this.phase === 'line' ? k : [Math.max(0, KINDS().indexOf(b.kind)), b.hat, b.face]; g.q = { n: C.name, a: [C.wish, this.line.ready && this.phase === 'line' ? 1 : 0, k[0], k[1], k[2], this.total, this.wins, k[4]], b: [this.hp, Math.round(this.heat * 100), this.mask, b.pose, b.poseT, this.flags, this.score(this.phase === 'over'), v[0], v[1], v[2], this.wrongs, this.got, Math.round(this.help * 100)], d: D };
+    const v = this.phase === 'line' ? k : [codeOf(b.kind), b.hat, b.face]; g.q = { n: C.name, a: [C.wish, this.line.ready && this.phase === 'line' ? 1 : 0, k[0], k[1], k[2], this.total, this.wins, k[4]], b: [this.hp, Math.round(this.heat * 100), this.mask, b.pose, b.poseT, this.flags, this.score(this.phase === 'over'), v[0], v[1], v[2], this.wrongs, this.got, Math.round(this.help * 100)], d: D };
     const s = JSON.stringify(M); if (s === P.sent && now - P.sentAt < (G.eager ? .12 : 1)) return; P.sent = s; P.sentAt = now; try { G.send(JSON.parse(s)); } catch (e) { console.error(e); }
   }
 

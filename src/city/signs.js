@@ -628,12 +628,12 @@ void main(){
 
 const spillMaterial = (N, tint) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uCam: U.uCam, uTint: tint },
+  uniforms: { uCam: U.uCam, uSigns: U.uSigns, uTint: tint },
   vertexShader: `uniform vec3 uTint[${N}]; attribute float aId; varying vec2 vUv; varying vec3 vT; varying vec3 vWp;
 void main(){ vUv=uv; vT=uTint[int(aId+.5)]; vec4 w=modelMatrix*vec4(position,1.); vWp=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `uniform vec3 uCam; varying vec2 vUv; varying vec3 vT; varying vec3 vWp;
+  fragmentShader: `uniform vec3 uCam; uniform float uSigns; varying vec2 vUv; varying vec3 vT; varying vec3 vWp;
 void main(){ float x=smoothstep(0.,.40,vUv.x)*(1.-smoothstep(.60,1.,vUv.x)), y=smoothstep(0.,.14,vUv.y)*pow(1.-min(vUv.y,1.),1.7)*1.35;
-  gl_FragColor=vec4(vT*.05*x*y*exp(-length(vWp-uCam)*.005),1.); }`,
+  gl_FragColor=vec4(vT*uSigns*.05*x*y*exp(-length(vWp-uCam)*.005),1.); }`,
 });
 
 // ---------------------------------------------------------------------------------------------

@@ -4,14 +4,16 @@ import * as THREE from 'three';
 import { paint, skinDepth } from './style.js';
 import { measured, rigOf } from './body.js';
 import { groundY } from './layout.js';
-import { coarse, fresh } from './kit.js';
+import { fresh } from './kit.js';
+import { slim } from './slim.js';
 import { Q, release } from './quality.js';
 import { Loose, Manner, newFrame } from './manner.js';
 
 const baked = new Map(); // characters sharing one `clips` object and one `bones` array share one baked texture
 const WALK_LIVE = Q.tiny ? 48 : 160, LIVE = WALK_LIVE + 24; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
 const SEEN = Q.tiny ? 9 : Q.low ? 12 : 19, NEAR = Q.tiny ? 7 : 12; // metres: up to here everybody moves in their own way, and it fades out over the next 8
-const REACHES = Q.tiny ? [10, 10, 26] : Q.low ? [22, 22, 40] : [13, 24, 48]; // metres: the detailed model, the same with fewer triangles, the simple model, and that one with fewer triangles for everybody beyond
+const REACHES = Q.tiny ? [10, 10, 26] : Q.low ? [22, 22, 40] : [13, 24, 48]; // metres: the detailed model, the same with fewer triangles, a simple one, and a very simple one for everybody beyond
+const FAR = [.0055, .014]; // metres: how far the surface of those last two may be off (slim.js)
 
 function bake(person, geometry = null) {
   const known = baked.get(person.clips); if (known && known.bones === person.bones) return known;
@@ -35,13 +37,14 @@ function bake(person, geometry = null) {
       for (let r = 0; r < 3; r++) for (let col = 0; col < 4; col++) data[at + r * 4 + col] = m[col * 4 + r];
     }
   }
-  // On a phone the street is not relaxed beforehand: who stands close by is kept out of himself while he moves (alive), and further off nobody sees it.
+  // A phone does the same after the street is there, clip by clip (calmer, see Crowd.add): it would take too long behind the loading bar.
   const idle = { rot() {}, move() {} }; if (Q.frames < 1) for (const c of Object.values(person.clips)) if (!c.once) c.pose(1 - 1 / c.frames, idle); // some clips let go of their notes after the last frame, which was just skipped
-  const rig = rigOf(person, geometry); if (!Q.tiny || !geometry) try { rig.settle(data, clips); } catch (e) { console.error('bodies left as they were posed:', e); }
+  const rig = rigOf(person, geometry), wait = Q.tiny && geometry, settle = (c) => { try { rig.settle(data, c); } catch (e) { console.error('bodies left as they were posed:', e); } }; if (!wait) settle(clips);
   const t = new THREE.DataTexture(data, nB * 12, total / 4, THREE.RGBAFormat, THREE.FloatType), n = nB * 12; t.needsUpdate = true;
   const out = { tex: t, clips, bones: person.bones, rig, data, first, dirty: new Uint8Array(LIVE), up: false, spare: Array.from({ length: LIVE - WALK_LIVE }, (_, i) => LIVE - 1 - i),
     /** P into live row `slot`. Gives the row number for aA. Only that strip of the texture is sent again. */
     write(slot, P) { const row = first + slot; data.set(P, row * n); if (!out.dirty[slot]) { out.dirty[slot] = 1; if (out.up) t.addUpdateRange(row * n, n); } t.needsUpdate = true; return row; } };
+  if (wait) out.calmer = [...Object.entries(clips).map(([k, c]) => () => settle({ [k]: c })), () => { t.clearUpdateRanges(); out.up = false; t.needsUpdate = true; }]; // the last one sends the whole texture again
   t.onUpdate = () => { out.up = true; out.dirty.fill(0); };
   if (!known) baked.set(person.clips, out); return out;
 }
@@ -65,7 +68,7 @@ export class Crowd {
   }
   /** One more kind of person. Takes a while, so main.js calls it kind by kind and lets the page breathe in between. */
   add(name, person) {
-    const cap = this.cap, scene = this.scene, full = person.build(0).geometry(), plain = person.build(1).geometry(), B = bake(person, full), { tex, clips } = B, mat = paint({ skin: tex }), depth = skinDepth(tex);
+    const cap = this.cap, scene = this.scene, own = !!person.own, full = person.build(0).geometry(), bones = person.bones, close = Q.body ? slim(full, Q.body, bones) : full, B = bake(person, full), { tex, clips } = B, mat = paint({ skin: tex }), depth = skinDepth(tex);
     const lod = (g, shadow) => {
       const max = Math.min(cap, person.cap || cap), mesh = new THREE.InstancedMesh(g, mat, max);
       const A = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
@@ -74,13 +77,23 @@ export class Crowd {
       mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = shadow; mesh.customDepthMaterial = depth; scene.add(mesh);
       return { mesh, A: A.array, B: B.array, aA: A, aB: B, n: 0 };
     };
-    B.used = 0; const near = lod(Q.body ? coarse(full, Q.body) : full, true), far = lod(plain, false), lods = [near, near, far, far]; // until their turn comes, the ones in between borrow from the one before
-    if (Q.body) lods[3] = lod(coarse(plain, .05), false); // a small device never holds on to the full model, so nothing is left for later
-    this.kinds[name] = { clips, lods, all: [...new Set(lods)], bake: B, rig: measured(person), // the clips are shared, the clothes are not
-       gait: person.gait?.walk || 'walk', temper: !!person.temper, radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
-    const K = this.kinds[name]; if (Q.body) { K.rig ||= B.rig; for (const l of K.all) release(l.mesh.geometry); return; }
-    const add = (i, g, shadow) => { K.all.push(lods[i] = lod(g, shadow)); }; if (!K.rig) this.later.push(() => { K.rig = rigOf(person, full); }); this.later.push(() => add(1, coarse(full, .018), true), () => add(3, coarse(plain, .05), false));
+    B.used = 0; const near = lod(close, true), lods = [near, near, near, near], K = this.kinds[name] = { clips, lods, all: [near], bake: B, rig: measured(person), // the clips are shared, the clothes are not
+       gait: person.gait?.walk || 'walk', temper: !!person.temper, own, seen: this.t, radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
+    this.kin = null; if (B.calmer) { this.later.push(...B.calmer); B.calmer = null; }
+    // The simpler models are made from the one before. Until their turn comes, the ones in between borrow from it.
+    const put = (g, shadow, ...at) => { if (this.kinds[name] !== K) return; const l = lod(g, shadow); K.all.push(l); for (const i of at) lods[i] = l; if (Q.body) release(g); }, far = () => { if (this.kinds[name] !== K) { if (Q.body) release(close); return; } const plain = slim(close, FAR[0], bones), last = slim(plain, FAR[1], bones, 1500); put(plain, false, 2, 3); put(last, false, 3); if (Q.body) release(close); };
+    if (Q.body) K.rig ||= B.rig; else { this.later.push(() => { K.rig ||= rigOf(person, full); }, () => put(slim(full, .002, bones), true, 1)); }
+    if (own) this.later.push(far); else far();
   }
+  /** What w is drawn as: with a hat on, somebody's hair may lie flatter (versus/own.js). */
+  as(w) { return this.kinds[w.hat && this.people?.[w.person]?.hatted || w.person]; }
+  /** Somebody who was not there yet, or a design somebody has just thought up (versus/own.js): built when first seen, a moment apart. Designs nobody has worn for a while make room. */
+  want(name) {
+    const person = this.people?.[name]; if (!person || Math.abs(this.t - (this.lately ?? -9)) < .12 || this.never?.has(name)) return null; this.lately = this.t;
+    if (person.own) { const L = Object.entries(this.kinds).filter(([, K]) => K.own).sort((a, b) => a[1].seen - b[1].seen); while (L.length > 7) this.drop(L.shift()[0]); }
+    try { this.add(name, person); } catch (e) { (this.never ||= new Set()).add(name); console.error(`Left out: ${name}.`, e); } return this.kinds[name] || null;
+  }
+  drop(name) { const K = this.kinds[name]; if (!K) return; delete this.kinds[name]; for (const { mesh } of K.all) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); } K.all[0].mesh.material.dispose(); K.all[0].mesh.customDepthMaterial.dispose(); }
   /** list: walkers with at(t, out) filling {x,y,z,yaw,clip,phase,clip2,phase2,mix}. phase is 0..1 through the clip.
    *  Optional: out.hide = true skips it this frame, out.s = size, out.lean = sideways tilt over the feet in radians (+ = to their right).
    *  out.pin = true: exactly there (sitting, leaning, held by somebody). Without it the walker has a body: it is kept out of walls, furniture, cars, the player and
@@ -99,7 +112,7 @@ export class Crowd {
       o.y = 0.15; o.mix = 0; o.clip2 = null; o.hide = false; o.s = 1; o.lean = 0; o.pin = false; o.gaze = null; o.gazeK = 0; w.at(t, o, c);
       if (w.over && w.over(t, o)) o.lean = 0;
       if (o.hide) { w.x = undefined; if (w.body) w.body.seen = -9; continue; }
-      const K = this.kinds[w.person], b = w.body || (w.body = this.born(o)); if (K) this.move(w, b, o, K, t, dt, c); w.x = o.x; w.z = o.z; b.face = o.yaw;
+      const name = w.hat && this.people?.[w.person]?.hatted || w.person, K = this.kinds[name] || this.want(name), b = w.body || (w.body = this.born(o)); if (K) { K.seen = t; this.move(w, b, o, K, t, dt, c); } w.x = o.x; w.z = o.z; b.face = o.yaw;
       const d = Math.hypot(o.x - c.x, o.z - c.z); b.row = -1; if (!K || !K.clips[o.clip]) continue;
       this.sp.radius = K.radius * o.s; this.sp.center.set(o.x, o.y + .9, o.z); if (d > 14 && !this.fr.intersectsSphere(this.sp)) continue;
       const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;
@@ -129,7 +142,7 @@ export class Crowd {
 
   /** World matrix of a bone as it was last drawn (origin on the joint, axes as modelled). False when this walker is not on screen. */
   bone(w, name, out) {
-    const b = w.body, K = this.kinds[w.person]; if (!b || b.row < 0 || !K) return false; const i = K.bake.rig.index[name]; if (i === undefined) return false;
+    const b = w.body, K = this.as(w); if (!b || b.row < 0 || !K) return false; const i = K.bake.rig.index[name]; if (i === undefined) return false;
     const D = K.bake.data, n = K.bake.rig.n, a = b.a, e = b.b, k = a[3], r0 = (a[0] * n + i) * 12, r1 = (a[1] * n + i) * 12, s0 = (e[0] * n + i) * 12, s1 = (e[1] * n + i) * 12;
     const v = (q) => { const x = D[r0 + q] * (1 - a[2]) + D[r1 + q] * a[2]; return k > .001 ? x + (D[s0 + q] * (1 - e[2]) + D[s1 + q] * e[2] - x) * k : x; }, p = K.bake.bones[i].pos;
     out.fromArray(b.m).multiply(_s.set(v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), v(11), 0, 0, 0, 1)).multiply(_t.makeTranslation(p[0], p[1], p[2])); return true;
@@ -263,7 +276,7 @@ export class Crowd {
     Q.set(P); // as they mean to move; what follows is what the surroundings make of it
     // What the hands could run into: everybody within an arm's length, as they really stand there.
     const me2 = me && me.on && !me.inside && !w.inCar && !w.self && (me.y ?? 0) < 1.2 && Math.hypot(me.x - o.x, me.z - o.z) < 1.5 ? me : null, C = o.pin || w.inCar ? null : W.collide, F = this.folk; F.length = 0; H.length = 0;
-    if (!w.inCar) for (const v of this.neighbours(o.x, o.z, w)) { const e = v.body; if (e.P && t - e.posed < .3 && !v.inCar && Math.hypot(v.x - o.x, v.z - o.z) < 1.9) F.push(v); }
+    if (!w.inCar) for (const v of this.neighbours(o.x, o.z, w)) { const e = v.body; if (e.P && t - e.posed < .3 && this.as(v)?.rig && !v.inCar && Math.hypot(v.x - o.x, v.z - o.z) < 1.9) F.push(v); }
     if (C) for (const h of this.cars) if (Math.hypot(h.x - o.x, h.z - o.z) < (h.hl ?? h.len / 2) + 1.6) H.push(h);
     const S2 = o.s * o.s; rig.keep(P, C || F.length || me2 ? (p, r) => {
       const X = M[j] * p[0] + M[j + 4] * p[1] + M[j + 8] * p[2] + M[j + 12], Y = M[j + 1] * p[0] + M[j + 5] * p[1] + M[j + 9] * p[2] + M[j + 13], Z = M[j + 2] * p[0] + M[j + 6] * p[1] + M[j + 10] * p[2] + M[j + 14], R = r * o.s; let x = X, y = Y, z = Z, hit = 0;
@@ -272,7 +285,7 @@ export class Crowd {
       for (const v of F) {
         const e = v.body, m = e.m, dx = x - m[12], dy = y - m[13], dz = z - m[14]; if (dx * dx + dz * dz > 1.1) continue; const f = 1 / (m[4] * m[4] + m[5] * m[5] + m[6] * m[6]);
         _l[0] = (m[0] * dx + m[1] * dy + m[2] * dz) * f; _l[1] = (m[4] * dx + m[5] * dy + m[6] * dz) * f; _l[2] = (m[8] * dx + m[9] * dy + m[10] * dz) * f;
-        if (this.kinds[v.person].rig.expel(e.P, _l, R * Math.sqrt(f), 'lr', r < .02, e.J) > 0) { x = m[0] * _l[0] + m[4] * _l[1] + m[8] * _l[2] + m[12]; y = m[1] * _l[0] + m[5] * _l[1] + m[9] * _l[2] + m[13]; z = m[2] * _l[0] + m[6] * _l[1] + m[10] * _l[2] + m[14]; }
+        if (this.as(v).rig.expel(e.P, _l, R * Math.sqrt(f), 'lr', r < .02, e.J) > 0) { x = m[0] * _l[0] + m[4] * _l[1] + m[8] * _l[2] + m[12]; y = m[1] * _l[0] + m[5] * _l[1] + m[9] * _l[2] + m[13]; z = m[2] * _l[0] + m[6] * _l[1] + m[10] * _l[2] + m[14]; }
       }
       if (me2 && y < (me2.y || 0) + 1.8) { const dx = x - me2.x, dz = z - me2.z, l = Math.hypot(dx, dz) || 1e-3, g = .24 + R - l; if (g > 0) { x += dx / l * g; z += dz / l * g; } }
       const dx = x - X, dy = y - Y, dz = z - Z; hit = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); if (hit < 1e-4) return 0;
