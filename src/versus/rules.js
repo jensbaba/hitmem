@@ -33,7 +33,7 @@ export function deal(round, players) {
 export function terms(mode, h, r) {
   if (mode === RING) return { mode, time: 240, head: 3, goal: h === 2 ? 4 : 5, hp: 1, cash: [40, 40], span: h > 2 ? 300 : 200, crowd: 12 };
   if (mode === CHASE) return { mode, time: 150, head: 9, flash: h > 2 ? 27 : 21, stay: 38, notice: 32, hp: h > 2 ? 4 : 3, cash: [20, 70], span: 470, pay: 10, crowd: 6 };
-  return { mode, time: [0, 260, 275, 290][r], head: 7, jobs: [0, 3, 5, 7][r], spots: [0, 6, 8, 10][r], hp: r > 2 ? 1 : 2, clue: r > h ? 40 : h > 1 ? 56 : 48, cash: [40, 20], span: r > 1 ? 330 : 230, crowd: 11 };
+  return { mode, time: [0, 260, 275, 290][r], head: 7, jobs: [0, 3, 5, 7][r], spots: [0, 6, 8, 10][r], hp: r > 2 ? 1 : 2, cash: [40, 20], span: r > 1 ? 330 : 230, crowd: 11 };
 }
 
 /** One line for the card, the lobby and the clock. */
@@ -42,6 +42,10 @@ export const line = (h, r) => (r === 0 ? `${h} hitmen` : `${h} v ${r}`);
 /** Moments: the screens show the street, and everybody looks. [seconds after the start, pose] */
 export function moments(seed, time) { const q = rng(seed ^ 0x51ab), L = [], P = [1, 4, 2, 3, 5]; for (let t = 24 + q() * 10, i = Math.floor(q() * 5); t < time - 12; t += 34 + q() * 16, i++) L.push([t, P[i % 5]]); return L; }
 export const MOMENT = { warn: .9, ask: 1.9, hold: 2.8 };
+
+/** Being noticed (snitch.js). see / lose: from how far they notice you, and how far you have to get. one, each: how fast it rises for the first pair of eyes and for every other.
+ *  alone, among, walk: how fast it goes away. call: seconds on the phone. rest, more, most: seconds of peace afterwards. spread: how far off the word is. */
+export const SNITCH = { see: 13, lose: 19, one: .07, each: .02, alone: .14, among: .15, walk: .07, call: 5, blink: 1.1, rest: 30, more: 10, most: 60, again: 14, lid: .7, after: .15, spread: 8 };
 
 /** Prices in the street. gear lasts one round; what is worn is yours for good (wear.js). */
 export const GEAR = [

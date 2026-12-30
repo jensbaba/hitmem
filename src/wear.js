@@ -97,6 +97,17 @@ export function wear(K) {
         b.paint(mix(col, alt, .10 + .30 * ((i * 7) % 5) / 4), { gloss: .04 }); b.tube([top, add([mid[0], .158, mid[2]], R(mid, out)), add([h[0], .100, h[2]], R(h, out + .003)), add([h[0], (low + .100) / 2, h[2]], R(h, out + .004)), add([h[0], low, h[2]], R(h, out + .001))], (k) => .0076 * (1 - .35 * ss(.8, 1, k)), 5);
       }
     },
+    /** Curls to the shoulders, loose under a hat; one of them hangs over the brow. */
+    ringlets(b, H, lod, col, alt, hatted) {
+      const w = H.form(0, .118)[0] / .0715, wave = lod ? 0 : .0034; b.paint(col);
+      hairShell(b, H.form, LOOSE, (u, d) => (hatted ? .0085 : .009 + .005 * ss(.1, .5, u) + wave * Math.cos(7 * d + 9 * u) * Math.cos(12 * u)), lod ? 11 : 30, lod ? [0, .2, .6, 1] : [0, .08, .2, .4, .6, .82, 1]);
+      const n = lod ? 6 : 13, m = lod ? 5 : 14; for (let i = 0; i < n; i++) {
+        const a = -2.05 + 4.1 * i / (n - 1), x = Math.sin(a) * .082 * w, z = -.030 - Math.cos(a) * .070, y1 = -.030 - .016 * Math.sin(i * 2.7), r = lod ? .026 : .0165 + .002 * Math.sin(i * 1.9), P = [];
+        for (let j = 0; j <= m; j++) { const t = j / m, q = i * 1.3 + t * 11; P.push([x * (1 + .10 * t) + Math.cos(q) * wave * 1.7, lerp(.135, y1, t), z * (1 + .06 * t) + Math.sin(q) * wave * 1.7]); }
+        b.paint(mix(col, alt, .2 + .5 * (i % 3) / 2), { gloss: .10 }); b.tube(P, (t) => r * (.75 + .25 * Math.sin(t * PI * .9 + .3)) * (1 - ss(.86, 1, t) * .75), lod ? 4 : 7);
+      }
+      if (!lod) { b.paint(mix(col, alt, .3), { gloss: .10 }); b.tube([[.012, .176, .098], [.020, .160, .112], [.013, .147, .115], [.020, .136, .114]], (t) => .0040 * (1 - t * .7), 6); }
+    },
     /** Long and open: the front of it; the rest lies on the back, see behind(). */
     long(b, H, lod, col, alt, hatted) {
       b.paint(col); hairShell(b, H.form, LOOSE, (u, d) => .0085 + .0035 * ss(.1, .6, u) + .004 * ss(1.2, 2.2, d) * ss(.7, .1, u), lod ? 11 : 30, lod ? [0, .2, .6, 1] : [0, .08, .2, .4, .6, .82, 1]); if (lod && hatted) return;

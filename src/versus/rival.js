@@ -10,7 +10,7 @@ import { rng } from '../kit.js';
 import { U } from '../style.js';
 import { groundY, isRoad } from '../layout.js';
 import { lost } from '../game/pause.js';
-import { CHASE, E, FIND, HELP, HIT, JOBS, LIE, MOMENT, POSE, POSES, PRICE, RING, RUN, SHOW, WRONG, deal, line, modeOf, moments, points, terms } from './rules.js';
+import { CHASE, E, FIND, HELP, HIT, JOBS, LIE, MOMENT, POSE, POSES, PRICE, RING, RUN, SHOW, WRONG, deal, line, modeOf, moments, points, SNITCH, terms } from './rules.js';
 import { Body, F } from './foe.js';
 import { lightOf, shine } from '../light.js';
 import { Folk } from './folk.js';
@@ -19,6 +19,7 @@ import { Screens } from './screens.js';
 import { Shop } from './shop.js';
 import { Board, TINT, mark, say, see } from './board.js';
 import { sideWord } from './lineup.js';
+import { Snitch } from './snitch.js';
 import { icon, pad, set } from '../icons.js';
 import { KINDS, codeOf, diceOf, fits, kindOf, mine } from './wear.js';
 
@@ -33,7 +34,7 @@ const P0 = (R, o, at, run, t) => { const a = o.wait > t ? null : o.toy.use(o, at
 
 export class Rival {
   constructor(play) {
-    this.play = play; const ctx = play.ctx; this.spots = play.spots ||= new Spots(ctx); this.things = play.toys(); this.spots.things = this.things; this.spots.rival = this; this.folk = new Folk(play.walkers); this.screens = new Screens(play); this.board = new Board(this); this.shop = new Shop(this); this.line = play.lineup;
+    this.play = play; const ctx = play.ctx; this.spots = play.spots ||= new Spots(ctx); this.things = play.toys(); this.spots.things = this.things; this.spots.rival = this; this.folk = new Folk(play.walkers); this.snitch = new Snitch((p, r) => this.folk.eyes(p, r, this.sight), (w, p, r) => w.x !== undefined && Math.hypot(w.x - p.x, w.z - p.z) < r && this.sight(w.x, w.z, p.x, p.z), (w) => this.folk.bent.get(w)?.kind === 'call'); this.screens = new Screens(play); this.board = new Board(this); this.shop = new Shop(this); this.line = play.lineup;
     this.me = new Body('me'); this.me.self = true; this.foes = new Map(); this.phase = 'line'; this.v = new THREE.Vector3(); this.p = { x: 0, z: 0 }; this.cam = { r: 2.5, x: 0, y: 0, z: 0, on: false }; this.all = []; this.last = 0; this.reset();
     this.tags = Array.from({ length: 14 }, () => { const e = document.createElement('div'), n = document.createElement('span'), i = icon(); e.className = 'tag'; e.append(document.createElement('b'), i, n); play.el.tags.append(e); return { e, n, i, on: false, x: NaN, y: NaN, k: '', c: '', s: '' }; });
   }
@@ -42,7 +43,7 @@ export class Rival {
   }
   /** Pockets and wounds at the start of a round. */
   fresh() {
-    this.hp = this.T.hp; this.heat = 0; this.cash = 0; this.bag = { mags: 2, crack: 0, vest: false }; this.fast = this.rush = 0; this.mask = 0; this.done = new Set(); this.jobs = 0; this.got = 0; this.wrongs = 0; this.away = false; this.outside = false; this.outAt = 0; this.help = 0; this.downAt = 0; this.hurtAt = -9; this.can = null; this.busy = null; this.seekAt = 0; this.inside = null; this.flags = 0; this.nodBy = 0; this.over = null; this.card = false; this.cracks = []; this.known = new Map(); this.cool = new Map(); this.moment = null; this.did = 0; this.stun = 0; this.shoved = -9; this.askAt = -9; this.paid = 0; this.tipAt = 1; this.voidAt = 0; this.again = 0; this.wasAway = 0; this.pointAt = 0; this.fell = 0; this.turnTo = 0; this.lostS = 0;
+    this.hp = this.T.hp; this.snitch.reset(); this.cash = 0; this.bag = { mags: 2, crack: 0, vest: false }; this.fast = this.rush = 0; this.mask = 0; this.done = new Set(); this.jobs = 0; this.got = 0; this.wrongs = 0; this.away = false; this.outside = false; this.outAt = 0; this.help = 0; this.downAt = 0; this.hurtAt = -9; this.can = null; this.busy = null; this.seekAt = 0; this.inside = null; this.flags = 0; this.nodBy = 0; this.over = null; this.card = false; this.cracks = []; this.known = new Map(); this.cool = new Map(); this.moment = null; this.did = 0; this.stun = 0; this.shoved = -9; this.askAt = -9; this.paid = 0; this.tipAt = 1; this.voidAt = 0; this.again = 0; this.wasAway = 0; this.pointAt = 0; this.fell = 0; this.turnTo = 0; this.lostS = 0;
   }
 
   // ───────────────────────── in and out ─────────────────────────
@@ -167,16 +168,25 @@ export class Rival {
     const S = this.side, T = this.T, u = this.u; for (const [k, v] of this.cool) if (v < t) this.cool.delete(k);
     if (S === HIT) { if (T.mode === CHASE && u > T.head && this.paid < Math.floor((u - T.head) / 15)) { this.paid++; this.cash += 5; } return; }
     // How much people notice you. Whoever runs, pushes or steals stands out; among others who do the same as you it goes away.
-    const run = !D.on && p.speed > 3.1 && !this.inside, near = this.around(p.x, p.z, 3.4); let h = this.heat; if (run) this.runs = (this.runs || 0) + dt; else this.runs = 0; if (run && this.runs > .7) h += dt * .13; else if (D.on && Math.abs(D.u) > 4) h += dt * .10; else if (this.inside) h += dt * (this.inside.toy && !this.inside.hide ? this.inside.toy.calm ?? -.12 : this.hidden ? (t - this.inside.at0 > 12 ? .06 : -.08) : -.12); else h -= dt * (near > 1 ? .15 : .06); this.heat = clamp(h);
+    const I = this.inside, run = !D.on && p.speed > 3.1 && !I, O = this.O ||= { p: null }; O.p = p; O.run = run; O.fast = D.on && Math.abs(D.u) > 4; O.inside = !!I; O.hidden = this.hidden; O.calm = I ? (I.toy && !I.hide ? I.toy.calm ?? -.12 : -.12) : 0; O.away = this.away || this.s !== 'h' || this.card; O.mute = T.mode !== FIND || u < T.head; O.crowd = this.around(p.x, p.z, 3.4);
+    const N = this.snitch, what = N.step(t, dt, O); if (what) this.told(what, N, t);
     if (T.mode === CHASE) { const n = Math.floor((u - T.head) / T.flash); if (u > T.head && n >= this.tipAt) { this.tipAt = n + 1; this.cash += T.pay; this.say(E.tip, r2(p.x), r2(p.z), 1); this.board.tell(`They saw where you are. $${T.pay}`); this.play.sound.thing('look'); } const o = this.spots.outs[0], from = T.time + T.head - T.stay; if (o) { if (!this.outside && u > from - T.notice) { this.outside = true; this.board.tell('A cab is coming for you'); this.play.sound.thing('open'); } o.on = u > from; } }
-    else { if (T.clue) { const L = this.seats.filter((s) => s.side === RUN && this.stateOf(s) === 'h'), n = Math.floor((u - T.head) / T.clue); if (n >= this.tipAt && u > T.head) { this.tipAt = n + 1; if (L.length && L[n % L.length].id === this.play.id && !this.hidden) this.tell(p, 15); } } if (h >= 1 && !this.inside) { this.heat = .55; this.tell(p, 7); } }
+  }
+  /** Whether nothing stands between two places. */
+  sight = (x0, z0, x1, z1) => this.play.ctx.collide.sweep(x0, z0, x1, z1, .06) > .97;
+  /** Somebody in the street takes out a phone, or puts it away again (snitch.js). */
+  told(what, N, t) {
+    const S = this.play.sound, C = N.call || N.last, w = C.w; if (what === 'call') { if (!this.folk.bend(w, 'call', t, C.x, C.z)) { N.call = null; return; } this.say(E.call, w.no, r2(C.x), r2(C.z)); this.play.setMark(4, w.x, w.z, w, RED, SNITCH.call + .2); S.mark(this.play.side(w.x, w.z)); this.board.tell(touch ? 'Somebody is calling. Get out of sight or pay' : 'Somebody is calling. Get out of sight, or go up and pay', 3.4); return; }
+    this.play.setMark(4, 0, 0, null, RED, -1);
+    if (what === 'told') { const a = Math.random() * 7, d = Math.sqrt(Math.random()) * SNITCH.spread; this.say(E.tip, r2(C.x + Math.cos(a) * d), r2(C.z + Math.sin(a) * d), 0); this.board.tell('Someone snitched on you'); S.thing('look'); return; }
+    if (what === 'lost' || what === 'paid') { this.folk.bend(w, 'quiet', t, C.x, C.z); this.say(E.hush, w.no); } this.board.tell(what === 'paid' ? 'Says nothing' : what === 'lost' ? 'They lost sight of you' : 'The call was cut off'); if (what !== 'paid') S.thing('done');
   }
   get hidden() { return this.inside?.type === 'dump' || !!this.inside?.hide; }
   /** The bodies that f is after. */
   quarryFor(f) { const L = []; for (const s of this.seats || []) { const b = this.body(s); if (b && b !== f && this.stateOf(s) === 'h' && (this.T.mode === RING || s.side !== f?.side)) L.push(b); } return L; }
   kindOf(i) { return kindOf(i); }
-  /** Somebody called: they hear roughly where you are. */
-  tell(p, off) { const a = Math.random() * 7, d = Math.random() * off; this.say(E.tip, r2(p.x + Math.cos(a) * d), r2(p.z + Math.sin(a) * d), 0); this.board.tell('Somebody told on you'); this.play.sound.thing('look'); }
+  get heat() { return this.snitch.heat; }
+  set heat(v) { this.snitch.set(v); }
   around(x, z, r) { let n = 0; for (const w of this.play.walkers) if (w.x !== undefined && Math.hypot(w.x - x, w.z - z) < r) n++; return n; }
 
   /** The street looks at the screens, and whoever does not stands out. */
@@ -193,6 +203,7 @@ export class Rival {
     const P = this.play, p = P.player, S = this.side, T = this.T, x = p.x, z = p.z, run = S === RUN; if (P.wheel.on) return null; const at = (label, fn, o = {}) => ({ label, run: fn, sec: 0, price: 0, ...o });
     const I = this.inside; if (I) { if (I.toy) return I.toy.riding(I, at, t); if (I.type === 'plinth' && this.nodBy > clock()) return at('Nod', () => { this.nodBy = 0; this.pose('a_statueNod', t); this.say(E.coined, I.id); this.cash += 2; P.sound.thing('coin'); }, { left: () => (this.nodBy - clock()) / 1.6 }); return at(I.type === 'dump' ? 'Get out' : 'Step down', () => this.out(t)); }
     if (run && this.moment && !this.moment.did && !this.moment.over) { const M = this.moment, u = t - M.at; if (u > MOMENT.warn * .5 && u < MOMENT.warn + MOMENT.ask) return at(ACT[M.pose], () => { M.did = true; this.pose(POSES[M.pose], this.t); this.poseEnd = this.t + MOMENT.hold; this.heat = clamp(this.heat - .25); P.sound.thing('done'); }, { left: () => 1 - (this.t - M.at - MOMENT.warn * .5) / (MOMENT.warn * .5 + MOMENT.ask) }); }
+    { const C = run && this.snitch.call; if (C && Math.hypot(C.w.x - x, C.w.z - z) < 2.3) return at('Keep quiet', () => { if (this.snitch.call !== C || !this.pay(PRICE.hush)) return; this.snitch.hush(); this.told('paid', this.snitch, this.t); }, { price: PRICE.hush }); }
     for (const s of this.seats) if (s.side === S && s.id !== P.id) { const f = this.foes.get(s.id); if (f && f.s === 'd' && Math.hypot(f.px - x, f.pz - z) < 1.7) return at('Help up', () => {}, { sec: HELP, pose: 'c_pickUp', near: f }); }
     const L = this.spots; if (run) { for (const o of L.jobs) if (!this.done.has(o.no) && this.done.size < T.jobs && Math.hypot(o.x - x, o.z - z) < o.r) { const J = JOBS[o.job]; return at(J.name, () => this.errand(o, t), { sec: J.sec, pose: J.pose, spot: o }); } for (const o of L.outs) if (o.on && Math.hypot(o.x - x, o.z - z) < o.r) return at(o.kind === 'cab' ? 'Get in' : 'Go down', () => this.gone(o), { sec: 1.1, spot: o }); }
     let best = null, d0 = 9; for (const o of L.list) { if (o.taken || o.type === 'job') continue; let d = Math.hypot(o.x - x, o.z - z); if (d >= o.r) continue; if (o.type === 'drop') d *= .3; if (d < d0 && !this.cool.has(o.id)) { const a = this.use(o, at, run, t); if (a) { best = a; d0 = d; } } } if (best) return best;
@@ -319,6 +330,8 @@ export class Rival {
       case E.lift: { const q = w(a[0]); if (q) { q.robbed = this.R[0]; this.folk.bend(q, 'lifted', T, a[1], a[2]); this.later = { q, x: a[1], z: a[2], at: T + 3.4 }; } break; }
       case E.crack: this.cracks.push({ x: a[0], z: a[1], at: a[2], n: 0 }); break;
       case E.tip: if (this.side === HIT && this.T.mode !== RING) this.tip(a[0], a[1], a[2] === 1); break;
+      case E.call: if (w(a[0])) this.folk.bend(w(a[0]), 'call', T, a[1], a[2]); break;
+      case E.hush: if (w(a[0])) this.folk.bend(w(a[0]), 'quiet', T, f.px, f.pz); break;
       case E.feed: if (a[0] < 0) { this.screens.black(t, a[1]); S.thing('screens', 6); } else this.feed(a[0], a[1]); break;
       case E.job: this.done.add(a[0]); this.spots.jobs[a[0]] && this.spots.gone(this.spots.jobs[a[0]]); S.thing(other ? 'look' : 'done'); if (this.done.size < this.T.jobs) this.board.tell(other ? `An errand is done. ${this.T.jobs - this.done.size} left` : `${this.T.jobs - this.done.size} more`); this.check(); break;
       case E.shove: S.smack('shove', pan, 1 / (1 + d / 4)); if (a[0] === me) { P.jolt = 1; P.whip.r += pan > 0 ? -1.2 : 1.2; P.whip.p += .9; const dx = p.x - f.px, dz = p.z - f.pz, l = Math.hypot(dx, dz) || 1; p.vx += dx / l * 5; p.vz += dz / l * 5; this.stun = .8; P.drawn = false; } else if (a[1] >= 0 && w(a[1])) this.folk.bend(w(a[1]), 'shout', T, a[2], a[3]); break;

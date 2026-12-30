@@ -108,6 +108,11 @@ export function moves(K) {
   const tipHat = told((D) => { const brim = onFace(D, [.004, .172, .172], [-.55, .80, -.12], [-.10, -.10, -1], .165, 'pinch', [.90, -.90, .10]); return {
     body: [[0, 0, 0, 0, 0, 0, 0], [.9, .03, 0, 0, .04, 0, 0], [1.4, .03, 0, 0, .04, 0, 0], [2.4, 0, 0, 0, 0, 0, 0]], r: spell(.1, .7, 1.4, 2.3, brim), also(P, t) { const n = .16 * swell(.75, 1.05, 1.2, 1.7)(t); P.rot('neck', n * .4, 0, 0); P.rot('head', n, 0, 0); }, blink: [1.0, 2.1],
   }; });
+  /** Backwards without going anywhere: one foot slides back flat while the other one comes up on its toes and is pulled forward; a hand at the brim. */
+  const glide = told((D) => { const brim = onFace(D, [.004, .172, .172], [-.55, .80, -.12], [-.10, -.10, -1], .165, 'pinch', [.90, -.90, .10]), LOW = [[.215, .420, .080], [-.10, -.95, .30], [-1, 0, -.10], 'spread', [.90, -.40, -.60]], F = .15, B = -.17, foot = (o) => { const L = []; for (let i = -1; i < 4; i++) { const t = i * 1.4 + o; L.push([t, 0, 0, F, 0, 0], [t + .62, 0, 0, B, 0, 0], [t + .74, 0, 0, B, .55, 0], [t + 1.28, 0, 0, F, .50, 0]); } return L.filter((r) => r[0] > -.8 && r[0] < 4.99); }; return {
+    sway: 1, loose: .1, lf: foot(0), rf: foot(.7), hip: again(0, 4.2, 6, (t, k) => [t, 0, .016 + .008 * k, -.01, 0, 0, 0]), body: [[0, .05, 0, 0, .04, 0, 0], [4.2, .05, 0, 0, .04, 0, 0]], see: [[0, 0, .14], [2.9, .10, .10], [4.2, 0, .14]],
+    r: [[0, 1, ...brim], [4.2, 1, ...brim]], l: again(0, 4.2, 3, (t, k) => [t, 1, ...off(LOW, .02 * k, 0, -.07 * k)]), also(P, t) { P.rot('neck', .06, 0, 0); P.rot('head', .05 * Math.max(0, Math.sin(TAU * t / .7)), 0, 0); }, blink: [1.1, 3.3],
+  }; });
   const fixGlasses = told((D) => ({
     body: [[0, 0, 0, 0, 0, 0, 0], [.8, .01, 0, 0, .03, 0, 0], [1.4, .01, 0, 0, .03, 0, 0], [2.3, 0, 0, 0, 0, 0, 0]], see: [[0, 0, 0], [.2, 0, .12], [1.3, 0, 0]], r: [[.1, 0, ...onFace(D, [-.030, .104, .124], [-.42, .86, -.18], [-.35, -.05, -.95], .165, 'point', [.80, -1, .05])], [.75, 1, ...onFace(D, [-.030, .104, .124], [-.42, .86, -.18], [-.35, -.05, -.95], .165, 'point', [.80, -1, .05])], [1.05, 1, ...onFace(D, [-.030, .120, .120], [-.42, .86, -.18], [-.35, -.05, -.95], .165, 'point', [.80, -1, .05])], [1.25, 1, ...onFace(D, [-.030, .120, .120], [-.42, .86, -.18], [-.35, -.05, -.95], .165, 'point', [.80, -1, .05])], [2.1, 0, ...OPEN]], blink: [1.05, 1.9],
   }));
@@ -172,7 +177,7 @@ export function moves(K) {
 
   const list = [ // [name, frames, seconds, pose, once, touch] as in MORE
     ['cupStand', 40, 8.2, cupStand, false, 'l'], ['cupSip', 40, 6.4, cupSip, false, 'r'], ['cupWarm', 40, 7.4, cupWarm, false, true], ['cupTalk', 40, 7, cupTalk], ['caneStand', 36, 8.4, caneStand], ['caneTalk', 40, 6.8, caneTalk], ['caneRest', 44, 9.2, caneRest, false, true],
-    ['readMap', 56, 10, readMap, true, true], ['eatSnack', 52, 9, eatSnack, true, true], ['drink', 40, 5.6, drink, true, true], ['neckRoll', 36, 4.4, neckRoll, true, 'r'], ['fixHair', 32, 3.1, fixHair, true, true], ['fixCoat', 32, 3.4, fixCoat, true, true], ['patPockets', 40, 4, patPockets, true, true], ['tipHat', 28, 2.5, tipHat, true, 'r'], ['fixGlasses', 26, 2.3, fixGlasses, true, 'r'],
+    ['readMap', 56, 10, readMap, true, true], ['eatSnack', 52, 9, eatSnack, true, true], ['drink', 40, 5.6, drink, true, true], ['neckRoll', 36, 4.4, neckRoll, true, 'r'], ['fixHair', 32, 3.1, fixHair, true, true], ['fixCoat', 32, 3.4, fixCoat, true, true], ['patPockets', 40, 4, patPockets, true, true], ['tipHat', 28, 2.5, tipHat, true, 'r'], ['fixGlasses', 26, 2.3, fixGlasses, true, 'r'], ['glide', 48, 4.2, glide],
     ['waveBig', 40, 3.4, waveBig, true], ['blowKiss', 30, 2.7, blowKiss, true, 'r'], ['limber', 52, 7.8, limber, true, true], ['lowPhoto', 48, 6.4, lowPhoto, true, true], ['whisper', 40, 5.6, whisper, false, 'r'], ['talkE', 56, 7.4, talkE], ['nodAlong', 36, 6.6, nodAlong, false, true], ['groove', 48, 4, groove], ['dance3', 44, 3.2, dance3], ['stampCold', 44, 4.2, stampCold, false, true], ['crumbs', 40, 6, crumbs, false, true],
   ];
   const m = (G) => (k, d, o) => ({ ...G, stride: G.stride * k, reach: G.reach * k, dur: G.dur * d, ...o });

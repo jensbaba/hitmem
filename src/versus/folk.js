@@ -8,7 +8,7 @@
 import { PEOPLE } from '../people.js';
 import { isRoad } from '../layout.js';
 import { FACES, HATS, KINDS, fits } from './wear.js';
-import { MOMENT } from './rules.js';
+import { MOMENT, SNITCH } from './rules.js';
 
 const dice = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); }, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 const BACK = .55; // how much faster than the script they walk afterwards
@@ -21,6 +21,8 @@ const DO = {
   point: () => ({ H: 2.3, L: [['point', 2.3]], face: true }),
   shout: () => ({ H: 2.9, L: [['patPockets', .8], ['point', 2.1]], face: true }),
   lifted: () => ({ H: 1.9, L: [['patPockets', 1.9]], late: 3.2 }),
+  call: () => ({ H: SNITCH.call + .6, L: [['point', .9], ['phoneCall', SNITCH.call - .3]], face: true }),
+  quiet: () => ({ H: 1.5, L: [['shrug', 1.5]], face: true }),
   answer: () => ({ H: 2.5, L: [['listen', .9], ['point', 1.6]], face: true }),
   no: (d) => ({ H: 1.8, L: [['listen', .8], [d < .5 ? 'shrug' : 'a_noThanks', 1.1]], face: true }),
   laugh: (d) => ({ H: 2.2 + d, L: [['laugh', 2.2 + d]], face: true }),
@@ -68,6 +70,8 @@ export class Folk {
   bang(x, z, T) { this.near(x, z, 34, (w, d) => { this.bend(w, d < 13 + dice(w.no || 0, 3) * 5 ? 'panic' : 'look', T + d / 120, x, z); }); }
   /** Whoever stands closest and could have seen it. */
   witness(x, z, r, skip = null) { let b = null; this.near(x, z, r, (w, d) => { if (w !== skip && d < r && !this.bent.has(w) && !w.over && !isRoad(w.x, w.z)) { b = w; r = d; } }); return b; }
+  /** Everybody within r of p who could see it, nearest first. sight(x0, z0, x1, z1) -> whether nothing stands between. Only the nearest few are asked. */
+  eyes(p, r, sight) { const L = this.L ||= []; L.length = 0; this.near(p.x, p.z, r, (w, d) => { if (w.no < 5000 && !w.down && !w.over && !this.bent.has(w) && !isRoad(w.x, w.z)) L.push([d, w]); }); L.sort((a, b) => a[0] - b[0]); const out = []; for (let i = 0; i < L.length && i < 8 && out.length < 4; i++) if (sight(L[i][1].x, L[i][1].z, p.x, p.z)) out.push(L[i][1]); return out; }
   /** Every frame: guns = [{ x, z, yaw }] of drawn pistols; the moment that is on. */
   update(t, guns, seed, start, list) {
     if (t - this.lastBack > .15 || t < this.lastBack) { this.lastBack = t; for (const g of guns) this.near(g.x, g.z, 4.6, (w, d) => { const fx = -Math.sin(g.yaw), fz = -Math.cos(g.yaw), dx = w.x - g.x, dz = w.z - g.z; if (d > 1.4 && (dx * fx + dz * fz) / d < .25) return; const b = this.bent.get(w); if (b && (b.kind !== 'back' || t < b.T + b.H - .3)) return; this.bend(w, 'back', t, g.x, g.z); }); }
