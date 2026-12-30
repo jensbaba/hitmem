@@ -13,7 +13,7 @@ const black = mix(PAL.hairA, PAL.ink, .60), grey = mix(PAL.steel, PAL.bone, .30)
 // Cloth.
 const jeans = mix(PAL.denim, PAL.navy, .45), paleJeans = mix(PAL.denim, PAL.steel, .28), charcoal = mix(PAL.slate, PAL.soot, .55), leather = mix(PAL.ink, PAL.umber, .18), orange = mix(PAL.rust, PAL.cab, .38), teal = mix(PAL.copper, PAL.glassTeal, .55), moss = mix(PAL.bottle, PAL.ochre, .28), wine = mix(PAL.oxblood, PAL.red, .22), scarlet = mix(PAL.red, PAL.oxblood, .30), mustard = mix(PAL.cab, PAL.ochre, .45), heather = mix(PAL.steel, PAL.bone, .22), tweed = mix(PAL.umber, PAL.sand, .42), royal = mix(PAL.denim, PAL.glassBlue, .45), violet = mix(mix(PAL.denim, PAL.oxblood, .35), PAL.red, .12), lilac = mix(violet, PAL.white, .16), sky = mix(mix(PAL.denim, PAL.steel, .30), PAL.white, .08);
 
-/** kind -> { tags, size, look, rare }. tags = what you would call out on the street; no two people share a set. size = height against the plain figure (his 1.78, hers 1.67). rare = never dealt to passers-by. cane = walks with a stick, always (paths.js) · jog = out for a run. */
+/** kind -> { tags, size, look, rare }. tags = what you would call out on the street; no two people share a set. size = height against the plain figure (his 1.78, hers 1.67). rare = never dealt to passers-by. star = all the same to be chosen in the wardrobe, by this name; moves = what they do there. cane = walks with a stick, always (paths.js) · jog = out for a run. */
 export const LOOKS = {
   // ── men ──
   'man': { tags: ['navy overcoat', 'red tie', 'side-parted dark hair'], size: 1, look: {} },
@@ -143,6 +143,11 @@ export const LOOKS = {
   'man#42': { tags: ['rust jacket', 'green jumper', 'grey ponytail', 'glasses'], size: .995, look: {
     cut: 'zip', cloth: mix(PAL.rust, PAL.umber, .28), trim: mix(PAL.rust, PAL.umber, .55), zip: PAL.umber, lining: PAL.umber, hem: .845, bulk: .008, belly: .014, collar: 'shirt', collarCol: mix(PAL.umber, PAL.rust, .3), under: mix(PAL.bottle, PAL.copper, .25), pockets: 'chest', trousers: paleJeans, jeans: true, shoes: mix(PAL.umber, PAL.camel, .2),
     skin: rosy, hair: grey, hairAlt: PAL.steel, hairStyle: 'pony', beard: .0050, beardCol: grey, glasses: 'clear', frames: PAL.oxblood, face: { base: 'long', seed: 434, age: .60, browCol: mix(grey, PAL.umber, .3) } } },
+
+  // One who came to dance. Nobody in the street wears this by chance; whoever wants to be him can (versus/wear.js).
+  'man#43': { rare: true, star: 'The dancer', moves: ['glide', 'tipHat', 'glide', 'groove'], tags: ['black hat', 'one white glove', 'black jacket', 'white socks', 'black curls'], size: 1.0, look: {
+    cloth: mix(PAL.ink, PAL.slate, .10), lapel: mix(PAL.ink, PAL.steel, .20), lining: PAL.oxblood, neckwear: 'open', shirt: PAL.white, hem: .800, trousers: mix(PAL.ink, PAL.slate, .06), socks: PAL.white, shoes: PAL.ink, glove1: PAL.white,
+    hat: 'brim', hatCol: mix(PAL.ink, PAL.slate, .08), hatTrim: mix(PAL.ink, PAL.steel, .30), skin: mix(mix(PAL.skinA, PAL.skinB, .45), PAL.cream, .08), hair: black, hairAlt: mix(black, PAL.slate, .20), hairStyle: 'ringlets', limb: .92, neck: .92, bulk: -.006, headK: .97, hand: { fat: .90, long: 1.06 }, face: { base: 'narrow', seed: 621, age: .04, stubble: 0, F: { nose: .80, noseW: .82, cheek: 1.15, lip: 1.15 } } } },
 
   // ── women ──
   'woman': { tags: ['camel belted coat', 'auburn bob', 'brown boots'], size: 1, look: {} },

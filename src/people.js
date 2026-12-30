@@ -346,7 +346,7 @@ function headphones(b, H, lod, col, pad) {
 function headgear(b, H, lod, L) {
   if (L.beard) beard(b, H, lod, L.beard, L.beardCol ?? mix(L.hair, PAL.umber, .12)); if (L.moustache) moustache(b, H, lod, L.beardCol ?? L.hair);
   if (L.glasses) glasses(b, H, lod, L.glasses === 'dark', L.frames ?? PAL.ink);
-  if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' ? .009 : 0);
+  if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' || L.hairStyle === 'ringlets' ? .009 : 0);
   if (L.phones) headphones(b, H, lod, L.phones, PAL.soot); WEAR.stage.face(b, H, lod, L);
 }
 
@@ -481,12 +481,12 @@ const handFrame = (D) => new THREE.Matrix4().compose(new THREE.Vector3(...D.wris
 const midway = (k) => [0, 1, 2].map((i) => (JOINT.Middle[k][i] + JOINT.Ring[k][i]) / 2);
 const KNUCKLES = { Index1: JOINT.Index.A, Index2: JOINT.Index.B, Mid1: midway('A'), Mid2: midway('B'), Thumb: HAND.joints.Thumb };
 
-/** look.hand = { fat, bone, width, long, nails, size }; look.gloves = their colour. */
+/** look.hand = { fat, bone, width, long, nails, size }; look.gloves = their colour; look.glove1 = one glove only, on the right hand, that glitters. */
 function hand(b, D, W, s, lod, L) {
   const { size = 1, fat = 1, width = 1, long = 1, nails = null } = L.hand || {}, B = blockOf(D), m = B.hand(lod ? 'far' : 'near'), q = (v, k) => 1 + (v - 1) * k, back = s, own = m.bones.map((w) => W.named(back, w));
   b.at({ x: D.wrist[0], y: D.wrist[1], z: D.wrist[2], rx: HAND_TILT[0], rz: HAND_TILT[1], s: D.handScale * size }, () => {
-    const deep = mix(L.skin, PAL.brick, .16), palm = mix(L.skin, PAL.cream, .22), glove = L.gloves ?? null;
-    put(b, m, { ao: .8, bones: (X, k) => own[k / m.k], gloss: glove != null ? .08 : 0, move: (X, k, o) => { const y = X[k + 1]; o[0] = X[k] * q(fat, .8); o[1] = y < 0 ? y * q(long, .8) : y; o[2] = X[k + 2] * q(width, .9); }, paint: glove ?? ((X, k) => { const y = X[k + 1], c = mix(L.skin, deep, .7 * X[k + 4]); return X[k] < -.008 && y < -.02 ? mix(c, palm, .6) : c; }) });
+    const deep = mix(L.skin, PAL.brick, .16), palm = mix(L.skin, PAL.cream, .22), one = s < 0 ? L.glove1 ?? null : null, glove = one ?? L.gloves ?? null, glint = one === null ? 0 : mix(one, PAL.steel, .55);
+    put(b, m, { ao: .8, bones: (X, k) => own[k / m.k], gloss: one !== null ? .7 : glove != null ? .08 : 0, move: (X, k, o) => { const y = X[k + 1]; o[0] = X[k] * q(fat, .8); o[1] = y < 0 ? y * q(long, .8) : y; o[2] = X[k + 2] * q(width, .9); }, paint: one !== null ? (X, k) => ((Math.sin(X[k] * 9100) + Math.sin(X[k + 1] * 7300) + Math.sin(X[k + 2] * 8700)) > .5 ? glint : one) : glove ?? ((X, k) => { const y = X[k + 1], c = mix(L.skin, deep, .7 * X[k + 4]); return X[k] < -.008 && y < -.02 ? mix(c, palm, .6) : c; }) });
     if (nails != null && nails !== false && glove == null && !lod) for (const name of HAND.names) { const t = B.tips[name]; b.skin = ((w) => () => w)(W.named(back, [name === 'Index' ? 'Index2' : 'Mid2', 1])); b.at({ x: t[0] * q(fat, .8), y: t[1] * q(long, .8), z: t[2] * q(width, .9), rz: t[3] }, () => b.paint(nails, { gloss: .35 }).ball({ r: 1, sx: .0022, sy: .0062, sz: .0046, seg: 8, rows: 5 })); }
   });
 }
@@ -500,9 +500,18 @@ function handset(b, D, W, lod) {
   });
 }
 /** Trousers, one skin from hem to hem. slim(y) = how much of the plain leg is left at a height; k = limbs, bulk = metres all round the hips. */
-function trousers(b, D, W, lod, col, { k = 1, slim = null } = {}) {
-  const m = blockOf(D).legs(lod ? 'far' : 'near'), x0 = D.hipX, y0 = Math.min(...[0, 1].map((i) => (i ? .10 : D.legHem))), dark = mix(col, PAL.ink, .5);
-  put(b, m, { bones: (X, i, x, y, z) => W.trousers(x, y), paint: (X, i) => (X[i + 1] < y0 + .0015 ? dark : col), move: (X, i, o) => { const x = X[i], y = X[i + 1], z = X[i + 2], q = ss(D.hipY + .02, D.hipY - .16, y), f = lerp(1, k * (slim ? slim(y) : 1), q), c = Math.sign(x) * x0 * q; o[0] = c + (x - c) * f; o[1] = y; o[2] = z * f * (z > 0 && D.hem != null ? 1 - .26 * ss(D.hem + .015, D.hem + .12, y) - (D.her ? .30 : .50) * ss(D.hem + .08, D.hem + .24, y) * ss(D.hipY - .24, D.hipY - .08, y) : 1); } }); // the front lies back where a coat covers it: a lifted thigh stays inside
+const SOCK = .172, cuts = new WeakMap();
+/** The same net with an edge all round at one height; what lies below has points of its own there, so it can have another colour and another width. */
+function sockCut(m, h) {
+  let c = cuts.get(m); if (c) return c; const { X, T, k } = m, V = [], N = [], own = new Map(), at = (i, low) => { const key = i * 2 + low; let v = own.get(key); if (v === undefined) { v = V.length / k; for (let q = 0; q < k; q++) V.push(X[i * k + q]); own.set(key, v); } return v; };
+  const mid = (i, j, low) => { if (i > j) [i, j] = [j, i]; const key = `${i},${j},${low}`; let v = own.get(key); if (v === undefined) { v = V.length / k; const u = (h - X[i * k + 1]) / (X[j * k + 1] - X[i * k + 1]); for (let q = 0; q < k; q++) V.push(q === 1 ? h - (low ? 1e-5 : 0) : lerp(X[i * k + q], X[j * k + q], u)); own.set(key, v); } return v; };
+  for (let t = 0; t < T.length; t += 3) { const P = [T[t], T[t + 1], T[t + 2]], L = P.map((i) => X[i * k + 1] < h); if (L[0] === L[1] && L[1] === L[2]) { N.push(...P.map((i) => at(i, +L[0]))); continue; } const o = [0, 1, 2].find((i) => L[i] !== L[(i + 1) % 3] && L[i] !== L[(i + 2) % 3]), a = P[o], b = P[(o + 1) % 3], d = P[(o + 2) % 3], one = +L[o], two = 1 - one; N.push(at(a, one), mid(a, b, one), mid(a, d, one), mid(a, b, two), at(b, two), at(d, two), mid(a, b, two), at(d, two), mid(a, d, two)); }
+  cuts.set(m, c = { ...m, X: Float64Array.from(V), T: N }); return c;
+}
+/** socks: their colour, where the trousers end a hand above the shoe. */
+function trousers(b, D, W, lod, col, { k = 1, slim = null, socks = null } = {}) {
+  const legs = blockOf(D).legs(lod ? 'far' : 'near'), m = socks === null ? legs : sockCut(legs, SOCK), x0 = D.hipX, y0 = Math.min(...[0, 1].map((i) => (i ? .10 : D.legHem))), dark = mix(col, PAL.ink, .5);
+  put(b, m, { bones: (X, i, x, y, z) => W.trousers(x, y), paint: (X, i) => (socks !== null && X[i + 1] < SOCK ? socks : X[i + 1] < y0 + .0015 ? dark : col), move: (X, i, o) => { const x = X[i], y = X[i + 1], z = X[i + 2], q = ss(D.hipY + .02, D.hipY - .16, y), f = lerp(1, k * (slim ? slim(y) : 1), q) * (socks !== null && y < SOCK ? .84 : 1), c = Math.sign(x) * x0 * q; o[0] = c + (x - c) * f; o[1] = y; o[2] = z * f * (z > 0 && D.hem != null ? 1 - .26 * ss(D.hem + .015, D.hem + .12, y) - (D.her ? .30 : .50) * ss(D.hem + .08, D.hem + .24, y) * ss(D.hipY - .24, D.hipY - .08, y) : 1); } }); // the front lies back where a coat covers it: a lifted thigh stays inside
 }
 /** Shoe upper rows [z, halfWidth, floor, top, shift] and sole rows [z, halfWidth, bottom, top, shift]. Optional welt colour, and [z, colour] for a toe cap. */
 function shoe(b, D, lod, upper, sole, leather, under, { welt = null, cap = null } = {}) {
@@ -759,7 +768,7 @@ function buildMan(lod, look = {}) {
   b.skin = W.coat;
   if (zip) jacket(b, D, L, lod, front); else overcoat(b, D, L, lod, front, back);
   carried(b, D, L, lod, front);
-  trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, .7) });
+  trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, .7), socks: L.socks ?? null });
   const cap = mix(L.shoes, PAL.ink, .22);
   for (const s of [1, -1]) b.at({ sx: s }, () => {
     b.skin = W.arm(s, false);

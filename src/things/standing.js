@@ -150,7 +150,7 @@ class Column extends Thing {
     const H = this.H, R = H.rival, p = H.play.player; for (const o of this.list) {
       if (!H.far(o, 110)) { H.put('column', o.x, o.y, o.z, o.yaw); H.put('drum', o.x, o.y, o.z, this.spin(o, t)); } const b = o.bill; if (!b) continue; this.shape(o, b, t); if (b.off && t > b.off + 11) { this.drop(o); continue; } if (b.off || t < o.seen) continue;
       // Whoever walks past and looks like the picture is pointed at.
-      if (R) { const s = R.seat; if (!s || s.i !== b.seat || R.s !== 'h' || R.hidden || H.me.car || H.me.kind !== R.kindOf(b.look[0]) || H.me.hat !== b.look[1] || H.me.face !== b.look[2]) continue; if (Math.hypot(p.x - o.x, p.z - o.z) < 8.5) { o.seen = t + 13; const w = R.folk.witness(p.x, p.z, 11); H.heat(.24); H.tell('They know your picture', 2.4); R.say(8, r2(p.x), r2(p.z), 1); H.do(o, 'saw', r2(p.x), r2(p.z)); if (w) H.bend(w, 'point', p.x, p.z); } }
+      if (R) { const s = R.seat; if (!s || s.i !== b.seat || R.s !== 'h' || R.hidden || H.me.car || H.me.kind !== R.kindOf(b.look[0]) || H.me.hat !== b.look[1] || H.me.face !== b.look[2]) continue; if (Math.hypot(p.x - o.x, p.z - o.z) < 8.5) { if (!R.snitch.knows(p)) continue; o.seen = t + 45; R.told('call', R.snitch, t); H.tell('They know your picture. Get out of sight', 3.4); } }
       else { const q = H.play.quarry?.(); if (q && Math.hypot(q.x - o.x, q.z - o.z) < 11) { o.seen = t + 16; const w = H.folk?.witness(q.x, q.z, 12); if (w) H.bend(w, 'point', q.x, q.z); H.play.setMark(4, q.x, q.z, null, '#d8392b', 8); H.tell('Somebody saw them at the column', 3); H.play.sound.mark(H.play.side(q.x, q.z)); } } void dt;
     }
   }

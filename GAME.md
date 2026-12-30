@@ -39,7 +39,7 @@ Each lives far below the street and is built once, on first use, hidden when unu
 - **game/happenings.js** (city events artist): `class Happenings { constructor({ ctx, seed, walkers }); update(t,dt,camera); actors(t,push); danger(t) -> incidents that can hurt or free someone; trigger(type,x,z,t,seed); onShot(x,z,t) }`.
 - **game/brain.js** (systems designer): `class Brain { constructor({ seed, round, walkers, happenings, solo }); target; tick(t,dt,me,party) -> intents; hear(event); actors(t,push) }`. Pure logic, no three.js. Intents: `{type:'hurt'|'shot'|'grab'|'taken'|'warn'|'distract'|'freed', ...}` documented at the top of the file.
 - **game/play.js** (integration): state machine lobby -> briefing -> hunt -> captive -> down -> result -> next round; pistol view model, firing as a ray against the crowd, HUD, events over the net. Also edits main.js, crowd.js, player.js, net.js, server.mjs, index.html.
-- **versus/** : playing against each other, see VERSUS.md.
+- **versus/** : playing against each other, see VERSUS.md. Who tells on a runner is worked out in versus/snitch.js.
 - **versus/own.js**, **light.js**, **slim.js**, **city/stalls.js**: characters of your own, the light of a round, models for phones, stalls. See the end of V4.md.
 - **things/** : what can be used in the street, alone, together and against each other, see THINGS.md.
 - **manner.js** : how somebody moves. Every body has its own habits, and every time a clip plays it comes out a little different: how far, how fast, how the weight hangs. Bones keep their length and the feet stay where they stand.

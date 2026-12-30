@@ -88,7 +88,8 @@ export const GUNS = [{ key: 'black', name: 'Black pistol', price: 0, c: null }, 
 export const RACKS = { hat: HATS, face: FACES, glove: GLOVES, gun: GUNS };
 
 // ───────────────────────── who can wear what ─────────────────────────
-export const KINDS = () => (KINDS.L ||= Object.keys(LOOKS).filter((k) => PEOPLE[k] && !LOOKS[k].rare && !LOOKS[k].cane && !PEOPLE[k].cane && !PEOPLE[k].rare));
+/** Whoever can be chosen: everybody who walks about, and after them the ones with a name of their own. */
+export const KINDS = () => (KINDS.L ||= [...Object.keys(LOOKS).filter((k) => PEOPLE[k] && !LOOKS[k].rare && !LOOKS[k].cane && !PEOPLE[k].cane && !PEOPLE[k].rare), ...Object.keys(LOOKS).filter((k) => PEOPLE[k] && LOOKS[k].star)]);
 /** A look travels as a number (a place in KINDS) or as the word of a design (own.js). Both come from outside, so anything at all is somebody. */
 export const kindOf = (look) => { if (isOwn(look)) return kindFor(look); const K = KINDS(), n = Math.floor(Number(look)) || 0; return K[((n % K.length) + K.length) % K.length]; };
 export const codeOf = (kind) => wordOf(kind) || Math.max(0, KINDS().indexOf(kind));
