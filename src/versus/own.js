@@ -59,22 +59,29 @@ const FIELDS = [
   ['sex', 'Body', same([['Man'], ['Woman']])], ['build', 'Build', same(BUILD)], ['tall', 'Height', same(TALL)], ['skin', 'Skin', same(SKIN), 1], ['form', 'Face', same(FORM.map((n, i) => [`Face ${i + 1}`, n]))], ['age', 'Age', same(AGE)], ['eyes', 'Eyes', same(EYES), 1], ['beard', 'Beard', (s) => (s === 'man' ? BEARD : LIPS)], ['glass', 'Glasses', same(GLASS)],
   ['hair', 'Hair', sexed(HAIR)], ['tone', 'Colour', same(TONE), 1], ['tips', 'Highlights', same(TONE), 1], ['top', 'Top', sexed(TOPS)], ['topA', 'Colour', same(CLOTH), 1], ['topB', 'Second', same(CLOTH), 1], ['legs', 'Legs', sexed(LEGS)], ['legsA', 'Colour', same(CLOTH), 1], ['feet', 'Shoes', sexed(FEET)], ['feetA', 'Colour', same(CLOTH), 1], ['carry', 'With', same(CARRY)], ['carryA', 'Colour', same(CLOTH), 1], ['gloves', 'Gloves', same(GLOVE), 1],
 ];
-const NO = Object.fromEntries(FIELDS.map(([k], i) => [k, i])), SIGN = '0123456789abcdefghijklmnopqrstuvwxyz', WORD = new RegExp(`^x[0-9a-z]{${FIELDS.length}}$`);
+const NO = Object.fromEntries(FIELDS.map(([k], i) => [k, i])), SIGN = '0123456789abcdefghijklmnopqrstuvwxyz', WHO = FIELDS.length, WORD = new RegExp(`^x[0-9a-z]{${WHO}}([0-9a-z]{2})?$`);
+// Somebody from the street with other things on is a design too: a choice that was not made is -1 (the sign z: as they were), and behind the choices stands who it is, the number of the look.
 /** The pages of the wardrobe. */
 export const PAGES = [['Body', ['sex', 'build', 'tall', 'skin']], ['Face', ['form', 'age', 'eyes', 'beard', 'glass']], ['Hair', ['hair', 'tone', 'tips']], ['Top', ['top', 'topA', 'topB', 'carry', 'carryA']], ['Legs', ['legs', 'legsA', 'feet', 'feetA', 'gloves']]];
 /** One row: { name, list: [[word, colour]], chips }. */
 export const row = (key, d) => { const [, name, of, chips] = FIELDS[NO[key]], s = sex(d), lips = key === 'beard' && s === 'woman'; return { name: lips ? 'Lips' : name, list: of(s), chips: !!chips || lips }; };
 export const get = (d, key) => d[NO[key]];
+/** Who is under it: a kind of game/looks.js, or null for somebody made from nothing. */
+export const whoIs = (d) => (d?.[WHO] === undefined ? null : sex(d) + (d[WHO] ? `#${d[WHO]}` : ''));
+/** The design of somebody from the street, with nothing changed yet. */
+export const from = (kind) => { const [base, n] = kind.split('#'); return [+(base === 'woman'), ...Array(WHO - 1).fill(-1), Number(n) || 0]; };
+/** Whether anything about them is different. */
+export const altered = (d) => !!whoIs(d) && d.slice(1, WHO).some((v) => v >= 0);
 /** The same person with one thing changed. Another body keeps what it can. */
 export const set = (d, key, i) => { const o = d.slice(); o[NO[key]] = i; return settle(o); };
-const settle = (d) => FIELDS.map(([, , of], i) => { const n = of(sex(d)).length, v = d[i] | 0; return ((v % n) + n) % n; });
+const settle = (d) => { const who = LOOKED.has(whoIs(d)), o = FIELDS.map(([, , of], i) => { const n = of(sex(d)).length, v = d[i] | 0; return who && i && v < 0 ? -1 : ((v % n) + n) % n; }); if (who) o.push(d[WHO]); return o; };
 
 /** Whether changing this shows at all on somebody who looks like this: a bag's colour without a bag does not. */
 export const shows = (d, key) => { const a = JSON.stringify(lookOf(d)); return [1, 2].some((n) => JSON.stringify(lookOf(set(d, key, get(d, key) + n))) !== a); };
 
 export const isOwn = (v) => typeof v === 'string' && WORD.test(v);
-export const spell = (d) => 'x' + settle(d).map((v) => SIGN[v]).join('');
-export const read = (word) => settle([...word.slice(1)].map((c) => SIGN.indexOf(c)));
+export const spell = (d) => { const o = settle(d), n = o[WHO]; return 'x' + o.slice(0, WHO).map((v) => SIGN[v] || 'z').join('') + (n === undefined ? '' : SIGN[Math.floor(n / 36)] + SIGN[n % 36]); };
+export const read = (word) => { const d = [...word.slice(1)].map((c) => SIGN.indexOf(c)); return settle(d.length > WHO ? [...d.slice(0, WHO).map((v) => (v === 35 ? -1 : v)), d[WHO] * 36 + d[WHO + 1]] : d); };
 /** Somebody at random, dressed with some sense: quiet trousers, a bag now and then. */
 export function anybody(R = Math.random, keep = null) {
   const n = (k) => Math.floor(R() * k), quiet = [0, 1, 2, 7, 8, 9, 20, 21, 27, 28, 6], s = keep ? keep[0] : n(2), d = [s, n(4) ? n(3) : 3 + n(2), n(4), n(SKIN.length), n(16), n(5) ? n(2) : 2 + n(2), n(EYES.length), s ? (n(2) ? n(6) : 0) : n(6), n(5) ? 0 : 1 + n(6), n(HAIR[s ? 'woman' : 'man'].length), n(6) ? n(9) : n(16), 0, n(TOPS[s ? 'woman' : 'man'].length), n(30), n(30), s ? +(n(4) === 0) : +(n(3) === 0), at(quiet, n(99)), n(3), n(3) ? at([0, 4, 5, 9, 8], n(99)) : n(30), n(3) ? 0 : 1 + n(CARRY.length - 1), n(30), n(6) ? 0 : n(7)];
@@ -83,6 +90,7 @@ export function anybody(R = Math.random, keep = null) {
 
 // ───────────────────────── from the word to the person ─────────────────────────
 export function lookOf(d) {
+  if (whoIs(d)) return changed(d);
   const s = sex(d), man = s === 'man', v = (k) => at(FIELDS[NO[k]][2](s), get(d, k))[1], c = v('topA'), e = v('topB'), skin = v('skin'), tone = v('tone'), old = v('age'), B = v('build'), L = TOPS[s][get(d, 'top')][1](c, e, mix(c, PAL.ink, .28)), extra = v('carry')(v('carryA')), piece = HAIR[s][get(d, 'hair')], beard = man ? v('beard') : {}, shy = get(d, 'tips') === get(d, 'tone');
   Object.assign(L, { skin, hair: tone, hairAlt: shy ? mix(tone, PAL.umber, .30) : v('tips'), hairStyle: piece[1], limb: B.limb, neck: B.neck, hand: { ...B.hand, ...(old > .8 ? { bone: 1 } : {}) } }, v('legs')(v('legsA'), L), v('feet')(v('feetA')), v('glass'));
   const wide = man ? 1 : .72; L.bulk = (L.bulk || 0) + B.bulk; L.box = (L.box || 0) + B.box * (L.skirt != null ? .5 : 1); if (B.belly) L.belly = (L.belly || 0) + B.belly * wide;
@@ -96,8 +104,55 @@ export function lookOf(d) {
 }
 /** The kind of a word, with its place in PEOPLE. Never in LOOKS: nobody is dealt it, and it is never the target. */
 export function kindFor(word) {
-  const d = read(word), base = sex(d), kind = `${base}#${spell(d)}`; if (!PEOPLE[kind]) register(kind, base, lookOf(d), TALL[get(d, 'tall')][1]); return kind;
+  const d = read(word), base = sex(d), who = whoIs(d), P = PEOPLE[who]; if (P && !altered(d)) return who; const kind = `${base}#${spell(d)}`; if (!PEOPLE[kind]) register(kind, base, lookOf(d), TALL[get(d, 'tall')]?.[1] ?? P?.size, !!P?.jog); return kind;
 }
+
+// ───────────────────────── somebody from the street, in other things ─────────────────────────
+// Their look stays as it is, and only what was chosen is laid over it. A piece that is replaced goes as a whole, with everything that belonged to it.
+const TOP_KEYS = 'cloth lapel lining neckwear tie shirt hem cut trim zip band bulk box cinch quilt collar collarCol pockets sleeves stripes hoodCol hoodUp under pouch cord straight facing belt roll waist skirt waistCol waistBand bands buttons badge bow braces sash medals medal ribbon patches ruff tummy coals bones wraps panel hoops lames sode faulds pauldrons cuirass fur straw peel sepals leaves buckle buckleUp lead corselet tutu studs bun'.split(' ');
+const LEG_KEYS = ['trousers', 'jeans', 'flares', 'greaves', 'shafts'], FOOT_KEYS = ['shoes', 'boots', 'trainers', 'sole', 'feet', 'socks', 'shafts'], SUIT_KEYS = ['tail', 'spines', 'fin'], HEAD_KEYS = ['hat', 'hatCol', 'hatTrim', 'hatMore', 'hatBand', 'neckCol', 'headscarf', 'hoodUp', 'masked'];
+const BAGS = ['pack', 'satchel', 'guitar', 'umbrella', 'handbag', 'phones', 'scarf', 'apron', 'card', 'cape'], WITH_KEYS = [...BAGS, ...SUIT_KEYS, 'camera', 'stetho', 'tools', 'capeHem', 'quiver', 'blade', 'shield', 'tank', 'wings', 'highCollar', 'strapCol'];
+/** The two whose look is empty wear what people.js gives them. */
+const BARE = { man: { cloth: mix(PAL.navy, PAL.slate, .16), lining: PAL.oxblood, shirt: PAL.cream, tie: PAL.oxblood, neckwear: 'tie', trousers: PAL.soot, shoes: mix(PAL.umber, PAL.rust, .42), skin: PAL.skinA, hair: PAL.hairA, face: { base: 'square', seed: 3, stubble: .12 } }, woman: { cloth: PAL.camel, lining: PAL.cream, roll: PAL.bottle, trousers: PAL.soot, boots: mix(PAL.umber, PAL.oxblood, .45), skin: PAL.skinB, hair: PAL.hairB, face: { base: 'heart', seed: 5 } } };
+const cameAs = (d) => { const L = LOOKED.get(whoIs(d)); return L?.cloth == null ? { ...BARE[sex(d)], ...L } : L; };
+const drop = (L, keys) => { for (const k of keys) delete L[k]; }, one = (v) => (Array.isArray(v) ? v[0] : v), bagOf = (L) => BAGS.find((k) => L[k] != null), shoeOf = (L, man) => (L.feet ? 'feet' : L.trainers != null ? 'trainers' : man ? 'shoes' : 'boots');
+/** A costume in one piece: the hood with a face of its own belongs to what is under it. */
+const suit = (L) => L.hoodUp != null && !!L.hat;
+/** The second colour of what they wear, or null: whatever is seen most beside the first. */
+const second = (L) => [L.sleeves, one(L.tummy), one(L.stripes), L.hoodCol, L.under, L.neckwear !== 'scarf' && L.tie, L.shirt, L.roll, L.band, L.collarCol, L.trim, L.cut ? null : L.lining].find((c) => typeof c === 'number' && c !== L.cloth) ?? null;
+/** One colour for another in these pieces, in lists and parts of them too. */
+const dye = (L, keys, was, c) => { const to = (v) => (v === was ? c : Array.isArray(v) ? v.map(to) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, q]) => [k, to(q)])) : v); for (const k of keys) if (L[k] != null) L[k] = to(L[k]); };
+function changed(d) {
+  const s = sex(d), man = s === 'man', W = cameAs(d), L = { ...W }, on = (k) => get(d, k) >= 0, v = (k) => at(FIELDS[NO[k]][2](s), get(d, k))[1], face = L.face = { ...W.face }, two = second(W), whole = suit(W);
+  if (on('top')) {
+    const c = on('topA') ? v('topA') : W.cloth, e = on('topB') ? v('topB') : two ?? mix(c, PAL.cream, .6); drop(L, TOP_KEYS); if (whole) drop(L, [...HEAD_KEYS, ...SUIT_KEYS]); Object.assign(L, v('top')(c, e, mix(c, PAL.ink, .28)));
+    if (L.hoodUp != null) { drop(L, HEAD_KEYS); L.hoodUp = c; delete L.phones; } if (L.scarf != null && !L.cut && man) L.neckwear = 'scarf'; if (!man && W.skirt != null && !L.dress && !on('legs')) Object.assign(L, LEGS.woman[1][1](W.skirt, L));
+  } else {
+    const all = whole ? [...TOP_KEYS, ...SUIT_KEYS, 'hatCol', 'hatTrim', 'gloves', 'trousers', 'feet', 'boots', 'trainers'] : TOP_KEYS;
+    if (on('topA')) { const c = v('topA'); dye(L, all, W.cloth, c); L.cloth = c; delete L.lapel; if (L.trim !== two && L.trim === W.trim) delete L.trim; if (L.band != null && L.band === W.band && L.band !== two) L.band = mix(c, PAL.ink, .28); }
+    if (on('topB') && two !== null) dye(L, all, two, v('topB'));
+  }
+  if (on('legs')) { const c = on('legsA') ? v('legsA') : W.skirt != null && !man ? W.skirt : W.trousers, skirted = L.skirt != null && !man; drop(L, LEG_KEYS); if (skirted && !L.dress) { L.hem = Math.min(L.waist, .81); drop(L, ['waist', 'skirt', 'waistCol', 'waistBand', 'straight', 'tutu']); } Object.assign(L, v('legs')(c, L)); }
+  else if (on('legsA')) { const c = v('legsA'); if (L.skirt != null && !man && !L.dress) { L.skirt = c; L.trousers = mix(c, PAL.ink, .6); } else L.trousers = c; if (L.flares != null) L.flares = c; }
+  { const k = shoeOf(L, man), c = on('feetA') ? v('feetA') : one(L[k]?.col ?? L[k]) ?? PAL.umber; if (on('feet')) { drop(L, FOOT_KEYS); Object.assign(L, v('feet')(c)); } else if (on('feetA')) L[k] = k === 'feet' ? { ...L.feet, col: c } : c; }
+  if (on('carry')) {
+    const k = bagOf(W), c = on('carryA') ? v('carryA') : one(W[k]) ?? two ?? PAL.umber, extra = v('carry')(c); drop(L, WITH_KEYS); if (L.neckwear === 'scarf') L.neckwear = 'open'; if (extra.phones != null && (L.hoodUp != null || L.headscarf != null || L.hat && L.hat !== 'band')) delete extra.phones;
+    if (extra.scarf != null && !L.cut) { if (man) L.neckwear = 'scarf'; else { L.roll = extra.scarf; delete extra.scarf; } } Object.assign(L, extra); if (L.gear) L.hairLen = .085;
+  } else if (on('carryA')) { const k = bagOf(L), c = v('carryA'); if (k) L[k] = Array.isArray(L[k]) ? [c, ...L[k].slice(1)] : c; }
+  if (on('gloves')) { drop(L, ['gloves', 'glove1']); if (v('gloves') != null) L.gloves = v('gloves'); }
+  // The head. New hair wants to be seen: whatever was over it comes off.
+  if (on('hair')) { const [, style, more] = at(HAIR[s], get(d, 'hair')); drop(L, HEAD_KEYS); L.hairStyle = style; if (more) { const c = on('topB') ? v('topB') : two ?? PAL.oxblood; if (more.headscarf) L.headscarf = c; else Object.assign(L, { hat: more.hat, hatCol: c, hatTrim: mix(c, PAL.ink, .25) }); if (more.headscarf || more.hat === 'turban') delete L.phones; } }
+  if (on('tone')) { const c = v('tone'), n = get(d, 'tone'); L.hair = c; L.hairAlt = mix(c, PAL.umber, .30); if (L.beardCol != null) L.beardCol = c; if (n > 6 && n !== 9 && n !== 10) face.browCol = mix(c, PAL.umber, n > 10 ? .75 : .42); else delete face.browCol; } if (on('tips')) L.hairAlt = v('tips');
+  if (on('skin')) L.skin = v('skin'); if (on('form')) { const { age, iris, lip, stubble, browCol } = face, n = get(d, 'form'); L.face = Object.fromEntries(Object.entries({ base: FORM[n], seed: 611 + n * 13, age, iris, lip, stubble, browCol }).filter(([, q]) => q !== undefined)); }
+  const F = L.face; if (on('age')) { F.age = v('age'); if (F.age > .8) L.hand = { ...L.hand, bone: 1 }; } if (on('eyes')) F.iris = v('eyes'); if (on('glass')) { drop(L, ['glasses', 'frames']); Object.assign(L, v('glass')); }
+  if (on('beard')) { if (man) { const { stubble = .03, ...hairy } = v('beard'); drop(L, ['beard', 'moustache']); Object.assign(L, hairy); F.stubble = stubble; if (L.beard || L.moustache) L.beardCol = L.hair; } else if (v('beard') == null) delete F.lip; else F.lip = v('beard'); }
+  if (on('build')) { const B = v('build'); Object.assign(L, { limb: B.limb, neck: B.neck, hand: { ...L.hand, ...B.hand }, belly: B.belly * (man ? 1 : .72), bulk: (L.bulk || 0) + B.bulk, box: (L.box || 0) + B.box * (L.skirt != null ? .5 : 1) }); }
+  delete L.dress; return L;
+}
+/** The colour somebody from the street came with, for the sign beside a part; undefined when there is none to show. */
+export function cameWith(d, key) { const W = cameAs(d), man = sex(d) === 'man', k = shoeOf(W, man), c = { skin: W.skin, eyes: W.face?.iris, beard: man ? undefined : W.face?.lip, tone: W.hair, tips: W.hairAlt, topA: W.cloth, topB: second(W), legsA: man ? W.trousers : W.skirt ?? W.trousers, feetA: W[k]?.col ?? W[k], carryA: one(W[bagOf(W)]), gloves: W.gloves }[key]; return typeof c === 'number' ? c : undefined; }
+/** What hides this part of somebody from the street, in a word, or null. */
+export function hidden(d, key) { if (!whoIs(d)) return null; const L = lookOf(d); if (L.masked && /^(form|age|eyes|beard|glass|tone|tips)$/.test(key)) return 'Under the mask'; return /^(tone|tips)$/.test(key) && (L.hoodUp != null || L.headscarf != null) ? 'Under the hood' : null; }
 /** Puts somebody who is not in the wardrobe of game/looks.js into PEOPLE. */
 export function register(kind, base, look, size = 1, jog = false) { const P = PEOPLE[base]; PEOPLE[kind] = { bones: P.bones, clips: P.clips, stride: P.stride, build: (lod) => P.build(lod, look), cap: 24, size, look, jog, own: true }; }
 
