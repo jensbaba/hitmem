@@ -6,7 +6,7 @@ import { PAL } from '../style.js';
 import { Builder, mix, ring } from '../kit.js';
 import { LOOKS } from '../game/looks.js';
 import { PEOPLE } from '../people.js';
-import { anybody, isOwn, kindFor, read, seat, spell, under, wordOf } from './own.js';
+import { altered, anybody, isOwn, kindFor, read, seat, spell, under, whoIs, wordOf } from './own.js';
 
 const PI = Math.PI, TAU = PI * 2;
 // Everything below is modelled round the joint of the head: the eyes are at y .116, the top of a bald skull at .23, the nose points to +z.
@@ -379,14 +379,15 @@ const SHELF = 'times-square', whole = (v, top) => (Number.isInteger(v) && v >= 0
 class Closet {
   constructor() {
     let o = {}; try { o = JSON.parse(localStorage.getItem(SHELF)) || {}; } catch { /* a private window starts with empty pockets */ } const K = KINDS();
-    this.cash = whole(o.cash, 1e6); if (!('cash' in o)) this.cash = 60; this.have = new Set(Array.isArray(o.have) ? o.have.filter((s) => typeof s === 'string').slice(0, 300) : []); this.own = isOwn(o.own) ? spell(read(o.own)) : spell(anybody()); this.look = K.includes(o.look) ? o.look : o.look === 'own' ? kindFor(this.own) : K[Math.floor(Math.random() * K.length)]; this.hat = whole(o.hat, HATS.length); this.face = whole(o.face, FACES.length); this.glove = whole(o.glove, GLOVES.length); this.gun = whole(o.gun, GUNS.length); this.name = typeof o.name === 'string' ? o.name.replace(/[^A-Z0-9 ]/g, '').slice(0, 10) : ''; this.wish = whole(o.wish, 3); this.light = whole(o.light, LIGHTS.length + 1); // 0 = as it comes
+    this.cash = whole(o.cash, 1e6); if (!('cash' in o)) this.cash = 60; this.have = new Set(Array.isArray(o.have) ? o.have.filter((s) => typeof s === 'string').slice(0, 300) : []); this.own = isOwn(o.own) ? spell(read(o.own)) : spell(anybody()); this.look = K.includes(o.look) ? o.look : o.look === 'own' ? kindFor(this.own) : isOwn(o.look) ? kindFor(o.look) : K[Math.floor(Math.random() * K.length)]; this.hat = whole(o.hat, HATS.length); this.face = whole(o.face, FACES.length); this.glove = whole(o.glove, GLOVES.length); this.gun = whole(o.gun, GUNS.length); this.name = typeof o.name === 'string' ? o.name.replace(/[^A-Z0-9 ]/g, '').slice(0, 10) : ''; this.wish = whole(o.wish, 3); this.light = whole(o.light, LIGHTS.length + 1); // 0 = as it comes
     for (const k of Object.keys(RACKS)) if (!this.owns(k, this[k])) this[k] = 0;
+    this.made = {}; for (const w of Array.isArray(o.made) ? o.made : []) if (isOwn(w)) { const d = read(w); if (altered(d)) this.made[whoIs(d)] = spell(d); } // who has been changed, and into what
   }
   owns(rack, i) { const it = RACKS[rack][i]; return !!it && (!it.price || this.have.has(rack + ':' + it.key)); }
   /** Pays from the pocket given (a round's cash or the savings). */
   gain(rack, i) { this.have.add(rack + ':' + RACKS[rack][i].key); this.save(); }
   /** Money for clothes, wherever it was earned. */
   earn(n) { this.cash = Math.min(999, this.cash + n); this.save(); }
-  save() { try { localStorage.setItem(SHELF, JSON.stringify({ cash: this.cash, have: [...this.have], look: wordOf(this.look) ? 'own' : this.look, own: this.own, hat: this.hat, face: this.face, glove: this.glove, gun: this.gun, name: this.name, wish: this.wish, light: this.light })); } catch { /* nothing is kept, the round goes on */ } }
+  save() { try { localStorage.setItem(SHELF, JSON.stringify({ cash: this.cash, have: [...this.have], look: wordOf(this.look) === this.own ? 'own' : wordOf(this.look) || this.look, own: this.own, made: Object.values(this.made), hat: this.hat, face: this.face, glove: this.glove, gun: this.gun, name: this.name, wish: this.wish, light: this.light })); } catch { /* nothing is kept, the round goes on */ } }
 }
 let closet = null; export const mine = () => (closet ||= new Closet());
