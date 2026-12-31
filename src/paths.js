@@ -663,11 +663,12 @@ function wardrobe(seed) {
   };
 }
 
+const LOADED = ['guitar', 'pack', 'satchel', 'quiver', 'blade', 'shield', 'tank', 'cape', 'wings', 'tail', 'fin', 'spines', 'gear']; // no room for the hands on the back
 /** One, two or three people who walk a loop together. k = how many light cycles they are ahead of the plan. */
 function party(S, plan, rel, k, n, deal, moodFor, id, rnd, run = false) {
   const P = plan.m * CYCLE, laps = DAY / plan.m, from = plan.start - k * CYCLE, used = {}, seed = id * 8 + 11, hop = chance(seed, 3) < .5 ? 1 : 2, sway = { o1: rnd() * TAU, o2: rnd() * TAU, w1: TAU / (11 + rnd() * 6), w2: TAU / (5.5 + rnd() * 2), p1: rnd() * TAU, p2: rnd() * TAU };
   const who = Array.from({ length: n }, () => deal(rnd() < .5 ? 'man' : 'woman', run ? 'jog' : plan.V > 1.28 ? 'quick' : '')), Cs = who.map((p, i) => manner(p, chance(seed + i, 41))), extra = who.map(manners), slow = who.some((p) => PEOPLE[p].cane), moods = who.map((p, i) => Cs[i].mood || moodFor(p, plan.V)), sizes = who.map((p) => (PEOPLE[p].size || 1) + (rnd() - .5) * .024), tired = who.map(() => n === 1 && plan.V < 1.32 && rnd() < .1),
-    habit = who.map((p, i) => { const C = Cs[i], tags = (LOOKS[p]?.tags || []).join(), k = rnd(); if (/Phone|Cup|Cane/.test(moods[i])) return moods[i]; if (run) return 'jog'; const w = tired[i] ? 'walkTired' : /backpack/.test(tags) ? (k < .45 ? 'walkStrap' : '') : /headphones/.test(tags) && n === 1 ? 'walkBop' : n > 1 ? '' : plan.V < 1.32 && k < .14 ? 'walkHandsBehind' : k < .22 ? 'walkArms' : k < .32 ? 'walkStrut' : ''; return w in C ? w : moods[i]; }); // how they go once they are under way: worn out, a thumb behind the strap, hands on the back
+    habit = who.map((p, i) => { const C = Cs[i], tags = (LOOKS[p]?.tags || []).join(), k = rnd(); if (/Phone|Cup|Cane/.test(moods[i])) return moods[i]; if (run) return 'jog'; const w = tired[i] ? 'walkTired' : /backpack/.test(tags) ? (k < .45 ? 'walkStrap' : '') : /headphones/.test(tags) && n === 1 ? 'walkBop' : n > 1 ? '' : plan.V < 1.32 && k < .14 && !LOADED.some((n) => LOOKS[p]?.look?.[n] != null) ? 'walkHandsBehind' : k < .22 ? 'walkArms' : k < .32 ? 'walkStrut' : ''; return w in C ? w : moods[i]; }); // how they go once they are under way: worn out, a thumb behind the strap, hands on the back
   const seats = n === 1 ? [{ side: 0, deep: 0, mate: null, seed, first: true }] : [{ side: 0, deep: 0, mate: { side: .68, deep: 0 }, seed, first: true }, { side: .68, deep: 0, mate: { side: 0, deep: 0 }, seed, first: false }, { side: .34, deep: -.86, mate: { side: 0, deep: 0 }, seed: seed + 3, first: false }].slice(0, n);
   const hails = [], own = who.map(() => []);
   for (let d = 0; d < 3; d++) {

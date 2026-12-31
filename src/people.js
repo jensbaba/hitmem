@@ -9,6 +9,7 @@ import { moves } from './moves.js';
 import { stageMoves } from './stage.js';
 import { clashMoves } from './clash.js';
 import { wear } from './wear.js';
+import { gear } from './gear.js';
 
 // ───────────────────────── small maths ─────────────────────────
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
@@ -264,13 +265,14 @@ function hairdo(b, H, lod, style, col, alt, hatted) {
     if (!lod) napeHair(b, tones); return;
   }
   if (style === 'curls' && !hatted) { hairShell(b, H.form, NAPE, (u, d) => .006 + .017 * ss(0, .45, u) + (lod ? 0 : .0032 * Math.cos(6 * d + 9 * u) * Math.cos(13 * u)), n, lod ? [0, .3, .7, 1] : [0, .1, .22, .35, .48, .61, .74, .88, 1]); return; }
-  if (style === 'cloud') { hairShell(b, H.form, LOOSE, (u, d) => .015 + .034 * ss(0, .32, u) - .010 * ss(.7, .2, d) + (lod ? 0 : .0048 * Math.cos(6 * d + 11 * u) * Math.cos(15 * u)), n, lod ? [0, .2, .55, .85, 1] : [0, .08, .18, .30, .42, .54, .66, .78, .9, 1]); return; }
+  if (style === 'cloud') { hairShell(b, H.form, LOOSE, (u, d) => .015 + .034 * ss(0, .32, u) - .010 * ss(.7, .2, d) + (lod ? 0 : .0048 * Math.cos(6 * d + 11 * u) * Math.cos(15 * u)), n, lod ? [0, .2, .55, .85, 1] : [0, .08, .18, .30, .42, .54, .66, .78, .9, 1]); if (!lod) for (let i = 0; i < 170; i++) { const v = 1 - (i + .5) / 170 * 1.72, a = i * 2.39996, d = aside(a), lo = curve(LOOSE)(d)[0], u = (.125 + v * .1105 - lo) / (.2355 - lo); if (u < .03) continue; const q = H.form(a, lerp(lo, .2355, u)), t = .015 + .034 * ss(0, .32, u) - .010 * ss(.7, .2, d) - .0135, r = Math.sqrt(1 - v * v), o = v > .9 ? add([Math.cos(a) * r * .075, .2355, Math.sin(a) * r * .09], [Math.cos(a) * r, v, Math.sin(a) * r], t) : add(q, unit([q[0], q[1] - .125, q[2] + .01]), t); b.paint(i % 3 ? col : mix(col, alt, .45), { gloss: .06 }); b.ball({ r: .0195 + .0015 * Math.sin(i * 1.7), x: o[0], y: o[1], z: o[2], seg: 7, rows: 5 }); } return; }
   if (style === 'bun' || style === 'pony' || style === 'topknot') {
     hairShell(b, H.form, SWEPT, (u) => .0040 + .0045 * ss(0, .5, u), n, soft);
-    if (style !== 'pony') { const high = style === 'topknot' && !hatted; b.paint(mix(col, alt, .25), { gloss: .05 }).at({ y: hatted ? .118 : high ? .254 : .196, z: hatted ? -.124 : high ? -.062 : -.121, rx: high ? 1.1 : .35 }, () => { b.ball({ r: high ? .033 : .036, sz: .82, seg: lod ? 6 : 22, rows: lod ? 4 : 13 }); }); return; }
+    const back = hatted ? H.form(-HALF, .118)[2] : -.098; // under a hat it starts lower, where the head is less deep
+    if (style !== 'pony') { const high = style === 'topknot' && !hatted; b.paint(mix(col, alt, .25), { gloss: .05 }).at({ y: hatted ? .118 : high ? .254 : .196, z: hatted ? back - .026 : high ? -.062 : -.121, rx: high ? 1.1 : .35 }, () => { b.ball({ r: high ? .033 : .036, sz: .82, seg: lod ? 6 : 22, rows: lod ? 4 : 13 }); }); return; }
     const y = hatted ? .118 : .178; b.paint(mix(col, alt, .22), { gloss: .06 });
-    lock(b, [[0, y, -.100], [.002, y + .006, -.140], [.006, y - .055, -.163], [.006, .055, -.156], [.001, -.010, -.140]], .056, .024, lod ? 4 : 9);
-    if (!lod) { b.paint(PAL.ink); b.at({ y: y + .003, z: -.118, rx: HALF - .1 }, () => b.lathe([[.012, -.006], [.0175, -.004], [.0175, .004], [.012, .006]], 10)); } return;
+    lock(b, hatted ? [[0, y, back + .004], [.002, y - .004, back - .030], [.005, .082, back - .050], [.005, .035, back - .056], [.001, -.018, back - .050]] : [[0, y, -.100], [.002, y + .006, -.140], [.006, y - .055, -.163], [.006, .055, -.156], [.001, -.010, -.140]], .056, .024, lod ? 4 : 9);
+    if (!lod) { b.paint(PAL.ink); b.at({ y: y + .003, z: back - .020, rx: HALF - .1, s: hatted ? 1.35 : 1 }, () => b.lathe([[.012, -.006], [.0175, -.004], [.0175, .004], [.012, .006]], 10)); } return;
   }
   hairShell(b, H.form, NAPE, (u) => .0024 + .0032 * ss(.02, .6, u), n, soft);
 }
@@ -286,8 +288,8 @@ function peak(b, form, edge, length, drop, lod) {
 }
 const BAND = curve([[0, .170], [.7, .162], [1.4, .143], [2.2, .108], [PI, .094]]), CROWN = curve([[0, .177], [.8, .167], [1.4, .148], [2.2, .121], [PI, .112]]);
 /** type: beanie, cap, flat, beret, police. lift = room for the hair beneath. */
-function hat(b, H, lod, type, col, trim, lift = 0) {
-  if (WEAR.hats[type]) { WEAR.hats[type](b, H, lod, col, trim, lift, () => hat(b, H, lod, 'beanie', col, trim, lift)); return; }
+function hat(b, H, lod, type, col, trim, lift = 0, L = {}) {
+  if (WEAR.hats[type]) { WEAR.hats[type](b, H, lod, col, trim, lift, () => hat(b, H, lod, 'beanie', col, trim, lift), L); return; }
   const n = lod ? 9 : 30, f = H.form, g = lift;
   if (type === 'beanie') {
     b.paint(col); worn(b, f, BAND, lod ? [[.05, .010 + g], [.45, .017 + g], [.85, .017 + g], [1, .018 + g]] : [[.05, .010 + g], [.22, .0145 + g], [.42, .017 + g], [.62, .0175 + g], [.82, .0175 + g], [.94, .018 + g], [1, .019 + g]], n);
@@ -357,7 +359,7 @@ function headphones(b, H, lod, col, pad, hair) {
 function headgear(b, H, lod, L, hair) {
   if (L.beard) beard(b, H, lod, L.beard, L.beardCol ?? mix(L.hair, PAL.umber, .12)); if (L.moustache) moustache(b, H, lod, L.beardCol ?? L.hair);
   if (L.glasses) glasses(b, H, lod, L.glasses === 'dark', L.frames ?? PAL.ink);
-  if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' || L.hairStyle === 'ringlets' ? .009 : 0);
+  if (L.hat) hat(b, H, lod, L.hat, L.hatCol, L.hatTrim ?? L.hatCol, L.hairStyle === 'bob' || L.hairStyle === 'long' || L.hairStyle === 'locs' || L.hairStyle === 'ringlets' ? .009 : 0, L);
   if (L.phones) headphones(b, H, lod, L.phones, PAL.soot, hair); WEAR.stage.face(b, H, lod, L);
 }
 
@@ -618,7 +620,7 @@ function camera(b, D, lod) {
 function carried(b, D, L, lod, front) {
   if (L.scarf != null) scarf(b, D, front, L.scarf, lod); WEAR.extras(b, D, L, lod, front); WEAR.stage.extras(b, D, D.W, L, lod, front);
   if (L.pack != null) rucksack(b, D, lod, L.pack, mix(L.pack, PAL.ink, .45)); if (L.satchel != null) satchel(b, D, lod, L.satchel, PAL.steel);
-  if (L.handbag != null) shoulderBag(b, D, lod, L.handbag, L.umbrella ?? null); if (L.camera) camera(b, D, lod);
+  if (L.handbag != null) shoulderBag(b, D, lod, L.handbag, L.umbrella ?? null); if (L.camera) camera(b, D, lod); GEAR(b, D, L, lod);
 }
 
 /**
@@ -654,7 +656,7 @@ function jacket(b, D, L, lod, front) {
   if (hi) { b.paint(PAL.steel, { gloss: .5 }); patch(b, front, [[-.020, y + .082], [.020, y + .082], [.020, y + .118], [-.020, y + .118]], { off: .0175, th: .008, bevel: .003 }); }
   b.paint(PAL.ochre, { gloss: .45, k: 1.15 }); patch(b, front, [[.074, y + .418], [.092, y + .427], [.110, y + .418], [.108, y + .390], [.092, y + .372], [.076, y + .390]], { off: .011 * o, th: .013, bevel: .003 });
 }
-const WEAR = wear({ curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt });
+const WEAR = wear({ curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt, blockOf }), GEAR = gear({ strap });
 
 // ───────────────────────── skeleton and skinning ─────────────────────────
 // Six skirt bones hinge on the cloth at hip height, sixty degrees apart; the coat is blended between neighbours. Fingers, eyes and lids come last.
@@ -762,7 +764,7 @@ MAN.head = {
  *   hand { fat, bone, width, long, nails, size }, gloves (colour), limb = how thick arms and legs are, neck = how thick the neck is
  *   cut 'zip' = jacket() instead of the coat; hem, bulk, belly, box, cinch, quilt = tailored(); cloth, lining, scarf, pack, satchel, handbag, umbrella, camera, trousers, jeans, trainers + sole
  *   cut 'pull' = over the head (wear.js: collar 'crew' | 'roll' | 'vee' | 'hood', band, pouch); sleeves = their own colour; stripes [colour, height]; waist + skirt = another colour below; hoodUp; hatted = the hair lies as it does under a hat; hairLen for 'long' and 'braid'
- *   apron, bands (work vest), tools, card, stetho, buttons, guitar: see extras() in wear.js
+ *   apron, bands (work vest), tools, card, stetho, buttons, guitar: see extras() in wear.js; whole costumes, hatMore, masked, feet, wings, tail and the like: see guise() in costume.js
  * The man's coat: lapel, shirt, tie, neckwear 'tie' | 'open' | 'roll' | 'scarf', shoes. The woman's coat: roll, boots.
  */
 const manLook = (look) => ({
@@ -771,11 +773,11 @@ const manLook = (look) => ({
 });
 function buildMan(lod, look = {}) {
   distant = lod > 0;
-  const L = manLook(look), b = new Builder(), D = tailored(MAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), hi = !lod;
+  const L = WEAR.stage.dress(manLook(look)), b = new Builder(), D = tailored(MAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), hi = !lod;
   const { cloth } = L, front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, k = lerp(1, L.limb, .8), rib = L.band ?? L.sleeves ?? cloth;
 
   b.skin = W.head;
-  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); const from = b.P.n; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L, [from, b.P.n]); });
+  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { if (!WEAR.stage.full(L)) buildHead(b, H, lod, W, D); const from = b.P.n; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); headgear(b, H, lod, L, [from, b.P.n]); });
   WEAR.behind(b, D, H, W, lod, L);
 
   b.skin = W.coat;
@@ -788,7 +790,7 @@ function buildMan(lod, look = {}) {
     if (hi && !zip && L.neckwear !== 'roll' && L.neckwear !== 'scarf') { b.paint(L.shirt); sleeve(b, D, [[.480, .034, .040], [.518, .038, .044], [.5560, .0400, .0465], [.5580, .0375, .0440], [.541, .030, .034], [.542, .015, .019]], 14, { capStart: false, capEnd: false, colorAt: (i) => (i > 3 ? PAL.umber : null) }); }
     cuffs(b, D, lod, rib, k, L.band != null ? { out: .0006 } : {});
     b.skin = W.arm(s, true); hand(b, D, W, s, lod, L);
-    b.skin = W.shoe(s); if (L.stilts) return;
+    b.skin = W.shoe(s); if (L.stilts) return; if (L.feet) { WEAR.stage.feet(b, D, W, L, lod); return; }
     if (L.trainers != null) trainer(b, D, lod, .90, L.trainers, L.sole ?? PAL.bone);
     else shoe(b, D, lod,
       [[-.068, .012, .022, .046], [-.063, .025, .022, .070], [-.045, .0325, .022, .088], [-.010, .0335, .021, .098], [.025, .0355, .019, .092], [.060, .0405, .016, .072, -.001], [.095, .0440, .0140, .056, -.003], [.120, .0430, .0135, .049, -.004], [.142, .0380, .0135, .044, -.005], [.160, .0280, .0140, .038, -.006], [.171, .0145, .016, .030, -.006]],
@@ -865,23 +867,24 @@ function headscarf(b, D, H, W, lod, col, headK) {
 
 function buildWoman(lod, look = {}) {
   distant = lod > 0;
-  const L = womanLook(look), b = new Builder(), D = tailored(WOMAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, { cloth } = L, k = lerp(1, L.limb, .8);
+  const L = WEAR.stage.dress(womanLook(look)), b = new Builder(), D = tailored(WOMAN, L, lod), W = D.W = skins(D, D.bones), H = headFor(D, look), front = frontOf(D.coat), back = backOf(D.coat), zip = !!L.cut, { cloth } = L, k = lerp(1, L.limb, .8);
 
   b.skin = W.head;
-  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { buildHead(b, H, lod, W, D); const from = b.P.n; if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); } const to = b.P.n; b.skin = W.head; headgear(b, H, lod, L, [from, to]); });
+  b.at({ y: D.headY, z: D.headZ, s: D.headS * L.headK }, () => { if (!WEAR.stage.full(L)) buildHead(b, H, lod, W, D); const from = b.P.n; if (L.headscarf == null) { b.skin = W.hair; hairdo(b, H, lod, L.hairStyle, L.hair, L.hairAlt, !!L.hatted || !!L.hat && L.hat !== 'band'); } const to = b.P.n; b.skin = W.head; headgear(b, H, lod, L, [from, to]); });
   if (L.headscarf != null) headscarf(b, D, H, W, lod, L.headscarf, L.headK); WEAR.behind(b, D, H, W, lod, L);
 
   b.skin = W.coat;
   if (zip) jacket(b, D, L, lod, front); else wrapCoat(b, D, L, lod, front, back);
   carried(b, D, L, lod, front);
   // Trousers over trainers, or tucked into boots.
-  const long = L.trainers != null, slim = long ? null : (y) => lerp(1, .70, ss(.40, .20, y));
+  const long = L.trainers != null || L.feet != null, slim = long ? null : (y) => lerp(1, .70, ss(.40, .20, y));
   trousers(b, D, W, lod, L.trousers, { k: lerp(1, L.limb, long ? .7 : .4), slim });
   for (const s of [1, -1]) b.at({ sx: s }, () => {
     b.skin = W.arm(s, false);
     if (zip) cuffs(b, D, lod, L.band != null ? L.band : L.sleeves ?? cloth, k, L.band != null ? { out: .0006 } : {});
     else { b.paint(L.facing); sleeve(b, D, (lod ? [[.415, .030, .036], [.4155, .0505, .0570], [.4940, .0500, .0565], [.480, .034, .038], [.481, .015, .019]] : [[.415, .030, .036], [.4135, .0475, .0540], [.4160, .0505, .0570], [.4550, .0508, .0572], [.4925, .0500, .0565], [.4950, .0475, .0540], [.478, .036, .042], [.479, .015, .019]]).map(([t, x, z]) => [t, x * k, z * k]), lod ? 7 : 18, { capStart: false, capEnd: false, colorAt: (i) => (i > (lod ? 2 : 5) ? mix(PAL.umber, PAL.ink, .3) : null) }); }
     b.skin = W.arm(s, true); hand(b, D, W, s, lod, L);
+    if (L.feet) { b.skin = W.shoe(s); WEAR.stage.feet(b, D, W, L, lod); return; }
     if (long) { b.skin = W.shoe(s); trainer(b, D, lod, .79, L.trainers, L.sole ?? PAL.bone); return; }
     b.skin = W.shaft(s); b.paint(L.boots, { gloss: .18 });
     b.loft((lod ? [[.060, .030, .035, -.011], [.120, .0335, .040, -.008], [.196, .0385, .0445, -.007], [.180, .0320, .037, -.007]] : [[.050, .0290, .036, -.013], [.070, .0300, .039, -.012], [.092, .0318, .0405, -.010], [.120, .0335, .0405, -.0085], [.160, .0365, .0425, -.007], [.193, .0385, .0445, -.007], [.1970, .0372, .0430, -.007], [.196, .0345, .040, -.007], [.180, .0320, .037, -.007]]).map(([y, rx, rz, z]) => ring({ x: D.hipX, y, z, rx, rz, n: lod ? 8 : 18 })), { capEnd: false });

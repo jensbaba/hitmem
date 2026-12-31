@@ -12,6 +12,8 @@ The line-up decides which one it is. Everybody may ask for a side; `deal()` in r
 
 Numbers per line-up: `terms()`. Points: `points()`. After a round everybody is back in the line-up with half the money left and 5 for every point, to spend on clothes. In the line-up an arrow can be held, the arrow keys work, gloves and pistols are looked at in your own hands, and what was only tried on goes back when you start.
 
+**Whoever has the gun hunts.** In Find and Hunt a runner who comes up behind a hitman can take the gun off his hip (`steal`, numbers in `GUN`). From then on the two have changed sides: the thief hunts, the other one runs. The errands stay done, the billboards show who is hunted now, and people who look like him turn up. The new hitman has to wait 5 seconds and nobody can take it back for 12. In the hand the gun is safe, but then people step aside and everybody sees who you are. The hitman's own word counts (`grabbed`), so two hands never get the same gun; every message carries the sides and how often they changed (`w[5]` in the deal), so nobody misses it. When the last runner falls, everybody sees it in one shot (`finale`).
+
 A lookalike is never a copy (`alike.js`): body, face and cut stay, and one thing to see from across the street is different (legs, bag, shade of the top, hat colour) and one up close (shoes, hair a shade on, glasses, scarf). Four are made per runner and round, hats and faces vary them further, and it all follows from the look and the deal, so nothing extra is sent. Only the runner matches the picture exactly.
 
 ## In the street

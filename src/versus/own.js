@@ -1,9 +1,10 @@
 // SOMEBODY OF YOUR OWN. A person put together piece by piece: body, face, hair, clothes, bag. The design is a short word, one sign for every choice, so it fits in
 // a message and in the browser's memory, and everybody at the party builds the same person from it. A word that comes in is read sign by sign: whatever it says,
 // somebody proper comes out. The pieces are the ones the passers-by wear (game/looks.js), cut so that they fit over each other.
+import { GEAR } from '../gear.js';
 import { PAL } from '../style.js';
 import { mix } from '../kit.js';
-import { PEOPLE } from '../people.js';
+import { MAN, MAN_POSED, PEOPLE, WOMAN, WOMAN_POSED, headFor } from '../people.js';
 
 const at = (L, i) => L[((i % L.length) + L.length) % L.length];
 // ───────────────────────── colours, all from the city palette ─────────────────────────
@@ -49,7 +50,7 @@ const TOPS = {
 };
 const LEGS = { man: [['Jeans', (c) => ({ trousers: c, jeans: true })], ['Trousers', (c) => ({ trousers: c, jeans: false })]], woman: [['Trousers', (c) => ({ trousers: c })], ['Long skirt', (c, L) => (L.dress ? { trousers: c } : { hem: .452, waist: Math.max(.800, (L.hem || 0) + .004), skirt: c, trousers: mix(c, PAL.ink, .6), box: Math.min(L.box || 0, .016), cinch: 0, pockets: L.cut === 'zip' && L.pockets === 'cargo' ? 'none' : L.pockets })]] };
 const FEET = { man: [['Trainers', (c) => ({ trainers: c, sole: PAL.white })], ['Trainers, dark sole', (c) => ({ trainers: c, sole: PAL.ink })], ['Shoes', (c) => ({ shoes: c })]], woman: [['Trainers', (c) => ({ trainers: c, sole: PAL.white })], ['Trainers, dark sole', (c) => ({ trainers: c, sole: PAL.ink })], ['Boots', (c) => ({ boots: c })]] };
-const CARRY = [['Nothing', () => ({})], ['Backpack', (c) => ({ pack: c })], ['Messenger bag', (c) => ({ satchel: c })], ['Handbag', (c) => ({ handbag: c })], ['Bag and umbrella', (c) => ({ handbag: PAL.soot, umbrella: c })], ['Headphones', (c) => ({ phones: c })], ['Scarf', (c) => ({ scarf: c })], ['Camera', () => ({ camera: true })], ['Guitar case', (c) => ({ guitar: c })], ['Name card', (c) => ({ card: c })], ['Stethoscope', () => ({ stetho: true })], ['Apron', (c) => ({ apron: c })], ['Tool belt', () => ({ tools: true })], ['Backpack, headphones', (c) => ({ pack: c, phones: PAL.bone })], ['Backpack, camera', (c) => ({ pack: c, camera: true })]];
+const CARRY = [['Nothing', () => ({})], ['Backpack', (c) => ({ pack: c })], ['Messenger bag', (c) => ({ satchel: c })], ['Handbag', (c) => ({ handbag: c })], ['Bag and umbrella', (c) => ({ handbag: PAL.soot, umbrella: c })], ['Headphones', (c) => ({ phones: c })], ['Scarf', (c) => ({ scarf: c })], ['Camera', () => ({ camera: true })], ['Guitar case', (c) => ({ guitar: c })], ['Name card', (c) => ({ card: c })], ['Stethoscope', () => ({ stetho: true })], ['Apron', (c) => ({ apron: c })], ['Tool belt', () => ({ tools: true })], ['Backpack, headphones', (c) => ({ pack: c, phones: PAL.bone })], ['Backpack, camera', (c) => ({ pack: c, camera: true })], ...GEAR.map(([n, k]) => [n, (c) => ({ gear: k, gearCol: c })])];
 const GLOVE = [['None', null], ...CLOTH.filter(([n]) => /^(Black|Dark brown|Cream|Red|Navy|Grey)$/.test(n))];
 
 // ───────────────────────── the choices, in the order in which the word spells them ─────────────────────────
@@ -76,7 +77,7 @@ export const spell = (d) => 'x' + settle(d).map((v) => SIGN[v]).join('');
 export const read = (word) => settle([...word.slice(1)].map((c) => SIGN.indexOf(c)));
 /** Somebody at random, dressed with some sense: quiet trousers, a bag now and then. */
 export function anybody(R = Math.random, keep = null) {
-  const n = (k) => Math.floor(R() * k), quiet = [0, 1, 2, 7, 8, 9, 20, 21, 27, 28, 6], s = keep ? keep[0] : n(2), d = [s, n(4) ? n(3) : 3 + n(2), n(4), n(SKIN.length), n(16), n(5) ? n(2) : 2 + n(2), n(EYES.length), s ? (n(2) ? n(6) : 0) : n(6), n(5) ? 0 : 1 + n(6), n(HAIR[s ? 'woman' : 'man'].length), n(6) ? n(9) : n(16), 0, n(TOPS[s ? 'woman' : 'man'].length), n(30), n(30), s ? +(n(4) === 0) : +(n(3) === 0), at(quiet, n(99)), n(3), n(3) ? at([0, 4, 5, 9, 8], n(99)) : n(30), n(3) ? 0 : 1 + n(14), n(30), n(6) ? 0 : n(7)];
+  const n = (k) => Math.floor(R() * k), quiet = [0, 1, 2, 7, 8, 9, 20, 21, 27, 28, 6], s = keep ? keep[0] : n(2), d = [s, n(4) ? n(3) : 3 + n(2), n(4), n(SKIN.length), n(16), n(5) ? n(2) : 2 + n(2), n(EYES.length), s ? (n(2) ? n(6) : 0) : n(6), n(5) ? 0 : 1 + n(6), n(HAIR[s ? 'woman' : 'man'].length), n(6) ? n(9) : n(16), 0, n(TOPS[s ? 'woman' : 'man'].length), n(30), n(30), s ? +(n(4) === 0) : +(n(3) === 0), at(quiet, n(99)), n(3), n(3) ? at([0, 4, 5, 9, 8], n(99)) : n(30), n(3) ? 0 : 1 + n(CARRY.length - 1), n(30), n(6) ? 0 : n(7)];
   if (d[NO.age] === 3) d[NO.tone] = 9 + n(2); else if (d[NO.skin] > 8 && n(5)) d[NO.tone] = n(3); d[NO.tips] = n(4) ? d[NO.tone] : n(16); if (d[NO.topB] === d[NO.topA]) d[NO.topB] = (d[NO.topB] + 5) % 30; return settle(d);
 }
 
@@ -91,17 +92,44 @@ export function lookOf(d) {
   if (extra.scarf != null) { if (man && !L.cut) { L.neckwear = 'scarf'; L.scarf = extra.scarf; } else if (!man && !L.cut) L.roll = extra.scarf; else { L.scarf = extra.scarf; delete L.hoodUp; if (L.collar === 'hood') L.collar = L.cut === 'zip' ? 'stand' : 'crew'; } } else if (extra.phones != null && (L.hoodUp != null || L.headscarf != null || L.hat === 'turban')) { const { phones, ...rest } = extra; Object.assign(L, rest); } else Object.assign(L, extra);
   const { stubble = 0, ...hairy } = beard; if (beard.beard || beard.moustache) L.beardCol = tone; Object.assign(L, hairy); if (v('gloves') != null) L.gloves = v('gloves');
   const brow = tone === undefined ? null : get(d, 'tone') > 6 && get(d, 'tone') !== 9 && get(d, 'tone') !== 10 ? mix(tone, PAL.umber, get(d, 'tone') > 10 ? .75 : .42) : null, form = get(d, 'form');
-  L.face = { base: FORM[form], seed: 611 + form * 13, age: old, iris: v('eyes'), ...(stubble ? { stubble } : { stubble: man && !beard.beard ? .03 : 0 }), ...(brow != null ? { browCol: brow } : {}), ...(!man && v('beard') != null ? { lip: v('beard') } : {}) }; delete L.dress; return L;
+  L.face = { base: FORM[form], seed: 611 + form * 13, age: old, iris: v('eyes'), ...(stubble ? { stubble } : { stubble: man && !beard.beard ? .03 : 0 }), ...(brow != null ? { browCol: brow } : {}), ...(!man && v('beard') != null ? { lip: v('beard') } : {}) }; delete L.dress; if (L.gear) L.hairLen = .085; return L; // hair and what is on the back do not share a place
 }
-/** The kind of a word, with its place in PEOPLE, and next to it the same person as they are under a hat. Never in LOOKS: nobody is dealt it, and it is never the target. */
-const FLAT = { wild: 'crop', high: 'crop', topknot: 'crop', cloud: 'curls' }; // hair that would come through a hat
+/** The kind of a word, with its place in PEOPLE. Never in LOOKS: nobody is dealt it, and it is never the target. */
 export function kindFor(word) {
   const d = read(word), base = sex(d), kind = `${base}#${spell(d)}`; if (!PEOPLE[kind]) register(kind, base, lookOf(d), TALL[get(d, 'tall')][1]); return kind;
 }
-/** Puts somebody who is not in the wardrobe of game/looks.js into PEOPLE, and next to them the same person as they are under a hat. */
-export function register(kind, base, look, size = 1, jog = false) {
-  const P = PEOPLE[base], one = (look) => ({ bones: P.bones, clips: P.clips, stride: P.stride, build: (lod) => P.build(lod, look), cap: 24, size, look, jog, own: true });
-  PEOPLE[kind] = one(look); if (!look.hat && look.hoodUp == null && look.headscarf == null && !/bald|thin|rows|crop/.test(look.hairStyle ?? '')) { const flat = kind + '-hat'; PEOPLE[flat] = one({ ...look, hatted: true, hairStyle: FLAT[look.hairStyle] || look.hairStyle }); PEOPLE[kind].hatted = flat; }
+/** Puts somebody who is not in the wardrobe of game/looks.js into PEOPLE. */
+export function register(kind, base, look, size = 1, jog = false) { const P = PEOPLE[base]; PEOPLE[kind] = { bones: P.bones, clips: P.clips, stride: P.stride, build: (lod) => P.build(lod, look), cap: 24, size, look, jog, own: true }; }
+
+// ───────────────────────── hair under something ─────────────────────────
+// A hat is modelled once, round one head. seat() says how that head differs from this one, and press() lays the hair (and the bow of headphones) where the hat leaves room for it:
+// smooth under a crown, a groove under a band, and as loose as ever everywhere else. Whoever wears a hat is therefore somebody of their own, made when first seen (Crowd.want).
+const seats = new Map(), looks = (kind) => PEOPLE[kind]?.look || LOOKED.get(kind) || {}, LOOKED = new Map();
+/** The looks of game/looks.js, which are not kept in PEOPLE. */
+export const lookedLike = (kind, look) => LOOKED.set(kind, look);
+/** Where things for the head go on somebody: head units k and z0 (joint = the bone of the head), the hat's own scale and place. */
+export function seat(kind) {
+  let s = seats.get(kind); if (s) return s; const look = looks(kind), her = kind.startsWith('woman'), D = her ? WOMAN : MAN, H = headFor(D, look), k = D.headS * (look.headK ?? 1), z0 = D.headZ + .006, v = .165, f = H.form(HALF, v)[2] * k + z0, b = H.form(-HALF, v)[2] * k + z0, w = H.form(0, v)[0] * k, top = H.form(0, .2355)[1] * k - .030;
+  const big = (her ? .90 : 1) * (look.headK ?? 1), sx = Math.max(big, w / .0785), sz = (f - b) / .2050, sy = big; seats.set(kind, s = { H, k, z0, her, hat: { s: [sx, sy, sz], p: [0, top - .2320 * sy - (her ? .004 : 0), (f + b) / 2 - .0305 * sz] } }); return s;
+}
+const HALF = Math.PI / 2, LINE = .132, TOP = .249;
+/** Room for the hair at (x, y, z) of the hat's own head: gives the point back, moved if it has to be. */
+const ROOM = {
+  dome(p) { const x = p[0] / .1055, z = (p[2] - .028) / .1190, r = Math.hypot(x, z); if (p[1] < LINE) { const k = soft(r, 1 + (LINE - p[1]) * 11); p[0] *= k; p[2] = .028 + (p[2] - .028) * k; return; } const t = (p[1] - LINE) / (TOP - LINE), g = (r ** 2.7 + t ** 2.7) ** (1 / 2.7), k = soft(g, 1); p[0] *= k; p[2] = .028 + (p[2] - .028) * k; p[1] = LINE + (p[1] - LINE) * k; },
+  ring(p) { const x = p[0] / .1075, z = (p[2] - .025) / .1220, r = Math.hypot(x, z), k = soft(r, 1 + Math.max(0, .148 - p[1], p[1] - .206) * 9); p[0] *= k; p[2] = .025 + (p[2] - .025) * k; },
+  band(p) { const y = Math.max(0, p[1] - .115), x = p[0] / .1060, r = Math.hypot(x, y / .1350), k = soft(r, 1 + Math.max(0, Math.abs(p[2] - .018) - .011) * 9 + Math.max(0, .100 - p[1]) * 9); p[0] *= k; if (y) p[1] = .115 + y * k; },
+};
+/** How much shorter r has to be to stay under m. It gives way little by little, so that what lay outside still lies outside. */
+const soft = (r, m) => { const a = m * .90; return r <= a ? 1 : (a + (m - a) * (1 - Math.exp(-(r - a) / (m - a)))) / r; };
+function press(b, D, kind, how) {
+  const { hat: { s, p } } = seat(kind), J = D.bones.find((q) => q.name === 'head').pos, I = [3, 4], P = b.P.a, S = b.S.a, q = [0, 0, 0], room = ROOM[how];
+  for (let i = 0, n = b.P.n / 3; i < n; i++) { if (!I.includes(S[i * 4]) || P[i * 3 + 1] < J[1] + .02) continue; for (let c = 0; c < 3; c++) q[c] = (P[i * 3 + c] - J[c] - p[c]) / s[c]; room(q); for (let c = 0; c < 3; c++) P[i * 3 + c] = q[c] * s[c] + p[c] + J[c]; } return b;
+}
+/** The same person with something on the head. how: 'dome' (a hat that goes over the hair), 'ring' (a wreath, a crown), 'band' (from ear to ear). Close-cropped heads need nothing. */
+export function under(kind, how) {
+  const P = PEOPLE[kind], L = looks(kind), style = L.hairStyle ?? (kind.startsWith('woman') ? 'bob' : 'part'); if (!P || !ROOM[how] || L.phones == null && /^(bald|crop|thin)$/.test(style)) return kind; const name = `${kind}-${how}`; if (PEOPLE[name]) return name;
+  const base = kind.split(/[#~]/)[0], B = PEOPLE[base], D = base === 'woman' ? WOMAN_POSED : MAN_POSED, low = /^(bun|pony|topknot)$/.test(style) && (how === 'dome' || how === 'ring' && style !== 'topknot'), look = { ...L, ...(low ? { hatted: true } : {}) };
+  PEOPLE[name] = { ...P, build: (lod) => press(B.build(lod, look), D, kind, how), look, cap: 24, own: true, few: true }; return name;
 }
 /** The word of a kind made here, or null. */
-export const wordOf = (kind) => { const w = kind.slice(kind.indexOf('#') + 1).replace('-hat', ''); return isOwn(w) ? w : null; };
+export const wordOf = (kind) => { const w = kind.slice(kind.indexOf('#') + 1).replace(/-(dome|ring|band)$/, ''); return isOwn(w) ? w : null; };

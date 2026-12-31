@@ -7,7 +7,7 @@
 
 import { PEOPLE } from '../people.js';
 import { isRoad } from '../layout.js';
-import { FACES, HATS, KINDS, eyewear, fits } from './wear.js';
+import { FACES, HATS, KINDS, together } from './wear.js';
 import { lookalikes } from './alike.js';
 import { MOMENT, SNITCH } from './rules.js';
 
@@ -41,10 +41,10 @@ export class Folk {
 
   // ───────────── clothes ─────────────
   /** A few of them wear what the street seller has, so a hat gives nobody away. */
-  open(seed, t) { this.close(); for (const w of this.walkers) { const a = dice(w.no + 1, seed % 997), b = dice(w.no + 1, seed % 991 + 3); w.hat = a < .13 ? 1 + Math.floor(a / .13 * (HATS.length - 1)) : 0; w.face = b < .08 ? 1 + Math.floor(b / .08 * (FACES.length - 1)) : 0; if (!fits(w.person, w.hat)) w.hat = 0; } this.t = t; }
+  open(seed, t) { this.close(); for (const w of this.walkers) { const a = dice(w.no + 1, seed % 997), b = dice(w.no + 1, seed % 991 + 3); w.hat = a < .13 ? 1 + Math.floor(a / .13 * (HATS.length - 1)) : 0; w.face = b < .08 ? 1 + Math.floor(b / .08 * (FACES.length - 1)) : 0; [w.hat, w.face] = together(w.person, w.hat, w.face); } this.t = t; }
   /** Seller, lookouts, contacts: they have a number of their own, and they fall like anybody. */
   guests(L) { this.extra = L; L.forEach((w, i) => { w.no = 5000 + i; this.by.set(w.no, w); }); }
-  dress(w, person, hat, face) { if (!this.redressed.has(w)) this.redressed.set(w, w.person); w.worn = this.redressed.get(w); w.person = person; w.hat = fits(person, hat) ? hat : 0; w.face = eyewear(face) && PEOPLE[person]?.look?.glasses ? 0 : face; w.body = undefined; }
+  dress(w, person, hat, face) { if (!this.redressed.has(w)) this.redressed.set(w, w.person); w.worn = this.redressed.get(w); w.person = person; [w.hat, w.face] = together(person, hat, face); w.body = undefined; }
   /** n others who look almost like this from now on (alike.js): whoever holds a picture has to look twice. Only people who are not near (x, z).
    *  What each of them gets goes by their own number, so screens that disagree about who is near still agree about the rest. */
   doubles(person, hat, face, n, seed, t, x = 1e3, z = 1e3, mid = 0, span = 999) {

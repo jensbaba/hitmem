@@ -8,6 +8,7 @@ import { fresh } from './kit.js';
 import { slim } from './slim.js';
 import { Q, release } from './quality.js';
 import { Loose, Manner, newFrame } from './manner.js';
+import { drawnAs } from './versus/wear.js';
 
 const baked = new Map(); // characters sharing one `clips` object and one `bones` array share one baked texture
 const WALK_LIVE = Q.tiny ? 48 : 160, LIVE = WALK_LIVE + 24; // rows for live skeletons per texture; the first ones belong to the street and are dealt anew every frame, the rest to actors on a stage
@@ -77,7 +78,7 @@ export class Crowd {
       mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = shadow; mesh.customDepthMaterial = depth; scene.add(mesh);
       return { mesh, A: A.array, B: B.array, aA: A, aB: B, n: 0 };
     };
-    B.used = 0; const near = lod(close, true), lods = [near, near, near, near], K = this.kinds[name] = { clips, lods, all: [near], bake: B, rig: measured(person), // the clips are shared, the clothes are not
+    B.used = 0; const near = lod(close, true), lods = [near, near, near, near], K = this.kinds[name] = { name, clips, lods, all: [near], bake: B, rig: measured(person), // the clips are shared, the clothes are not
        gait: person.gait?.walk || 'walk', temper: !!person.temper, own, seen: this.t, radius: person.radius || (name.startsWith('reaper') ? 2.7 : 1.3) }; // how far any part may reach from the chest (a scythe is long)
     this.kin = null; if (B.calmer) { this.later.push(...B.calmer); B.calmer = null; }
     // The simpler models are made from the one before. Until their turn comes, the ones in between borrow from it.
@@ -85,8 +86,8 @@ export class Crowd {
     if (Q.body) K.rig ||= B.rig; else { this.later.push(() => { K.rig ||= rigOf(person, full); }, () => put(slim(full, .002, bones), true, 1)); }
     if (own) this.later.push(far); else far();
   }
-  /** What w is drawn as: with a hat on, somebody's hair may lie flatter (versus/own.js). */
-  as(w) { return this.kinds[w.hat && this.people?.[w.person]?.hatted || w.person] || this.kinds[w.worn]; }
+  /** What w is drawn as: under a hat somebody's hair lies differently (versus/own.js). Until that model is there, as they are. */
+  as(w) { return w.hat && this.people && this.kinds[drawnAs(w.person, w.hat)] || this.kinds[w.person] || this.kinds[w.worn]; }
   /** Somebody who was not there yet, or a design somebody has just thought up (versus/own.js): built when first seen, a moment apart. Designs nobody has worn for a while make room. */
   want(name) {
     const person = this.people?.[name]; if (!person || Math.abs(this.t - (this.lately ?? -9)) < .12 || this.never?.has(name)) return null; this.lately = this.t;
@@ -113,7 +114,7 @@ export class Crowd {
       if (w.over && w.over(t, o)) o.lean = 0;
       if (o.hide) { w.x = undefined; if (w.body) w.body.seen = -9; continue; }
       // Who has just changed clothes stays as before until the new ones are made.
-      const name = w.hat && this.people?.[w.person]?.hatted || w.person, K = this.kinds[name] || this.want(name) || this.kinds[w.worn], b = w.body || (w.body = this.born(o)); if (K) { K.seen = t; this.move(w, b, o, K, t, dt, c); } w.x = o.x; w.z = o.z; b.face = o.yaw;
+      const b = w.body || (w.body = this.born(o)), name = w.hat && this.people ? drawnAs(w.person, w.hat) : w.person, K = this.kinds[name] || (b.wait = name !== w.person && Math.hypot(o.x - c.x, o.z - c.z) < 34 && !this.never?.has(name)) && this.want(name) || this.kinds[w.person] || this.want(w.person) || this.kinds[w.worn]; if (K?.name === name) b.wait = false; if (K) { K.seen = t; this.move(w, b, o, K, t, dt, c); } w.x = o.x; w.z = o.z; b.face = o.yaw;
       const d = Math.hypot(o.x - c.x, o.z - c.z); b.row = -1; if (!K || !K.clips[o.clip]) continue;
       this.sp.radius = K.radius * o.s; this.sp.center.set(o.x, o.y + .9, o.z); if (d > 14 && !this.fr.intersectsSphere(this.sp)) continue;
       const L = K.lods[d < REACHES[0] ? 0 : d < REACHES[1] ? 1 : d < REACHES[2] ? 2 : 3], i = L.n; if (i >= L.mesh.instanceMatrix.count) continue; L.n++;

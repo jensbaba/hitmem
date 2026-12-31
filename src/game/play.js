@@ -33,7 +33,7 @@ import { Drive } from '../drive.js';
 import { lightOf, shine } from '../light.js';
 import { Lineup } from '../versus/lineup.js';
 import { Body } from '../versus/foe.js';
-import { FACES, GLOVES, GUNS, HATS, Wardrobe, fits, kindOf, mine, model, sizeOf } from '../versus/wear.js';
+import { FACES, GLOVES, GUNS, HATS, Wardrobe, kindOf, mine, model, strapModel, together, worn } from '../versus/wear.js';
 import { POSE, POSES } from '../versus/rules.js';
 import { icon, pad, set } from '../icons.js';
 import { Hand, Spring, buildVanExterior, pistol, startCaptivity, warmCaptivity, wrap } from './captive.js';
@@ -297,7 +297,7 @@ export class Play {
   /** What the player with this number wears: never the clothes of the one everybody is looking for. */
   dress(k) { const L = LOOK.filter((n) => PEOPLE[n] && n !== this.kind); return L.length ? L[Math.max(0, k) % L.length] : 'man'; }
   /** Friends wear what they chose for themselves, unless that is what the killer wears. */
-  clothe(f) { const a = f.g?.q?.a, k = a && kindOf(a[2]); if (k && k !== this.kind) { f.person = k; f.hat = fits(k, a[3]) ? a[3] : 0; f.face = a[4]; } else { f.person = this.dress(this.ids.indexOf(f.id)); f.hat = f.face = 0; } }
+  clothe(f) { const a = f.g?.q?.a, k = a && kindOf(a[2]); if (k && k !== this.kind) { f.person = k; [f.hat, f.face] = together(k, a[3], a[4]); } else { f.person = this.dress(this.ids.indexOf(f.id)); f.hat = f.face = 0; } }
   colour(id) { return COLOURS[Math.max(0, this.ids.indexOf(id)) % COLOURS.length]; }
   seed() { return 1 + Math.floor(Math.random() * 1e9); }
   count() { say(this.el.party, `${this.code.toUpperCase()}  ${Math.max(this.ids.length, this.friends.size + 1)}/4`); }
@@ -633,14 +633,14 @@ export class Play {
   photograph() { this.hasPicture = this.portrait(this.kind, 0, 0, this.el.pic, this.vague); }
   /** Somebody's picture on a canvas of 320 x 400, with what they wear on the head. False when it could not be taken. */
   portrait(kind, hat, face, canvas, vague = 0) {
-    const S = this.inner.bunker?.displays.photos.R.studio; if (!S) return false; const w = 320, h = 400, worn = []; try {
-      const rt = this.photo || (this.photo = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })); S.target(hat && fits(kind, hat) && PEOPLE[kind]?.hatted || kind, vague); S.update(0); S.aim(S.list[0], w / h, 0);
-      for (const [L, i, part] of [[HATS, hat, 'hat'], [FACES, face, 'face']]) { const it = L[i]; if (!it?.make || part === 'hat' && !fits(kind, i) || !S.actor.grip(['head'], _m)) continue; const q = sizeOf(kind), m = new THREE.Mesh((this.shapes ||= {})[part + it.key] ||= model(it), S.mat); m.matrixAutoUpdate = false; m.matrix.copy(_m).multiply(_n.compose(_a.set(0, part === 'hat' ? q.up : 0, 0), _q.identity(), _s.fromArray(q[part]))); m.frustumCulled = false; S.g.add(m); worn.push(m); }
-      renderInto(this.renderer, rt, S.g, S.cam); for (const m of worn) S.g.remove(m);
+    const S = this.inner.bunker?.displays.photos.R.studio; if (!S) return false; const w = 320, h = 400, on = []; try {
+      const rt = this.photo || (this.photo = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })); const o = worn(kind, hat, face); S.target(o.as, vague); S.update(0); S.aim(S.list[0], w / h, 0);
+      if (S.actor.grip(['head'], _m)) for (const [it, M, part, make] of [[HATS[o.hat], o.H, 'hat', model], [FACES[o.face], o.F, 'face', model], [FACES[o.face], o.S, 'strap', strapModel]]) { if (!M) continue; const m = new THREE.Mesh((this.shapes ||= {})[part + it.key] ||= make(it), S.mat); m.matrixAutoUpdate = false; m.matrix.multiplyMatrices(_m, M); m.frustumCulled = false; S.g.add(m); on.push(m); }
+      renderInto(this.renderer, rt, S.g, S.cam); for (const m of on) S.g.remove(m);
       const raw = this.raw || (this.raw = new Uint16Array(w * h * 4)), half = THREE.DataUtils.fromHalfFloat; this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, raw); const g = canvas.getContext('2d'), im = g.createImageData(w, h), D = im.data; let sum = 0;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4; for (let k = 0; k < 3; k++) { let v = Math.max(0, half(raw[i + k])) * 1.25; v = clamp((v * (2.51 * v + .03)) / (v * (2.43 * v + .59) + .14)); sum += v; D[o + k] = 255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055); } D[o + 3] = 255; }
       g.putImageData(im, 0, 0); return sum > 1;
-    } catch (e) { for (const m of worn) m.removeFromParent(); console.error('No picture this round.', e); return false; }
+    } catch (e) { for (const m of on) m.removeFromParent(); console.error('No picture this round.', e); return false; }
   }
 
   // ---- edges of the view, words, buttons ------------------------------------------------------------------------

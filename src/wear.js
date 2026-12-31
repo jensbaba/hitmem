@@ -12,7 +12,7 @@ import { costume } from './costume.js';
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 
 export function wear(K) {
-  const { curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt } = K, open = { capStart: false, capEnd: false };
+  const { curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt, blockOf } = K, open = { capStart: false, capEnd: false };
 
   // ───────────────────────── hats ─────────────────────────
   /** A brim all the way round: out(a) wide, falling by drop(a), growing from the edge line. */
@@ -80,6 +80,8 @@ export function wear(K) {
     },
     /** Short at the sides, even and high on top. */
     high(b, H, lod, col) { b.paint(col); hairShell(b, H.form, NAPE, (u, d) => .0024 + .030 * ss(.30, .62, u) - .010 * ss(.8, 1, u) + (lod ? 0 : .0016 * Math.cos(7 * d + 9 * u) * ss(.4, .7, u)), lod ? 10 : 30, lod ? [0, .35, .65, 1] : [0, .15, .28, .40, .52, .66, .82, 1]); },
+    /** Combed flat to the back, down to a point over the brow. */
+    slick(b, H, lod, col, alt) { const line = [[0, .176], [.16, .186], [.42, .204], [.62, .200], [.84, .166], [1, .143], [1.2, .124], [1.4, .120], [1.6, .116], [1.95, .092], [2.4, .040], [PI, .020]], n = lod ? 12 : 60; b.paint(col, { gloss: .3 }); hairShell(b, H.form, line, (u, d) => .0040 + .0035 * ss(1.7, 2.6, d) + .0075 * ss(0, .5, u) + (lod ? 0 : .0016 * Math.cos(20 * d) * ss(.04, .22, u) * ss(1, .75, u)), n, lod ? [0, .4, .8, 1] : [0, .08, .2, .36, .54, .72, .88, 1]); },
     /** Swept back and up in every direction the evening had. */
     wild(b, H, lod, col, alt) {
       b.paint(col); hairShell(b, H.form, SWEPT, (u, d) => .0060 + .016 * ss(0, .45, u) + (lod ? .006 : .0022 * Math.cos(9 * d) * ss(.05, .3, u)), lod ? 11 : 30, lod ? [0, .3, .7, 1] : [0, .1, .22, .4, .6, .8, 1]);
@@ -116,12 +118,12 @@ export function wear(K) {
       L.forEach(([p, k], i) => { if (hatted ? i < 2 : !lod || i < 2) { b.paint(tones[i % 3], { gloss: .06 }); lock(b, (hatted ? p.slice(2) : p).map(([x, y, z]) => [x * w, y, z]), k, .0095, lod ? 4 : 8); } });
     },
     /** Combed back, for a braid that begins at the nape. */
-    braid(b, H, lod, col, alt) { b.paint(col); hairShell(b, H.form, SWEPT, (u) => .0042 + .0045 * ss(0, .5, u), lod ? 10 : 30, lod ? [0, .4, .8, 1] : [0, .14, .34, .58, .84, 1]); if (!lod) { b.paint(mix(col, alt, .30), { gloss: .05 }); for (const s of [1, -1]) lock(b, [[s * .008, .246, .012], [s * .046, .226, -.010], [s * .070, .170, -.050], [s * .046, .110, -.094], [s * .010, .078, -.108]], .040, .008, 6); } },
+    braid(b, H, lod, col, alt, hatted) { b.paint(col); hairShell(b, H.form, SWEPT, (u) => .0042 + .0045 * ss(0, .5, u), lod ? 10 : 30, lod ? [0, .4, .8, 1] : [0, .14, .34, .58, .84, 1]); if (!lod && !hatted) { b.paint(mix(col, alt, .30), { gloss: .05 }); for (const s of [1, -1]) lock(b, [[s * .008, .246, .012], [s * .046, .226, -.010], [s * .070, .170, -.050], [s * .046, .110, -.094], [s * .010, .078, -.108]], .040, .008, 6); } },
   };
 
   /** Hair that reaches the coat, and hoods over the head. Weighted from the head through the neck to the chest, so it stays on the back while the face turns. */
   function behind(b, D, H, W, lod, L) {
-    const T = D.top, rest = (y) => D.coat(-HALF, Math.min(y, T - .040))[2], s = D.headS * L.headK, skull = (v) => D.headZ + H.form(-HALF, Math.max(.04, v))[2] * s, zOf = (y) => { const a = skull((y - D.headY) / s) - .010, c = y > T + .06 ? 0 : (y > T - .04 ? D.collar.cz - D.collar.rz - .040 : rest(y) - .012), k = ss(T + .10, T + .015, y); return lerp(a, Math.min(a * .9 + c * .1, c), k); };
+    const T = D.top, rest = (y) => D.coat(-HALF, Math.min(y, T - .040))[2] - (L.cape ? .040 : 0), s = D.headS * L.headK, skull = (v) => D.headZ + H.form(-HALF, Math.max(.04, v))[2] * s, zOf = (y) => { const a = skull((y - D.headY) / s) - .010, c = y > T + .06 ? 0 : (y > T - .04 ? D.collar.cz - D.collar.rz - (L.cape ? .078 : .040) : rest(y) - .012), k = ss(T + .10, T + .015, y); return lerp(a, Math.min(a * .9 + c * .1, c), k); };
     const lie = (y) => W.neck(0, y), at = (x, y) => W.neck(x, y);
     if (L.hairStyle === 'long' && L.headscarf == null) {
       b.skin = at; const y0 = D.headY + .125 * s, y1 = T - (L.hairLen ?? .235), w0 = H.form(0, .118)[0] * s, m = lod ? 5 : 13, tone = [L.hair, mix(L.hair, L.hairAlt, .20)];
@@ -152,7 +154,7 @@ export function wear(K) {
       b.paint(rib); for (const s of [1, -1]) b.at({ sx: s }, () => patch(b, front, densify([[-.006, T - .158], [.004, T - .162], [.058 * q, T - .056], [.066 * q, T - .012], [.050 * q, T - .010], [.044 * q, T - .052]], hi ? .03 : 9), { off: .0075, th: .010, bevel: .002 }));
       turn([[-.030, .079], [-.006, .0765], [.004, .0725], [-.004, .067], [-.030, .066]], .30);
     } else if (kind === 'roll') { b.paint(rib); turn([[-.028, .078], [-.004, .0735], [.012, .0670], [.018, .0695], [.040, .0690], [.046, .0650], [.040, .0580], [.010, .0560]], .16); }
-    else if (kind === 'hood') { b.paint(L.under ?? L.cloth); turn([[-.030, .068], [.006, .066], [.012, .0625], [.004, .058]], .22); if (L.hoodUp == null) { b.paint(L.hoodCol ?? L.cloth); hood(b, D, lod); } if (hi) { b.paint(L.cord ?? PAL.bone); for (const s of [1, -1]) { const p = (u, v, o) => add(front(u, v), [0, 0, 1], o); b.tube([p(s * .030, T - .050, .012), p(s * .034, T - .085, .010), p(s * .037, T - .150, .009), p(s * .036, T - .176, .010)], .0030, 5); } } }
+    else if (kind === 'hood') { b.paint(L.under ?? L.cloth); turn([[-.030, .068], [.006, .066], [.012, .0625], [.004, .058]], .22); if (L.hoodUp == null) { b.paint(L.hoodCol ?? L.cloth); hood(b, D, lod); } if (hi && L.cord !== false) { b.paint(L.cord ?? PAL.bone); for (const s of [1, -1]) { const p = (u, v, o) => add(front(u, v), [0, 0, 1], o); b.tube([p(s * .030, T - .050, .012), p(s * .034, T - .085, .010), p(s * .037, T - .150, .009), p(s * .036, T - .176, .010)], .0030, 5); } } }
     else if (kind) { b.paint(rib); turn([[-.034, .080], [-.012, .0775], [.004, .0715], [.007, .0675], [.001, .0625], [-.020, .0600]]); }
     if (L.pouch) { b.paint(mix(L.cloth, PAL.ink, .10)); patch(b, front, densify([[-.112 * q, y + .055], [.112 * q, y + .055], [.112 * q, y + .110], [.074 * q, y + .190], [-.074 * q, y + .190], [-.112 * q, y + .110]], hi ? .035 : 9), { off: .0095, th: .013, bevel: .0025, inner: hi ? [.6] : [], puff: .003 }); }
   }
@@ -161,9 +163,9 @@ export function wear(K) {
   function extras(b, D, L, lod, front) {
     const hi = !lod, { q, h } = onChest(D), T = D.top, y = D.hipY, fine = lod ? 9 : .045;
     if (L.waist != null) { b.paint(L.waistCol ?? mix(L.cloth, PAL.ink, .14)); girth(b, D, L.waist - .004, L.waist + (L.waistBand ?? .018), .0062, lod); } // where the upper piece ends over the skirt
-    if (L.bands != null) { // reflecting bands of a work vest
+    if (L.bands != null) { // reflecting bands of a work vest; without the shoulder straps under a tank
       b.paint(L.bands, { gloss: .5 }); girth(b, D, y + .110, y + .145, .0078, lod); if (hi) girth(b, D, y + .195, y + .225, .0078, lod);
-      for (const s of [1, -1]) strap(b, D.coat, [[.096, 1.130, false], [.100, 1.300, false], [.108, 1.440, false], [.116, 1.500, true], [.114, 1.440, true], [.108, 1.300, true], [.104, 1.130, true]].map(([x, v, f]) => [s * x * q, h(v), f]), .014 * q, .0078, lod);
+      if (!L.tank) for (const s of [1, -1]) strap(b, D.coat, [[.096, 1.130, false], [.100, 1.300, false], [.108, 1.440, false], [.116, 1.500, true], [.114, 1.440, true], [.108, 1.300, true], [.104, 1.130, true]].map(([x, v, f]) => [s * x * q, h(v), f]), .014 * q, .0078, lod);
     }
     if (L.tools) { // belt with pouches at both hips
       b.paint(PAL.umber, { gloss: .15 }); girth(b, D, y + .040, y + .085, .013, lod); if (hi) { b.paint(PAL.steel, { gloss: .5 }); patch(b, front, [[-.020, y + .046], [.020, y + .046], [.020, y + .080], [-.020, y + .080]], { off: .019, th: .008, bevel: .003 }); }
@@ -182,14 +184,14 @@ export function wear(K) {
     if (L.buttons && hi) { b.paint(L.buttons, { gloss: .2 }); for (let i = 0; i < (L.apron != null ? 2 : 4); i++) for (const s of [1, -1]) { const u = s * .040 * q, v = h(1.455) - i * (L.apron != null ? .046 : .072); patch(b, front, Array.from({ length: 7 }, (_, k) => [u + Math.cos(k / 7 * TAU) * .0095, v + Math.sin(k / 7 * TAU) * .0095]), { off: .0105, th: .008, bevel: .002 }); } }
     if (L.guitar != null) { // soft case on the back, the neck past the right ear
       const on = D.calm || D.coat, z = on(-HALF, h(1.30))[2] - .062, n = lod ? 10 : 22, B = [[-.02, .070, .030], [0, .125, .046], [.09, .165, .052], [.20, .155, .052], [.27, .118, .052], [.33, .122, .052], [.42, .112, .050], [.49, .060, .044], [.52, .038, .036], [.80, .036, .034], [.86, .046, .032], [.96, .040, .028], [.975, .024, .018]];
-      b.paint(L.guitar, { gloss: .08 }); b.at({ x: .055 * q, y: y - .055, z, rz: .17, rx: .03 }, () => { b.loft((lod ? B.filter((_, i) => i % 2 === 0) : B).map(([v, rx, rz]) => ring({ y: v, rx, rz, n, pow: 2.8 }))); if (hi) { b.paint(mix(L.guitar, PAL.steel, .20)); b.loft([[.03, .085, .020], [.05, .100, .026], [.22, .092, .026], [.24, .078, .020]].map(([v, rx, rz]) => ring({ y: v, z: -.034, rx, rz, n, pow: 3.4 }))); } });
+      b.paint(L.guitar, { gloss: .08 }); b.at({ x: .085 * q, y: y - .055, z, rz: .34, rx: -.10 }, () => { b.loft((lod ? B.filter((_, i) => i % 2 === 0) : B).map(([v, rx, rz]) => ring({ y: v, rx, rz, n, pow: 2.8 }))); if (hi) { b.paint(mix(L.guitar, PAL.steel, .20)); b.loft([[.03, .085, .020], [.05, .100, .026], [.22, .092, .026], [.24, .078, .020]].map(([v, rx, rz]) => ring({ y: v, z: -.034, rx, rz, n, pow: 3.4 }))); } });
       b.paint(PAL.ink); for (const s of [1, -1]) {
         strap(b, on, [[.080, 1.350, false], [.104, 1.470, false], [.116, 1.500, true], [.120, 1.450, true], [.128, 1.330, true], [.152, 1.200, true], [.146, 1.160, false]].map(([x, v, f]) => [s * x * q, h(v), f]), .017 * q, .0115, lod);
         // The case stands off the waist: from where the strap comes round, a last length of it runs across to the case.
-        const p = on(angleOn(on, s * .146 * q, h(1.160), false), h(1.160)), v = h(1.085) - (y - .055), end = [.055 * q - .17 * v + s * .060, y - .055 + v, z + .03 * v]; b.tube([p, p.map((a, i) => (a + end[i]) / 2), end], .010 * q, lod ? 4 : 6, { capStart: false });
+        const p = on(angleOn(on, s * .146 * q, h(1.160), false), h(1.160)), v = h(1.085) - (y - .055), end = [.085 * q - .34 * v + s * .060, y - .055 + v, z - .10 * v]; b.tube([p, p.map((a, i) => (a + end[i]) / 2), end], .010 * q, lod ? 4 : 6, { capStart: false });
       }
     }
   }
-  const stage = costume({ curve, lerp, ss, add, unit, worn, patch, densify, strap, CROWN, frontOf, backOf, armAt, brim }); Object.assign(hats, stage.hats);
+  const stage = costume({ curve, lerp, ss, bell, add, unit, worn, lock, patch, densify, strap, girth, neckRings, aside, peak, CROWN, frontOf, backOf, armAt, blockOf, brim }); Object.assign(hats, stage.hats);
   return { hats, hair, behind, sweater, extras, stage };
 }
