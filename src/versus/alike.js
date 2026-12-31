@@ -26,21 +26,24 @@ const one = (R, L) => L[Math.floor(R() * L.length)];
 const other = (R, L, cur) => one(R, L.filter((c) => apart(c, cur) > 45));
 
 // Each changes L in one way and says so, or says that there is nothing of that kind to change.
+/** What leaves no room for a bag. */
+const LADEN = ['guitar', 'cape', 'drum', 'shield', 'blade', 'quiver', 'tank', 'fin', 'spines', 'tail', 'wings', 'bun', 'peel', 'panel', 'cuirass', 'lames', 'corselet', 'fur', 'sepals', 'leaves', 'tummy', 'wraps'];
 /** Seen across the street. */
 const BIG = {
   legs(L, her, R) { const key = L.skirt != null ? 'skirt' : 'trousers'; if (L.skirt != null && L.skirt === L.cloth) return false; L[key] = other(R, LEGS, L[key] ?? PAL.soot); return true; },
   bag(L, her, R) {
     const key = ['pack', 'satchel', 'handbag'].find((k) => L[k] != null);
     if (key) { if (R() < .35) { delete L[key]; if (key === 'handbag') delete L.umbrella; } else L[key] = other(R, THINGS, L[key]); return true; }
-    if (L.guitar != null) return false; L[one(R, ['pack', 'satchel', 'handbag'])] = one(R, THINGS); return true;
+    if (LADEN.some((k) => L[k] != null)) return false; L[one(R, ['pack', 'satchel', 'handbag'])] = one(R, THINGS); return true;
   },
   shade(L, her, R) {
     const cloth = L.cloth ?? (her ? PAL.camel : mix(PAL.navy, PAL.slate, .16));
     for (const k of ['sleeves', 'hoodCol', 'hoodUp', 'collarCol', 'skirt']) if (L[k] === cloth) L[k] = shaded(cloth);
     for (const k of ['trim', 'lapel', 'facing']) if (L[k] != null) L[k] = shaded(L[k]);
+    if (L.hat && L.hoodUp != null || L.masked || L.tail || L.feet) { for (const k of ['hatCol', 'hatTrim', 'band', 'gloves', 'trousers']) if (L[k] === cloth) L[k] = shaded(cloth); for (const k of ['feet', 'tail']) if (L[k]?.col === cloth) L[k] = { ...L[k], col: shaded(cloth) }; } // a suit is one piece from top to toe
     L.cloth = shaded(cloth); return true;
   },
-  hat(L, her, R) { const key = L.headscarf != null ? 'headscarf' : L.hat ? 'hatCol' : null; if (!key) return false; L[key] = other(R, THINGS, L[key] ?? PAL.ink); if (L.hat) L.hatTrim = mix(L[key], PAL.ink, .25); return true; },
+  hat(L, her, R) { const key = L.headscarf != null ? 'headscarf' : L.hat ? 'hatCol' : null; if (!key || L.masked || L.hat && L.hoodUp != null) return false; L[key] = other(R, THINGS, L[key] ?? PAL.ink); if (L.hat) L.hatTrim = mix(L[key], PAL.ink, .25); return true; },
 };
 /** Seen by whoever looks twice. */
 const SMALL = {
@@ -51,7 +54,7 @@ const SMALL = {
     const i = row.reduce((best, c, j) => (apart(c, cur) < apart(row[best], cur) ? j : best), 0), next = row[i === 0 ? 1 : i === row.length - 1 || R() < .5 ? i - 1 : i + 1];
     L.hair = next; L.hairAlt = mix(next, PAL.umber, .30); if (L.beardCol != null) L.beardCol = next; if (L.face?.browCol != null) L.face = { ...L.face, browCol: mix(next, PAL.umber, .35) }; return true;
   },
-  glasses(L, her, R) { if (L.glasses) delete L.glasses; else { L.glasses = R() < .35 ? 'dark' : 'clear'; L.frames = one(R, [PAL.ink, PAL.umber, PAL.oxblood]); } return true; },
+  glasses(L, her, R) { if (L.masked) return false; if (L.glasses) delete L.glasses; else { L.glasses = R() < .35 ? 'dark' : 'clear'; L.frames = one(R, [PAL.ink, PAL.umber, PAL.oxblood]); } return true; },
   neck(L, her, R) { const key = ['scarf', 'phones', 'roll', 'tie'].find((k) => L[k] != null); if (!key) return false; if (key === 'phones' && R() < .5) delete L.phones; else L[key] = other(R, THINGS, L[key]); return true; },
 };
 
