@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { groundY } from '../layout.js';
 import { lost } from '../game/pause.js';
 import { HIT, RUN } from './rules.js';
-import { KINDS, RACKS, codeOf, fits, kindOf, mine, own as ownHat } from './wear.js';
+import { KINDS, RACKS, codeOf, fits, kindOf, mine, own as ownHat, together } from './wear.js';
 import { PAGES, anybody, get, isOwn, kindFor, read, row, set, shows, spell } from './own.js';
 import { make, mark, say } from './board.js';
 import { icon } from '../icons.js';
@@ -76,8 +76,8 @@ export class Lineup {
   /** Gloves and pistol are looked at in your own hands. */
   get hands() { return this.close1 > .5 && !this.whole && this.page === 'Extras' && /glove|gun/.test(this.part); }
   /** What you have on now: a thing on trial counts for the eye only. */
-  get worn() { const T = this.try; return [T.look, fits(kindOf(T.look), T.hat) ? T.hat : 0, T.face, T.glove, T.gun]; }
-  get kept() { const C = mine(); return [codeOf(C.look), fits(C.look, C.hat) ? C.hat : 0, C.face, C.glove, C.gun]; }
+  get worn() { const T = this.try; return [T.look, ...together(kindOf(T.look), T.hat, T.face), T.glove, T.gun]; }
+  get kept() { const C = mine(); return [codeOf(C.look), ...together(C.look, C.hat, C.face), C.glove, C.gun]; }
   turn(d) { const { list, i, still } = this.choices(this.part), n = list.length; if (still) { this.near = clock(); this.play.sound.thing('no'); return; } this.pick(this.part, i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n); }
   /** This one. What is not yours yet is only tried on. */
   pick(key, i) {

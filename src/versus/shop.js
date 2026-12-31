@@ -3,7 +3,7 @@
 // On the left what helps for one round, below it three things to wear: those are yours for good, and you put them on at once.
 import { rng } from '../kit.js';
 import { GEAR, HIT, RING } from './rules.js';
-import { RACKS, fits, mine } from './wear.js';
+import { RACKS, fits, mine, together } from './wear.js';
 import { make, mark, say } from './board.js';
 import { icon } from '../icons.js';
 
@@ -17,7 +17,7 @@ export class Shop {
   /** What lies there: the same for everybody who asks at this table in this round. */
   stock(spot) {
     const g = this.g, C = mine(), q = rng((g.R[0] ^ (spot.id * 977 + 5)) >>> 0), L = GEAR.filter((x) => (!x.side || x.side === g.side) && !(g.T.mode === RING && x.key === 'photo')).map((x) => ({ gear: x, name: x.name, about: x.about, price: x.price })); const all = [];
-    for (const rack of ['hat', 'face', 'glove', 'gun']) RACKS[rack].forEach((it, i) => { if (it.price && !(rack === 'hat' && !fits(g.me.person, i))) all.push({ rack, i, name: it.name, about: 'Yours to keep', price: it.price }); });
+    for (const rack of ['hat', 'face', 'glove', 'gun']) RACKS[rack].forEach((it, i) => { if (it.price && !(rack === 'hat' && !fits(g.me.person, i)) && !(rack === 'face' && !together(g.me.person, 0, i)[1])) all.push({ rack, i, name: it.name, about: 'Yours to keep', price: it.price }); });
     for (let n = 0; n < 3 && all.length; n++) { const k = all.splice(Math.floor(q() * all.length), 1)[0]; k.have = C.owns(k.rack, k.i); L.push(k); } return L;
   }
   show(spot) {

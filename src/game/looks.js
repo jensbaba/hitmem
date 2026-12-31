@@ -4,6 +4,7 @@
 import { PAL } from '../style.js';
 import { mix } from '../kit.js';
 import { PEOPLE } from '../people.js';
+import { lookedLike } from '../versus/own.js';
 
 const CAP = 48, CAP_BASE = 64; // most of one look on screen at once; two instanced meshes (near, far) per look
 
@@ -405,14 +406,12 @@ export const LOOKS = {
     cut: 'pull', straight: true, cloth: leafGreen, lining: PAL.bottle, band: mix(leafGreen, PAL.ink, .18), hem: .640, collar: 'hood', hoodUp: mix(PAL.umber, PAL.ochre, .12), cord: false, sepals: [mix(leafGreen, PAL.cab, .22), leafGreen], hat: 'sunflower', hatCol: PAL.cab, hatTrim: PAL.ochre, hatMore: leafGreen, gloves: leafGreen, trousers: mix(leafGreen, PAL.ink, .15), boots: PAL.umber, skin: tan, hair: black, face: { base: 'soft', seed: 846, age: .25 } } },
 };
 
-const UNDER = { wild: 'crop', high: 'crop', topknot: 'crop', cloud: 'curls' }; // hair that would come through a hat
 /** Adds every look to PEOPLE as a kind of its own. Safe to call again. size is there for whoever deals out heights (out.s = PEOPLE[kind].size, give or take two hundredths). */
 export function registerLooks(people = PEOPLE) {
   for (const [kind, { look, rare, few, size = 1, cane, jog }] of Object.entries(LOOKS)) {
-    const base = people[kind.split('#')[0]]; if (!base) continue;
+    const base = people[kind.split('#')[0]]; if (!base) continue; lookedLike(kind, look);
     if (!kind.includes('#')) { base.cap ??= CAP_BASE; base.size ??= size; continue; }
     people[kind] ??= { bones: base.bones, clips: base.clips, stride: base.stride, build: (lod) => base.build(lod, look), cap: CAP, rare: !!rare, few: !!few, size, cane: !!cane, jog: !!jog };
-    if (UNDER[look.hairStyle] && !look.hat && look.hoodUp == null && look.headscarf == null) { const flat = kind + '-hat', worn = { ...look, hatted: true, hairStyle: UNDER[look.hairStyle] }; people[flat] ??= { ...people[kind], few: true, look: worn, build: (lod) => base.build(lod, worn) }; people[kind].hatted = flat; } // the same person as they are under a hat from the shop
   }
   return people;
 }

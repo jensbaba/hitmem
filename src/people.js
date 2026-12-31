@@ -9,6 +9,7 @@ import { moves } from './moves.js';
 import { stageMoves } from './stage.js';
 import { clashMoves } from './clash.js';
 import { wear } from './wear.js';
+import { gear } from './gear.js';
 
 // ───────────────────────── small maths ─────────────────────────
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
@@ -267,10 +268,11 @@ function hairdo(b, H, lod, style, col, alt, hatted) {
   if (style === 'cloud') { hairShell(b, H.form, LOOSE, (u, d) => .015 + .034 * ss(0, .32, u) - .010 * ss(.7, .2, d) + (lod ? 0 : .0048 * Math.cos(6 * d + 11 * u) * Math.cos(15 * u)), n, lod ? [0, .2, .55, .85, 1] : [0, .08, .18, .30, .42, .54, .66, .78, .9, 1]); if (!lod) for (let i = 0; i < 170; i++) { const v = 1 - (i + .5) / 170 * 1.72, a = i * 2.39996, d = aside(a), lo = curve(LOOSE)(d)[0], u = (.125 + v * .1105 - lo) / (.2355 - lo); if (u < .03) continue; const q = H.form(a, lerp(lo, .2355, u)), t = .015 + .034 * ss(0, .32, u) - .010 * ss(.7, .2, d) - .0135, r = Math.sqrt(1 - v * v), o = v > .9 ? add([Math.cos(a) * r * .075, .2355, Math.sin(a) * r * .09], [Math.cos(a) * r, v, Math.sin(a) * r], t) : add(q, unit([q[0], q[1] - .125, q[2] + .01]), t); b.paint(i % 3 ? col : mix(col, alt, .45), { gloss: .06 }); b.ball({ r: .0195 + .0015 * Math.sin(i * 1.7), x: o[0], y: o[1], z: o[2], seg: 7, rows: 5 }); } return; }
   if (style === 'bun' || style === 'pony' || style === 'topknot') {
     hairShell(b, H.form, SWEPT, (u) => .0040 + .0045 * ss(0, .5, u), n, soft);
-    if (style !== 'pony') { const high = style === 'topknot' && !hatted; b.paint(mix(col, alt, .25), { gloss: .05 }).at({ y: hatted ? .118 : high ? .254 : .196, z: hatted ? -.124 : high ? -.062 : -.121, rx: high ? 1.1 : .35 }, () => { b.ball({ r: high ? .033 : .036, sz: .82, seg: lod ? 6 : 22, rows: lod ? 4 : 13 }); }); return; }
+    const back = hatted ? H.form(-HALF, .118)[2] : -.098; // under a hat it starts lower, where the head is less deep
+    if (style !== 'pony') { const high = style === 'topknot' && !hatted; b.paint(mix(col, alt, .25), { gloss: .05 }).at({ y: hatted ? .118 : high ? .254 : .196, z: hatted ? back - .026 : high ? -.062 : -.121, rx: high ? 1.1 : .35 }, () => { b.ball({ r: high ? .033 : .036, sz: .82, seg: lod ? 6 : 22, rows: lod ? 4 : 13 }); }); return; }
     const y = hatted ? .118 : .178; b.paint(mix(col, alt, .22), { gloss: .06 });
-    lock(b, [[0, y, -.100], [.002, y + .006, -.140], [.006, y - .055, -.163], [.006, .055, -.156], [.001, -.010, -.140]], .056, .024, lod ? 4 : 9);
-    if (!lod) { b.paint(PAL.ink); b.at({ y: y + .003, z: -.118, rx: HALF - .1 }, () => b.lathe([[.012, -.006], [.0175, -.004], [.0175, .004], [.012, .006]], 10)); } return;
+    lock(b, hatted ? [[0, y, back + .004], [.002, y - .004, back - .030], [.005, .082, back - .050], [.005, .035, back - .056], [.001, -.018, back - .050]] : [[0, y, -.100], [.002, y + .006, -.140], [.006, y - .055, -.163], [.006, .055, -.156], [.001, -.010, -.140]], .056, .024, lod ? 4 : 9);
+    if (!lod) { b.paint(PAL.ink); b.at({ y: y + .003, z: back - .020, rx: HALF - .1, s: hatted ? 1.35 : 1 }, () => b.lathe([[.012, -.006], [.0175, -.004], [.0175, .004], [.012, .006]], 10)); } return;
   }
   hairShell(b, H.form, NAPE, (u) => .0024 + .0032 * ss(.02, .6, u), n, soft);
 }
@@ -618,7 +620,7 @@ function camera(b, D, lod) {
 function carried(b, D, L, lod, front) {
   if (L.scarf != null) scarf(b, D, front, L.scarf, lod); WEAR.extras(b, D, L, lod, front); WEAR.stage.extras(b, D, D.W, L, lod, front);
   if (L.pack != null) rucksack(b, D, lod, L.pack, mix(L.pack, PAL.ink, .45)); if (L.satchel != null) satchel(b, D, lod, L.satchel, PAL.steel);
-  if (L.handbag != null) shoulderBag(b, D, lod, L.handbag, L.umbrella ?? null); if (L.camera) camera(b, D, lod);
+  if (L.handbag != null) shoulderBag(b, D, lod, L.handbag, L.umbrella ?? null); if (L.camera) camera(b, D, lod); GEAR(b, D, L, lod);
 }
 
 /**
@@ -654,7 +656,7 @@ function jacket(b, D, L, lod, front) {
   if (hi) { b.paint(PAL.steel, { gloss: .5 }); patch(b, front, [[-.020, y + .082], [.020, y + .082], [.020, y + .118], [-.020, y + .118]], { off: .0175, th: .008, bevel: .003 }); }
   b.paint(PAL.ochre, { gloss: .45, k: 1.15 }); patch(b, front, [[.074, y + .418], [.092, y + .427], [.110, y + .418], [.108, y + .390], [.092, y + .372], [.076, y + .390]], { off: .011 * o, th: .013, bevel: .003 });
 }
-const WEAR = wear({ curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt, blockOf });
+const WEAR = wear({ curve, lerp, ss, bell, add, unit, angleOn, worn, lock, patch, densify, strip, strap, girth, neckRings, coatBody, hairShell, peak, aside, hood, CROWN, NAPE, SWEPT, LOOSE, frontOf, backOf, armAt, blockOf }), GEAR = gear({ strap });
 
 // ───────────────────────── skeleton and skinning ─────────────────────────
 // Six skirt bones hinge on the cloth at hip height, sixty degrees apart; the coat is blended between neighbours. Fingers, eyes and lids come last.

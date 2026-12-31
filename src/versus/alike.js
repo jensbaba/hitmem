@@ -34,7 +34,7 @@ const BIG = {
   bag(L, her, R) {
     const key = ['pack', 'satchel', 'handbag'].find((k) => L[k] != null);
     if (key) { if (R() < .35) { delete L[key]; if (key === 'handbag') delete L.umbrella; } else L[key] = other(R, THINGS, L[key]); return true; }
-    if (LADEN.some((k) => L[k] != null)) return false; L[one(R, ['pack', 'satchel', 'handbag'])] = one(R, THINGS); return true;
+    if (L.gear) { L.gearCol = other(R, THINGS, L.gearCol ?? PAL.red); return true; } if (LADEN.some((k) => L[k] != null)) return false; L[one(R, ['pack', 'satchel', 'handbag'])] = one(R, THINGS); return true;
   },
   shade(L, her, R) {
     const cloth = L.cloth ?? (her ? PAL.camel : mix(PAL.navy, PAL.slate, .16));

@@ -184,11 +184,11 @@ export function wear(K) {
     if (L.buttons && hi) { b.paint(L.buttons, { gloss: .2 }); for (let i = 0; i < (L.apron != null ? 2 : 4); i++) for (const s of [1, -1]) { const u = s * .040 * q, v = h(1.455) - i * (L.apron != null ? .046 : .072); patch(b, front, Array.from({ length: 7 }, (_, k) => [u + Math.cos(k / 7 * TAU) * .0095, v + Math.sin(k / 7 * TAU) * .0095]), { off: .0105, th: .008, bevel: .002 }); } }
     if (L.guitar != null) { // soft case on the back, the neck past the right ear
       const on = D.calm || D.coat, z = on(-HALF, h(1.30))[2] - .062, n = lod ? 10 : 22, B = [[-.02, .070, .030], [0, .125, .046], [.09, .165, .052], [.20, .155, .052], [.27, .118, .052], [.33, .122, .052], [.42, .112, .050], [.49, .060, .044], [.52, .038, .036], [.80, .036, .034], [.86, .046, .032], [.96, .040, .028], [.975, .024, .018]];
-      b.paint(L.guitar, { gloss: .08 }); b.at({ x: .055 * q, y: y - .055, z, rz: .17, rx: .03 }, () => { b.loft((lod ? B.filter((_, i) => i % 2 === 0) : B).map(([v, rx, rz]) => ring({ y: v, rx, rz, n, pow: 2.8 }))); if (hi) { b.paint(mix(L.guitar, PAL.steel, .20)); b.loft([[.03, .085, .020], [.05, .100, .026], [.22, .092, .026], [.24, .078, .020]].map(([v, rx, rz]) => ring({ y: v, z: -.034, rx, rz, n, pow: 3.4 }))); } });
+      b.paint(L.guitar, { gloss: .08 }); b.at({ x: .085 * q, y: y - .055, z, rz: .34, rx: -.10 }, () => { b.loft((lod ? B.filter((_, i) => i % 2 === 0) : B).map(([v, rx, rz]) => ring({ y: v, rx, rz, n, pow: 2.8 }))); if (hi) { b.paint(mix(L.guitar, PAL.steel, .20)); b.loft([[.03, .085, .020], [.05, .100, .026], [.22, .092, .026], [.24, .078, .020]].map(([v, rx, rz]) => ring({ y: v, z: -.034, rx, rz, n, pow: 3.4 }))); } });
       b.paint(PAL.ink); for (const s of [1, -1]) {
         strap(b, on, [[.080, 1.350, false], [.104, 1.470, false], [.116, 1.500, true], [.120, 1.450, true], [.128, 1.330, true], [.152, 1.200, true], [.146, 1.160, false]].map(([x, v, f]) => [s * x * q, h(v), f]), .017 * q, .0115, lod);
         // The case stands off the waist: from where the strap comes round, a last length of it runs across to the case.
-        const p = on(angleOn(on, s * .146 * q, h(1.160), false), h(1.160)), v = h(1.085) - (y - .055), end = [.055 * q - .17 * v + s * .060, y - .055 + v, z + .03 * v]; b.tube([p, p.map((a, i) => (a + end[i]) / 2), end], .010 * q, lod ? 4 : 6, { capStart: false });
+        const p = on(angleOn(on, s * .146 * q, h(1.160), false), h(1.160)), v = h(1.085) - (y - .055), end = [.085 * q - .34 * v + s * .060, y - .055 + v, z - .10 * v]; b.tube([p, p.map((a, i) => (a + end[i]) / 2), end], .010 * q, lod ? 4 : 6, { capStart: false });
       }
     }
   }
